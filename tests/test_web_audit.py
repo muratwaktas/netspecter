@@ -1,0 +1,82 @@
+"""
+Tests for Web Security, Headers, and Cookie Auditing.
+"""
+
+import httpx
+
+from netspecter.core.models import RiskSeverity
+from netspecter.web.cookies import audit_cookies
+from netspecter.web.engine import detect_tech_stack
+from netspecter.web.headers import audit_security_headers
+
+
+def test_audit_security_headers_missing():
+    # Response with no security headers
+    resp = httpx.Response(
+        status_code=200,
+        headers={"Server": "nginx/1.24.0", "Content-Type": "text/html"},
+        request=httpx.Request("GET", "https://example.com"),
+    )
+
+    header_audits, findings = audit_security_headers(resp, "https://example.com")
+
+    # Should report missing CSP, HSTS, XFO, etc.
+    assert len(header_audits) >= 6
+    missing_names = [f.title for f in findings]
+    assert any("Strict-Transport-Security" in t for t in missing_names)
+    assert any("Content-Security-Policy" in t for t in missing_names)
+    assert any("X-Frame-Options" in t for t in missing_names)
+    # Server banner disclosure finding
+    assert any("Server" in t for t in missing_names)
+
+
+def test_audit_security_headers_present():
+    # Response with hardened headers
+    headers = {
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "Content-Security-Policy": "default-src 'self'",
+        "X-Frame-Options": "DENY",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Permissions-Policy": "geolocation=()",
+    }
+    resp = httpx.Response(
+        status_code=200,
+        headers=headers,
+        request=httpx.Request("GET", "https://example.com"),
+    )
+
+    header_audits, findings = audit_security_headers(resp, "https://example.com")
+    # All security headers present, no missing header findings
+    assert all(h.present for h in header_audits)
+    assert len(findings) == 0
+
+
+def test_audit_cookies():
+    # Response with insecure cookie
+    resp = httpx.Response(
+        status_code=200,
+        headers=[("Set-Cookie", "session_id=abc12345; Path=/")],
+        request=httpx.Request("GET", "https://example.com"),
+    )
+
+    cookie_audits, findings = audit_cookies(resp, "https://example.com")
+    assert len(cookie_audits) == 1
+    c = cookie_audits[0]
+    assert c.name == "session_id"
+    assert not c.secure
+    assert not c.httponly
+    assert "Missing 'Secure' flag" in c.issues
+    assert "Missing 'HttpOnly' flag" in c.issues
+    assert len(findings) == 1
+    assert findings[0].severity == RiskSeverity.MEDIUM
+
+
+def test_detect_tech_stack():
+    headers = {"server": "Apache/2.4.52", "x-powered-by": "PHP/8.2"}
+    body = "<html><div id='root'></div><script src='react.js'></script></html>"
+
+    tech = detect_tech_stack(headers, body)
+    assert any("Apache" in t for t in tech)
+    assert any("PHP" in t for t in tech)
+    assert any("React" in t for t in tech)

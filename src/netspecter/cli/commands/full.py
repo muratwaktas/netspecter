@@ -1,0 +1,150 @@
+"""
+NetSpecter CLI Command: full.
+Unified end-to-end security pipeline: Host Discovery -> Port Scan -> Banner Grabbing -> Web OWASP Audit -> Multi-Format Reporting.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import socket
+import time
+from typing import Annotated
+
+import typer
+from rich.progress import (
+    BarColumn,
+    MofNCompleteColumn,
+    Progress,
+    SpinnerColumn,
+    TextColumn,
+    TimeElapsedColumn,
+)
+
+from netspecter.cli.ui import (
+    console,
+    print_banner,
+    print_final_summary,
+    print_target_header,
+    render_findings_table,
+    render_ports_table,
+)
+from netspecter.core.models import NetSpecterReport
+from netspecter.reporting.html_reporter import export_html_report
+from netspecter.reporting.json_reporter import export_json_report
+from netspecter.reporting.sarif_reporter import export_sarif_report
+from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
+from netspecter.web.engine import audit_web_target
+
+
+def run_full_pipeline_command(
+    target: Annotated[
+        str, typer.Argument(help="Target hostname or IP (e.g. example.com, 192.168.1.10)")
+    ],
+    ports: Annotated[
+        str, typer.Option("--ports", "-p", help="Port profile: 'top20', 'top100', '80,443'")
+    ] = "top20",
+    output_html: Annotated[
+        str | None, typer.Option("--html", help="Path to save HTML report")
+    ] = "netspecter_report.html",
+    output_json: Annotated[
+        str | None, typer.Option("--json", help="Path to save JSON report")
+    ] = None,
+    output_sarif: Annotated[
+        str | None, typer.Option("--sarif", help="Path to save SARIF report")
+    ] = None,
+) -> None:
+    """Executes an end-to-end security assessment across network ports and web endpoints."""
+    print_banner()
+    print_target_header(target, "Comprehensive Security Audit")
+
+    start_time = time.perf_counter()
+    report = NetSpecterReport(target=target, scan_type="comprehensive")
+
+    # 1. Resolve host
+    try:
+        target_ip = socket.gethostbyname(target)
+    except Exception as e:
+        console.print(f"[bold red]✘ Target resolution failed for '{target}': {e}[/bold red]")
+        raise typer.Exit(code=1) from e
+
+    port_list = parse_port_range(ports)
+
+    # 2. Port Scanning
+    host_finding = None
+    with Progress(
+        SpinnerColumn(spinner_name="dots"),
+        TextColumn("[bold cyan]{task.description}"),
+        BarColumn(bar_width=40),
+        MofNCompleteColumn(),
+        TimeElapsedColumn(),
+        console=console,
+    ) as progress:
+        task = progress.add_task(f"Auditing ports on {target_ip}...", total=len(port_list))
+
+        def _on_progress(completed: int, total: int):
+            progress.update(task, completed=completed)
+
+        host_finding = asyncio.run(
+            scan_host_ports(
+                ip=target_ip,
+                ports=port_list,
+                concurrency=100,
+                timeout=1.5,
+                grab_banner=True,
+                progress_callback=_on_progress,
+            )
+        )
+
+    if host_finding:
+        host_finding.hostname = target if target != target_ip else None
+        report.hosts = [host_finding]
+        render_ports_table(host_finding)
+
+    # 3. Detect Web Services for Web Auditing
+    web_candidates = []
+    if host_finding:
+        for p in host_finding.open_ports:
+            srv_name = p.service.name.upper() if p.service else ""
+            if "HTTP" in srv_name or p.port in (80, 443, 8080, 8443, 3000, 5000, 8000):
+                scheme = "https" if (p.port in (443, 8443) or "HTTPS" in srv_name) else "http"
+                web_candidates.append(f"{scheme}://{target}:{p.port}")
+
+    # If no open web ports found but target is a domain name, try standard https
+    if not web_candidates and not target.replace(".", "").isdigit():
+        web_candidates.append(f"https://{target}")
+
+    # 4. Execute Web Audit against candidate endpoints
+    for web_url in web_candidates:
+        console.print(
+            f"\n[bold cyan]⚡ Auditing Web Security Profile:[/bold cyan] [underline]{web_url}[/underline]"
+        )
+        with console.status(
+            "[cyan]Analyzing headers, cookies, TLS certificates, and disclosures...[/cyan]"
+        ):
+            web_audit = asyncio.run(audit_web_target(web_url, timeout=6.0))
+            report.web_audits.append(web_audit)
+            report.all_findings.extend(web_audit.findings)
+
+    # 5. Summarize and render findings
+    report.duration_seconds = round(time.perf_counter() - start_time, 2)
+    report.calculate_summary()
+
+    render_findings_table(report.all_findings)
+    print_final_summary(report)
+
+    # 6. Generate Reports
+    if output_html:
+        path = export_html_report(report, output_html)
+        console.print(
+            f"[bold green]✔ Interactive HTML Report generated: [cyan]{path}[/cyan][/bold green]"
+        )
+
+    if output_json:
+        path = export_json_report(report, output_json)
+        console.print(f"[bold green]✔ JSON Report generated: [cyan]{path}[/cyan][/bold green]")
+
+    if output_sarif:
+        path = export_sarif_report(report, output_sarif)
+        console.print(
+            f"[bold green]✔ GitHub SARIF Report generated: [cyan]{path}[/cyan][/bold green]"
+        )

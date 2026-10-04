@@ -1,0 +1,84 @@
+"""
+Tests for NetSpecter Multi-Format Report Generators (JSON, SARIF, HTML).
+"""
+
+import json
+from pathlib import Path
+
+from netspecter.core.models import (
+    HostFinding,
+    NetSpecterReport,
+    PortFinding,
+    PortStatus,
+    RiskSeverity,
+    ServiceInfo,
+    WebFinding,
+)
+from netspecter.reporting.html_reporter import export_html_report
+from netspecter.reporting.json_reporter import export_json_report
+from netspecter.reporting.sarif_reporter import export_sarif_report
+
+
+def build_sample_report() -> NetSpecterReport:
+    report = NetSpecterReport(target="test.example.com", scan_type="comprehensive")
+
+    p80 = PortFinding(
+        port=80, status=PortStatus.OPEN, service=ServiceInfo(name="HTTP", product="nginx/1.24")
+    )
+    p443 = PortFinding(
+        port=443, status=PortStatus.OPEN, service=ServiceInfo(name="HTTPS", product="nginx/1.24")
+    )
+    host = HostFinding(ip="93.184.216.34", hostname="example.com", ports=[p80, p443])
+    report.hosts = [host]
+
+    finding = WebFinding(
+        category="Security Headers",
+        title="Missing Security Header: Content-Security-Policy",
+        severity=RiskSeverity.HIGH,
+        endpoint="https://example.com",
+        description="CSP header is missing.",
+        remediation="Add Content-Security-Policy.",
+        owasp_tag="A03:2021-Injection",
+        cwe_id="CWE-1021",
+    )
+    report.all_findings = [finding]
+    report.calculate_summary()
+    return report
+
+
+def test_export_json_report(tmp_path: Path):
+    report = build_sample_report()
+    json_path = tmp_path / "report.json"
+    exported = export_json_report(report, json_path)
+
+    assert Path(exported).exists()
+    data = json.loads(Path(exported).read_text(encoding="utf-8"))
+    assert data["target"] == "test.example.com"
+    assert data["summary"]["open_ports_count"] == 2
+    assert data["summary"]["high_findings"] == 1
+
+
+def test_export_sarif_report(tmp_path: Path):
+    report = build_sample_report()
+    sarif_path = tmp_path / "report.sarif"
+    exported = export_sarif_report(report, sarif_path)
+
+    assert Path(exported).exists()
+    doc = json.loads(Path(exported).read_text(encoding="utf-8"))
+    assert doc["version"] == "2.1.0"
+    assert doc["runs"][0]["tool"]["driver"]["name"] == "NetSpecter"
+    assert len(doc["runs"][0]["results"]) == 1
+    assert doc["runs"][0]["results"][0]["ruleId"] == "CWE-1021"
+
+
+def test_export_html_report(tmp_path: Path):
+    report = build_sample_report()
+    html_path = tmp_path / "report.html"
+    exported = export_html_report(report, html_path)
+
+    assert Path(exported).exists()
+    content = Path(exported).read_text(encoding="utf-8")
+    assert "NetSpecter" in content
+    assert "test.example.com" in content
+    assert "Missing Security Header: Content-Security-Policy" in content
+    assert "nginx/1.24" in content

@@ -1,0 +1,62 @@
+"""
+NetSpecter Main CLI Application Entry Point.
+Built with Typer and Rich.
+"""
+
+from __future__ import annotations
+
+import typer
+
+from netspecter.cli.commands.audit import run_audit_command
+from netspecter.cli.commands.discover import run_discover_command
+from netspecter.cli.commands.full import run_full_pipeline_command
+from netspecter.cli.commands.scan import run_scan_command
+from netspecter.cli.ui import console, print_banner
+
+app = typer.Typer(
+    name="netspecter",
+    help="NetSpecter: High-Performance Network & Web Security Intelligence Suite.",
+    add_completion=False,
+    no_args_is_help=True,
+)
+
+
+def version_callback(value: bool):
+    if value:
+        print_banner()
+        console.print("[bold cyan]NetSpecter[/bold cyan] version [bold green]0.1.0[/bold green]")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: bool = typer.Option(
+        None,
+        "--version",
+        "-v",
+        help="Display NetSpecter version and banner.",
+        callback=version_callback,
+        is_eager=True,
+    ),
+):
+    """NetSpecter: Next-generation network discovery and web security audit engine."""
+
+
+# Register commands
+app.command(
+    name="discover", help="Discover active network hosts using ICMP/TCP ping sweeps or ARP."
+)(run_discover_command)
+app.command(
+    name="scan", help="Scan TCP ports, capture service banners, and detect operating systems."
+)(run_scan_command)
+app.command(
+    name="audit",
+    help="Audit web applications for OWASP Top 10 configurations, headers, and cookies.",
+)(run_audit_command)
+app.command(
+    name="full", help="Execute complete automated workflow: Host -> Ports -> Web Audits -> Report."
+)(run_full_pipeline_command)
+
+
+if __name__ == "__main__":
+    app()

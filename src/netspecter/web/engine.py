@@ -1,0 +1,112 @@
+"""
+NetSpecter Integrated Web Security Audit Engine.
+Coordinates web vulnerability and configuration audits including headers,
+cookies, TLS parameters, sensitive endpoints, and CORS configurations.
+"""
+
+from __future__ import annotations
+
+from urllib.parse import urlparse
+
+from netspecter.core.models import WebAuditReport, WebFinding
+from netspecter.web.client import get_async_http_client
+from netspecter.web.cookies import audit_cookies
+from netspecter.web.cors import audit_cors
+from netspecter.web.disclosure import audit_information_disclosure
+from netspecter.web.headers import audit_security_headers
+from netspecter.web.ssl_audit import audit_tls_certificate
+
+
+def detect_tech_stack(headers: dict[str, str], body_sample: str) -> list[str]:
+    """Heuristically detects technologies, CMS, and frameworks from response."""
+    tech: set[str] = set()
+    headers_lower = {k.lower(): v for k, v in headers.items()}
+
+    server = headers_lower.get("server", "")
+    if server:
+        tech.add(f"Server: {server}")
+
+    powered_by = headers_lower.get("x-powered-by", "")
+    if powered_by:
+        tech.add(f"Framework: {powered_by}")
+
+    # Check body for common signatures
+    if "wp-content" in body_sample or "wordpress" in body_sample.lower():
+        tech.add("CMS: WordPress")
+    if "drupal" in body_sample.lower():
+        tech.add("CMS: Drupal")
+    if "react" in body_sample.lower() or 'id="root"' in body_sample:
+        tech.add("Frontend: React")
+    if "vue" in body_sample.lower() or 'id="app"' in body_sample:
+        tech.add("Frontend: Vue.js")
+    if "bootstrap" in body_sample.lower():
+        tech.add("CSS: Bootstrap")
+    if "tailwind" in body_sample.lower():
+        tech.add("CSS: Tailwind CSS")
+    if "laravel" in body_sample.lower() or "laravel_session" in str(headers):
+        tech.add("Framework: Laravel")
+    if "django" in body_sample.lower() or "csrftoken" in str(headers):
+        tech.add("Framework: Django")
+
+    return sorted(tech)
+
+
+async def audit_web_target(
+    target_url: str,
+    check_disclosure: bool = True,
+    check_cors: bool = True,
+    timeout: float = 8.0,
+) -> WebAuditReport:
+    """
+    Executes a comprehensive, non-destructive web security audit against target_url.
+    """
+    # Normalize URL scheme
+    if not target_url.startswith(("http://", "https://")):
+        target_url = f"https://{target_url}"
+
+    report = WebAuditReport(target_url=target_url)
+    findings: list[WebFinding] = []
+
+    async with get_async_http_client(verify_ssl=False, timeout=timeout) as client:
+        try:
+            resp = await client.get(target_url)
+            report.status_code = resp.status_code
+            report.server_banner = resp.headers.get("server")
+
+            # Detect technologies
+            report.tech_stack = detect_tech_stack(dict(resp.headers), resp.text[:10000])
+
+            # 1. Audit Security Headers
+            h_audits, h_findings = audit_security_headers(resp, target_url)
+            report.headers_audit = h_audits
+            findings.extend(h_findings)
+
+            # 2. Audit Cookies
+            c_audits, c_findings = audit_cookies(resp, target_url)
+            report.cookies_audit = c_audits
+            findings.extend(c_findings)
+
+            # 3. Audit CORS
+            if check_cors:
+                cors_findings = await audit_cors(client, target_url)
+                findings.extend(cors_findings)
+
+            # 4. Audit Information Disclosure
+            if check_disclosure:
+                disc_findings = await audit_information_disclosure(client, target_url)
+                findings.extend(disc_findings)
+
+        except Exception as e:
+            # If target unreachable, record error state
+            report.status_code = 0
+            report.server_banner = f"Connection failed: {e}"
+
+        # 5. Audit TLS/SSL if HTTPS
+        parsed = urlparse(target_url)
+        if parsed.scheme == "https":
+            tls_info, tls_findings = await audit_tls_certificate(target_url, timeout=4.0)
+            report.tls_audit = tls_info
+            findings.extend(tls_findings)
+
+    report.findings = findings
+    return report

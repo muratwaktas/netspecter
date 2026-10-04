@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ report.title }} - {{ report.target }}</title>
+  <style>
+    :root {
+      --bg-primary: #0a0d14;
+      --bg-secondary: #121824;
+      --bg-card: rgba(22, 30, 46, 0.7);
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-accent: rgba(0, 240, 255, 0.3);
+      --text-primary: #f0f4f8;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --cyan: #00f0ff;
+      --cyan-glow: rgba(0, 240, 255, 0.2);
+      --green: #10b981;
+      --yellow: #f59e0b;
+      --orange: #f97316;
+      --red: #ef4444;
+      --critical: #dc2626;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      padding: 2rem 1.5rem;
+    }
+
+    .container {
+      max-width: 1300px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, rgba(18, 24, 38, 0.9), rgba(10, 13, 20, 0.95));
+      border: 1px solid var(--border-accent);
+      border-radius: 12px;
+      padding: 2rem;
+      margin-bottom: 2rem;
+      box-shadow: 0 8px 32px var(--cyan-glow);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+    }
+
+    .brand-title {
+      font-size: 1.8rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(90deg, #00f0ff, #7000ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .scan-meta {
+      display: flex;
+      gap: 1.5rem;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      font-family: var(--font-mono);
+    }
+    .scan-meta span strong { color: var(--text-primary); }
+
+    /* Summary Stats Grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1.25rem;
+      text-align: center;
+      backdrop-filter: blur(10px);
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .stat-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-accent);
+    }
+    .stat-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+    .stat-val {
+      font-size: 2rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+
+    .stat-critical { color: var(--critical); }
+    .stat-high { color: var(--red); }
+    .stat-medium { color: var(--yellow); }
+    .stat-low { color: var(--green); }
+    .stat-info { color: var(--cyan); }
+
+    /* Section Styling */
+    .section-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-bottom: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--cyan);
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 0.5rem;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.65rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+    }
+    .badge-critical { background: rgba(220, 38, 38, 0.2); color: #f87171; border: 1px solid #dc2626; }
+    .badge-high { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid #ef4444; }
+    .badge-medium { background: rgba(245, 158, 11, 0.2); color: #fde047; border: 1px solid #f59e0b; }
+    .badge-low { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid #10b981; }
+    .badge-info { background: rgba(0, 240, 255, 0.15); color: #67e8f9; border: 1px solid #00f0ff; }
+
+    /* Host Cards */
+    .hosts-container {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .host-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1.5rem;
+    }
+    .host-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .host-ip {
+      font-size: 1.2rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--cyan);
+    }
+
+    /* Tables */
+    .table-responsive {
+      overflow-x: auto;
+      margin-top: 0.75rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th {
+      background: rgba(0, 0, 0, 0.25);
+      text-align: left;
+      padding: 0.75rem 1rem;
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    td {
+      padding: 0.85rem 1rem;
+      border-bottom: 1px solid var(--border-color);
+      color: var(--text-primary);
+    }
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .code-snippet {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 0.2rem 0.4rem;
+      border-radius: 4px;
+      color: #38bdf8;
+      word-break: break-all;
+    }
+
+    /* Filter Controls */
+    .filter-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .filter-input {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.9rem;
+      min-width: 280px;
+    }
+    .filter-input:focus {
+      outline: none;
+      border-color: var(--cyan);
+    }
+    .btn-group {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .filter-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      padding: 0.4rem 0.8rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-family: var(--font-mono);
+    }
+    .filter-btn.active, .filter-btn:hover {
+      background: rgba(0, 240, 255, 0.15);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border-color);
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header>
+      <div>
+        <div class="brand-title">
+          <span>⚡ NetSpecter</span>
+          <span style="font-size: 0.9rem; color: var(--text-secondary); font-weight: normal;">| Security Audit Report</span>
+        </div>
+        <div style="font-size: 0.95rem; color: var(--text-muted); margin-top: 0.25rem;">
+          Target: <strong style="color: var(--text-primary);">{{ report.target }}</strong>
+        </div>
+      </div>
+      <div class="scan-meta">
+        <div>Scan Type: <strong>{{ report.scan_type | upper }}</strong></div>
+        <div>Duration: <strong>{{ report.duration_seconds }}s</strong></div>
+        <div>Date: <strong>{{ report.started_at.strftime('%Y-%m-%d %H:%M UTC') }}</strong></div>
+      </div>
+    </header>
+
+    <!-- Stat Metric Cards -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Hosts Probed</div>
+        <div class="stat-val" style="color: var(--cyan);">{{ report.summary.hosts_up }} / {{ report.summary.total_hosts_probed }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Open Ports</div>
+        <div class="stat-val" style="color: #a855f7;">{{ report.summary.open_ports_count }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Critical</div>
+        <div class="stat-val stat-critical">{{ report.summary.critical_findings }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">High</div>
+        <div class="stat-val stat-high">{{ report.summary.high_findings }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Medium</div>
+        <div class="stat-val stat-medium">{{ report.summary.medium_findings }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Low / Info</div>
+        <div class="stat-val stat-low">{{ report.summary.low_findings + report.summary.info_findings }}</div>
+      </div>
+    </div>
+
+    <!-- Network & Host Discovery Section -->
+    {% if report.hosts %}
+    <section style="margin-bottom: 2.5rem;">
+      <h2 class="section-title">📡 Network Hosts & Port Discovery</h2>
+      <div class="hosts-container">
+        {% for host in report.hosts %}
+        <div class="host-card">
+          <div class="host-header">
+            <div>
+              <span class="host-ip">{{ host.ip }}</span>
+              {% if host.hostname %}<span style="color: var(--text-secondary); margin-left: 0.5rem;">({{ host.hostname }})</span>{% endif %}
+            </div>
+            <div style="font-family: var(--font-mono); font-size: 0.85rem; color: var(--text-secondary);">
+              {% if host.mac_address %}MAC: <span class="code-snippet">{{ host.mac_address }}</span> ({{ host.vendor or 'Unknown' }}) &bull; {% endif %}
+              Latency: <strong>{{ host.latency_ms }} ms</strong>
+              {% if host.os_match %} &bull; OS: <strong>{{ host.os_match }}</strong>{% endif %}
+            </div>
+          </div>
+
+          {% if host.ports %}
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Port</th>
+                  <th>Protocol</th>
+                  <th>Service</th>
+                  <th>Product / Banner</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for p in host.ports %}
+                <tr>
+                  <td><strong style="color: var(--cyan); font-family: var(--font-mono);">{{ p.port }}</strong></td>
+                  <td>{{ p.protocol | upper }}</td>
+                  <td><span class="badge badge-info">{{ p.service.name if p.service else 'unknown' }}</span></td>
+                  <td>
+                    {% if p.service and (p.service.product or p.service.banner) %}
+                      <span class="code-snippet">{{ p.service.product or p.service.banner }}</span>
+                    {% else %}
+                      <span style="color: var(--text-muted);">-</span>
+                    {% endif %}
+                  </td>
+                  <td style="font-family: var(--font-mono);">{{ p.response_time_ms }} ms</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <p style="color: var(--text-muted); font-size: 0.9rem;">No open ports identified in scanned range.</p>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- Web Security Audits Section -->
+    {% if report.web_audits %}
+    {% for audit in report.web_audits %}
+    <section style="margin-bottom: 2.5rem;">
+      <h2 class="section-title">🌐 Web Endpoint Security: {{ audit.target_url }}</h2>
+      <div class="host-card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: 0.9rem;">
+          <div>HTTP Status: <strong style="color: var(--green);">{{ audit.status_code }}</strong></div>
+          {% if audit.server_banner %}<div>Server Banner: <span class="code-snippet">{{ audit.server_banner }}</span></div>{% endif %}
+          {% if audit.tech_stack %}<div>Technologies: <strong>{{ audit.tech_stack | join(', ') }}</strong></div>{% endif %}
+          {% if audit.tls_audit %}
+          <div>TLS Grade: <span class="badge {% if audit.tls_audit.grade == 'A' %}badge-low{% else %}badge-critical{% endif %}">{{ audit.tls_audit.grade }}</span> ({{ audit.tls_audit.version or 'N/A' }}, expires in {{ audit.tls_audit.days_left or '?' }} days)</div>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+    {% endfor %}
+    {% endif %}
+
+    <!-- Findings & Vulnerability Details -->
+    <section>
+      <h2 class="section-title">🛡️ Security Findings & Remediation</h2>
+      
+      <div class="filter-bar">
+        <input type="text" id="findingSearch" class="filter-input" placeholder="Search findings, CWE, OWASP...">
+        <div class="btn-group">
+          <button class="filter-btn active" onclick="filterFindings('ALL')">All</button>
+          <button class="filter-btn" onclick="filterFindings('CRITICAL')">Critical</button>
+          <button class="filter-btn" onclick="filterFindings('HIGH')">High</button>
+          <button class="filter-btn" onclick="filterFindings('MEDIUM')">Medium</button>
+          <button class="filter-btn" onclick="filterFindings('LOW')">Low</button>
+        </div>
+      </div>
+
+      {% if report.all_findings %}
+      <div class="table-responsive">
+        <table id="findingsTable">
+          <thead>
+            <tr>
+              <th>Severity</th>
+              <th>Category</th>
+              <th>Finding Title</th>
+              <th>Endpoint / Evidence</th>
+              <th>Remediation Guide</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in report.all_findings %}
+            <tr data-severity="{{ f.severity.value }}">
+              <td><span class="badge {{ f.severity.badge_class }}">{{ f.severity.value }}</span></td>
+              <td style="color: var(--text-secondary); font-size: 0.85rem;">{{ f.category }}</td>
+              <td>
+                <strong style="color: var(--text-primary);">{{ f.title }}</strong>
+                {% if f.cwe_id %}<div style="font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono); margin-top: 0.2rem;">{{ f.cwe_id }} &bull; {{ f.owasp_tag or '' }}</div>{% endif %}
+              </td>
+              <td>
+                <div style="font-size: 0.85rem; color: var(--cyan); margin-bottom: 0.2rem;">{{ f.endpoint }}</div>
+                {% if f.evidence %}<div class="code-snippet">{{ f.evidence }}</div>{% endif %}
+              </td>
+              <td style="font-size: 0.85rem; color: var(--text-secondary);">{{ f.remediation }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p style="color: var(--green); padding: 1.5rem; background: var(--bg-card); border-radius: 8px;">No security vulnerabilities or configuration defects identified for this target!</p>
+      {% endif %}
+    </section>
+
+    <!-- Footer -->
+    <footer>
+      Generated automatically by <strong>NetSpecter Security Suite v0.1.0</strong> &bull; For authorized defensive assessment only.
+    </footer>
+  </div>
+
+  <script>
+    function filterFindings(sev) {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      event.target.classList.add('active');
+
+      const rows = document.querySelectorAll('#findingsTable tbody tr');
+      rows.forEach(r => {
+        if (sev === 'ALL' || r.getAttribute('data-severity') === sev) {
+          r.style.display = '';
+        } else {
+          r.style.display = 'none';
+        }
+      });
+    }
+
+    document.getElementById('findingSearch').addEventListener('input', function(e) {
+      const q = e.target.value.toLowerCase();
+      const rows = document.querySelectorAll('#findingsTable tbody tr');
+      rows.forEach(r => {
+        const text = r.textContent.toLowerCase();
+        r.style.display = text.includes(q) ? '' : 'none';
+      });
+    });
+  </script>
+</body>
+</html>

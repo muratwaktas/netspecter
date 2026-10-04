@@ -1,0 +1,108 @@
+"""
+NetSpecter CLI Command: audit.
+Executes non-destructive OWASP web security audits against an HTTP/HTTPS endpoint.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Annotated
+
+import typer
+from rich.panel import Panel
+from rich.text import Text
+
+from netspecter.cli.ui import (
+    console,
+    print_banner,
+    print_final_summary,
+    print_target_header,
+    render_findings_table,
+)
+from netspecter.core.models import NetSpecterReport
+from netspecter.reporting.html_reporter import export_html_report
+from netspecter.reporting.json_reporter import export_json_report
+from netspecter.reporting.sarif_reporter import export_sarif_report
+from netspecter.web.engine import audit_web_target
+
+
+def run_audit_command(
+    url: Annotated[str, typer.Argument(help="Target web endpoint URL (e.g. https://example.com)")],
+    no_disclosure: Annotated[
+        bool, typer.Option("--no-disclosure", help="Skip checking for sensitive file paths")
+    ] = False,
+    no_cors: Annotated[
+        bool, typer.Option("--no-cors", help="Skip CORS misconfiguration probes")
+    ] = False,
+    timeout: Annotated[
+        float, typer.Option("--timeout", "-t", help="HTTP request timeout in seconds")
+    ] = 8.0,
+    output_html: Annotated[
+        str | None, typer.Option("--html", help="Path to save HTML report")
+    ] = None,
+    output_json: Annotated[
+        str | None, typer.Option("--json", help="Path to save JSON report")
+    ] = None,
+    output_sarif: Annotated[
+        str | None, typer.Option("--sarif", help="Path to save GitHub SARIF report")
+    ] = None,
+) -> None:
+    """Audits a web application for OWASP Top 10 configuration flaws, headers, cookies, and TLS."""
+    print_banner()
+    print_target_header(url, "Web Security Audit")
+
+    start_time = time.perf_counter()
+    report = NetSpecterReport(target=url, scan_type="web_audit")
+
+    with console.status(f"[bold cyan]Auditing web security posture for {url}...[/bold cyan]"):
+        web_audit = asyncio.run(
+            audit_web_target(
+                target_url=url,
+                check_disclosure=not no_disclosure,
+                check_cors=not no_cors,
+                timeout=timeout,
+            )
+        )
+
+    report.web_audits = [web_audit]
+    report.all_findings = list(web_audit.findings)
+    report.duration_seconds = round(time.perf_counter() - start_time, 2)
+    report.calculate_summary()
+
+    # Display Tech Stack & Overview
+    tech_str = ", ".join(web_audit.tech_stack) or "Standard Web Stack"
+    meta_text = Text()
+    meta_text.append(f"HTTP Status:     {web_audit.status_code}\n", style="bold green")
+    meta_text.append(f"Server Banner:   {web_audit.server_banner or 'None'}\n", style="white")
+    meta_text.append(f"Technologies:    {tech_str}\n", style="cyan")
+    if web_audit.tls_audit:
+        tls = web_audit.tls_audit
+        meta_text.append(
+            f"TLS Grade:       {tls.grade} ({tls.version or 'N/A'}, expires in {tls.days_left} days)\n",
+            style="magenta",
+        )
+
+    console.print(
+        Panel(meta_text, title="[bold cyan]TARGET WEB PROFILE[/bold cyan]", border_style="cyan")
+    )
+    console.print()
+
+    # Display Findings Table
+    render_findings_table(web_audit.findings)
+    print_final_summary(report)
+
+    # Export Reports
+    if output_html:
+        path = export_html_report(report, output_html)
+        console.print(f"[bold green]✔ HTML Report saved to: [cyan]{path}[/cyan][/bold green]")
+
+    if output_json:
+        path = export_json_report(report, output_json)
+        console.print(f"[bold green]✔ JSON Report saved to: [cyan]{path}[/cyan][/bold green]")
+
+    if output_sarif:
+        path = export_sarif_report(report, output_sarif)
+        console.print(
+            f"[bold green]✔ SARIF Report (GitHub Security) saved to: [cyan]{path}[/cyan][/bold green]"
+        )

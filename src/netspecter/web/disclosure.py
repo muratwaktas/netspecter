@@ -1,0 +1,128 @@
+"""
+NetSpecter Sensitive File & Information Disclosure Auditor.
+Checks for unintentionally exposed repository metadata (.git), configuration files (.env),
+and administrative diagnostic endpoints.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from urllib.parse import urljoin
+
+import httpx
+
+from netspecter.core.models import RiskSeverity, WebFinding
+
+SENSITIVE_PATHS = [
+    {
+        "path": "/.git/HEAD",
+        "match": "ref: refs/",
+        "title": "Exposed Git Repository Metadata (.git/HEAD)",
+        "severity": RiskSeverity.HIGH,
+        "description": "The .git repository is publicly accessible, allowing attackers to download source code, commit history, and potential hardcoded credentials.",
+        "owasp_tag": "A05:2021-Security Misconfiguration",
+        "cwe_id": "CWE-538",
+        "remediation": "Block access to .git and hidden directories in your web server / reverse proxy rules.",
+    },
+    {
+        "path": "/.env",
+        "match": "=",
+        "title": "Exposed Environment Configuration File (.env)",
+        "severity": RiskSeverity.CRITICAL,
+        "description": "The application's .env file is publicly accessible, exposing database passwords, API keys, and internal secrets.",
+        "owasp_tag": "A05:2021-Security Misconfiguration",
+        "cwe_id": "CWE-538",
+        "remediation": "Move .env files outside of the public web root and deny access to all dotfiles in server configuration.",
+    },
+    {
+        "path": "/phpinfo.php",
+        "match": "PHP Version",
+        "title": "Exposed PHP Information Diagnostic (phpinfo.php)",
+        "severity": RiskSeverity.MEDIUM,
+        "description": "phpinfo() page exposes detailed server environment variables, compiled modules, extensions, and file paths.",
+        "owasp_tag": "A05:2021-Security Misconfiguration",
+        "cwe_id": "CWE-200",
+        "remediation": "Delete debug scripts like phpinfo.php from production environments immediately.",
+    },
+    {
+        "path": "/server-status",
+        "match": "Apache Server Status",
+        "title": "Exposed Apache Server Status Page (/server-status)",
+        "severity": RiskSeverity.LOW,
+        "description": "The Apache mod_status page reveals active client requests, internal IP addresses, and system load.",
+        "owasp_tag": "A05:2021-Security Misconfiguration",
+        "cwe_id": "CWE-200",
+        "remediation": "Restrict /server-status access to localhost only (Require local) in Apache configuration.",
+    },
+]
+
+
+async def audit_information_disclosure(
+    client: httpx.AsyncClient,
+    base_url: str,
+) -> list[WebFinding]:
+    """
+    Asynchronously checks standard paths for information disclosure.
+    """
+    findings: list[WebFinding] = []
+
+    async def _check_path(spec: dict) -> WebFinding | None:
+        target_path = spec["path"]
+        url = urljoin(base_url, target_path)
+        try:
+            resp = await client.get(url, timeout=3.0)
+            if resp.status_code == 200 and spec["match"] in resp.text:
+                return WebFinding(
+                    category="Information Disclosure",
+                    title=spec["title"],
+                    severity=spec["severity"],
+                    endpoint=url,
+                    description=spec["description"],
+                    evidence=f"HTTP 200 OK containing '{spec['match']}': {resp.text[:120]}...",
+                    remediation=spec["remediation"],
+                    owasp_tag=spec["owasp_tag"],
+                    cwe_id=spec["cwe_id"],
+                )
+        except Exception:
+            pass
+        return None
+
+    tasks = [_check_path(spec) for spec in SENSITIVE_PATHS]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    for res in results:
+        if isinstance(res, WebFinding):
+            findings.append(res)
+
+    # Check robots.txt for interesting disallows
+    try:
+        robots_url = urljoin(base_url, "/robots.txt")
+        robots_resp = await client.get(robots_url, timeout=3.0)
+        if robots_resp.status_code == 200 and "disallow" in robots_resp.text.lower():
+            disallowed = [
+                line.split(":", 1)[1].strip()
+                for line in robots_resp.text.splitlines()
+                if line.lower().startswith("disallow:") and len(line.split(":", 1)) > 1
+            ]
+            disallowed = [p for p in disallowed if p and p != "/"]
+            if disallowed:
+                findings.append(
+                    WebFinding(
+                        category="Information Disclosure",
+                        title="Robots.txt Disclosed Sensitive Paths",
+                        severity=RiskSeverity.INFO,
+                        endpoint=robots_url,
+                        description=(
+                            f"robots.txt lists {len(disallowed)} restricted path(s) ({', '.join(disallowed[:4])}). "
+                            "While intended for web crawlers, attackers actively inspect robots.txt to discover hidden admin panels."
+                        ),
+                        evidence=f"Disallow entries: {', '.join(disallowed[:6])}",
+                        remediation="Ensure sensitive administrative interfaces enforce strict authentication and access control regardless of robots.txt.",
+                        owasp_tag="A01:2021-Broken Access Control",
+                        cwe_id="CWE-200",
+                    )
+                )
+    except Exception:
+        pass
+
+    return findings

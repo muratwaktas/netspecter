@@ -1,0 +1,205 @@
+# NetSpecter ⚡
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![Python Version](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue.svg)](https://www.python.org/)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
+[![Tests: Pytest](https://img.shields.io/badge/tests-pytest-green.svg)](https://docs.pytest.org/)
+[![OWASP Top 10](https://img.shields.io/badge/OWASP-Top%2010%20Aligned-orange.svg)](https://owasp.org/www-project-top-ten/)
+[![SARIF v2.1.0](https://img.shields.io/badge/SARIF-GitHub%20Security%20Ready-purple.svg)](https://sarifweb.azurewebsites.net/)
+
+> **Next-Generation Network Discovery, High-Speed Port Auditing & OWASP Web Security Assessment Suite.**
+
+NetSpecter is a modular, asynchronous cybersecurity auditing framework engineered in Python 3.12+. Built with an `asyncio` concurrency kernel, it empowers system administrators, security engineers, and DevOps teams to discover active network assets, identify open services and software banners, perform non-destructive OWASP web security audits, and generate rich, actionable intelligence reports.
+
+---
+
+## 🎯 Key Capabilities
+
+- **📡 Network & Asset Discovery**:
+  - High-throughput asynchronous TCP & ICMP sweeps across single IPs, CIDR subnets (e.g., `192.168.1.0/24`), and host ranges.
+  - Layer-2 ARP discovery with MAC address OUI vendor resolution (Raspberry Pi, Cisco, Apple, Dell, VMware, etc.).
+- **🔍 Port Scanning & Service Fingerprinting**:
+  - Ultra-fast non-blocking TCP connect scanner with customizable port profiles (`top20`, `top100`, `all`, custom ranges).
+  - Active protocol banner grabbing for HTTP, HTTPS, SSH, FTP, SMTP, MySQL, and Redis.
+  - Heuristic Operating System inference via IP packet TTL and TCP stack profiling.
+- **🌐 OWASP Web Security & Configuration Audit**:
+  - **Security Headers**: Analyzes HSTS, Content-Security-Policy (CSP), X-Frame-Options, X-Content-Type-Options, Referrer-Policy, and Permissions-Policy.
+  - **Session & Cookie Security**: Audits `Secure`, `HttpOnly`, and `SameSite` flags.
+  - **Cryptography & TLS**: Evaluates certificate expiration, Subject Alternative Names (SAN), self-signed certificates, and deprecated TLS protocol versions (TLS 1.0/1.1).
+  - **CORS Misconfiguration**: Detects arbitrary origin reflection with credentials and `null` origin trust.
+  - **Information Disclosure**: Audits unintentionally exposed `.git/HEAD`, `.env`, `robots.txt`, and server diagnostic endpoints.
+- **📊 Multi-Format Reporting Engine**:
+  - **Interactive Dark-Mode HTML Report**: Self-contained, responsive report featuring metric cards, severity breakdown, search filtering, and remediation guides.
+  - **OASIS SARIF v2.1.0**: Direct integration with **GitHub Advanced Security** code scanning alerts.
+  - **Structured JSON**: Formatted output for CI/CD pipelines and SIEM ingestion.
+
+---
+
+## 🏗️ Architecture Overview
+
+```mermaid
+graph TD
+    CLI[NetSpecter CLI Engine] --> Discovery[Discovery Module]
+    CLI --> Scanner[Port Scanner Module]
+    CLI --> WebAudit[Web Audit Engine]
+    CLI --> Reporters[Reporting Engine]
+
+    Discovery --> Ping[Async TCP/ICMP Sweeper]
+    Discovery --> ARP[Scapy Layer-2 ARP Engine]
+    Discovery --> Vendor[MAC OUI Resolver]
+
+    Scanner --> TCPScan[Non-Blocking TCP Kernel]
+    Scanner --> Banner[Service Banner Grabber]
+    Scanner --> OS[TTL OS Fingerprinter]
+
+    WebAudit --> Headers[OWASP Headers Auditor]
+    WebAudit --> Cookies[Cookie Security Analyzer]
+    WebAudit --> TLS[TLS/SSL Cert Auditor]
+    WebAudit --> CORS[CORS Misconfig Auditor]
+    WebAudit --> Disclosure[Sensitive Path Auditor]
+
+    Reporters --> HTML[Interactive HTML Report]
+    Reporters --> SARIF[GitHub SARIF v2.1.0]
+    Reporters --> JSON[Structured JSON Engine]
+```
+
+---
+
+## 🚀 Installation
+
+NetSpecter is packaged using modern standard packaging and can be installed via `uv`, `pip`, or Docker.
+
+### Option 1: Fast Setup via `uv` (Recommended)
+
+```bash
+# Clone the repository
+git clone https://github.com/your-username/netspecter.git
+cd netspecter
+
+# Sync virtual environment and dependencies
+uv sync
+
+# Run NetSpecter
+uv run netspecter --help
+```
+
+### Option 2: Standard Python Virtualenv
+
+```bash
+python -m venv .venv
+# Linux/macOS:
+source .venv/bin/activate
+# Windows:
+.venv\Scripts\activate
+
+pip install -e .
+netspecter --help
+```
+
+### Option 3: Docker Container
+
+```bash
+# Build the container
+docker build -t netspecter:latest .
+
+# Run scan
+docker run --rm netspecter:latest scan scanme.nmap.org --ports top20
+```
+
+---
+
+## 💻 CLI Usage Manual
+
+NetSpecter offers 4 core operational commands:
+
+### 1. Network Host Discovery (`discover`)
+Discovers active hosts across subnets or IP ranges.
+
+```bash
+# Sweep a local subnet
+netspecter discover 192.168.1.0/24
+
+# Perform Layer-2 ARP discovery
+netspecter discover 192.168.1.0/24 --arp
+
+# Export results to JSON
+netspecter discover 10.0.0.1-50 --json discovery.json
+```
+
+### 2. High-Speed Port Auditing (`scan`)
+Scans TCP ports and fingerprints software services.
+
+```bash
+# Scan Top 20 most frequent ports
+netspecter scan scanme.nmap.org --ports top20
+
+# Scan Top 100 ports with custom concurrency
+netspecter scan 192.168.1.1 --ports top100 --concurrency 250
+
+# Scan custom port ranges and export HTML report
+netspecter scan 192.168.1.100 --ports "80,443,8000-8088" --html scan_report.html
+```
+
+### 3. OWASP Web Security Audit (`audit`)
+Performs passive and non-destructive active web security auditing.
+
+```bash
+# Audit an HTTPS endpoint
+netspecter audit https://example.com
+
+# Comprehensive audit with SARIF output for GitHub Security tab
+netspecter audit https://example.com --html audit.html --sarif report.sarif
+```
+
+### 4. Unified Full Security Pipeline (`full`)
+Executes the entire workflow: **Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Multi-Format Reports**.
+
+```bash
+netspecter full example.com --ports top20 --html full_report.html --json full_report.json
+```
+
+---
+
+## 🛡️ OWASP Top 10 Alignment Matrix
+
+| OWASP Category | NetSpecter Automated Auditing Check | CWE ID |
+| :--- | :--- | :--- |
+| **A01:2021 - Broken Access Control** | CORS Arbitrary Origin & Null Origin reflection with credentials | CWE-346 |
+| **A01:2021 - Broken Access Control** | Referrer-Policy leakage & Robots.txt path disclosures | CWE-200 |
+| **A02:2021 - Cryptographic Failures** | Expired certificates, self-signed certs, weak TLS 1.0/1.1 protocols | CWE-295, CWE-326 |
+| **A03:2021 - Injection** | Content-Security-Policy (CSP) absence or weak `unsafe-inline` directives | CWE-79, CWE-1021 |
+| **A05:2021 - Security Misconfiguration** | Missing HSTS, X-Frame-Options, X-Content-Type-Options | CWE-1021, CWE-319 |
+| **A05:2021 - Security Misconfiguration** | Exposed `.git/HEAD`, `.env` configuration files, and `phpinfo.php` | CWE-538, CWE-200 |
+| **A07:2021 - Auth & Session Failures** | Missing `HttpOnly`, `Secure`, and `SameSite` cookie flags | CWE-614 |
+
+---
+
+## 🧪 Testing & Code Quality
+
+NetSpecter maintains 100% test coverage for core models, parsers, and reporting routines.
+
+```bash
+# Run pytest test suite
+uv run pytest -v
+
+# Run Ruff linter and formatting checks
+uv run ruff check .
+uv run ruff format --check .
+```
+
+---
+
+## ⚖️ Legal & Ethical Use Disclaimer
+
+> [!IMPORTANT]
+> **NetSpecter is developed exclusively for authorized, defensive security auditing, penetration testing within approved scopes, and educational research.**
+> 
+> 1. **Prior Authorization**: Conducting network scans or security audits against systems, hosts, or networks without prior explicit written permission from the system owner is illegal and may violate computer crime laws (such as the CFAA, GDPR, and national cybersecurity regulations).
+> 2. **No Liability**: The authors and contributors of NetSpecter assume no liability and are not responsible for any misuse, damage, or legal consequences arising from the utilization of this tool.
+> 3. **Usage Agreement**: By installing or executing NetSpecter, you agree to comply with all applicable local, national, and international laws.
+
+---
+
+## 📄 License
+
+This project is licensed under the terms of the [MIT License](LICENSE).
