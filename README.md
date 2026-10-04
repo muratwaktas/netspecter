@@ -140,7 +140,18 @@ netspecter scan 192.168.1.1 --ports top100 --concurrency 250
 netspecter scan 192.168.1.100 --ports "80,443,8000-8088" --html scan_report.html
 ```
 
-### 3. OWASP Web Security Audit (`audit`)
+### 3. DNS Intelligence & Subdomain Recon (`dns`)
+Performs deep DNS audits, anti-spoofing SPF/DMARC checks, zone transfer tests, and passive subdomain enumeration.
+
+```bash
+# Audit DNS records, SPF, and DMARC
+netspecter dns example.com
+
+# Enumerate subdomains via Certificate Transparency and export HTML report
+netspecter dns example.com --html dns_report.html --json dns_report.json
+```
+
+### 4. OWASP Web Security Audit (`audit`)
 Performs passive and non-destructive active web security auditing.
 
 ```bash
@@ -151,8 +162,8 @@ netspecter audit https://example.com
 netspecter audit https://example.com --html audit.html --sarif report.sarif
 ```
 
-### 4. Unified Full Security Pipeline (`full`)
-Executes the entire workflow: **Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Multi-Format Reports**.
+### 5. Unified Full Security Pipeline (`full`)
+Executes the entire workflow: **DNS Recon ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Multi-Format Reports**.
 
 ```bash
 netspecter full example.com --ports top20 --html full_report.html --json full_report.json
