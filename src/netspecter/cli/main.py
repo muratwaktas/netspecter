@@ -9,6 +9,7 @@ import typer
 
 from netspecter.cli.commands.audit import run_audit_command
 from netspecter.cli.commands.discover import run_discover_command
+from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.scan import run_scan_command
 from netspecter.cli.ui import console, print_banner
@@ -50,11 +51,16 @@ app.command(
     name="scan", help="Scan TCP ports, capture service banners, and detect operating systems."
 )(run_scan_command)
 app.command(
+    name="dns",
+    help="Perform DNS intelligence, SPF/DMARC checks, zone transfer tests, and subdomain recon.",
+)(run_dns_command)
+app.command(
     name="audit",
     help="Audit web applications for OWASP Top 10 configurations, headers, and cookies.",
 )(run_audit_command)
 app.command(
-    name="full", help="Execute complete automated workflow: Host -> Ports -> Web Audits -> Report."
+    name="full",
+    help="Execute complete automated workflow: DNS -> Host -> Ports -> Web Audits -> Report.",
 )(run_full_pipeline_command)
 
 

@@ -180,6 +180,47 @@ class ScanSummary(BaseModel):
     info_findings: int = 0
 
 
+class DnsRecord(BaseModel):
+    """Individual DNS resource record."""
+
+    record_type: str
+    value: str
+    ttl: int = 300
+
+
+class EmailSecurityAudit(BaseModel):
+    """Email spoofing prevention auditing (SPF & DMARC)."""
+
+    has_spf: bool = False
+    spf_record: str | None = None
+    has_dmarc: bool = False
+    dmarc_record: str | None = None
+    dmarc_policy: str | None = None
+    issues: list[str] = Field(default_factory=list)
+
+
+class SubdomainFinding(BaseModel):
+    """Discovered subdomain asset."""
+
+    subdomain: str
+    ips: list[str] = Field(default_factory=list)
+    cname: str | None = None
+    is_takeover_vulnerable: bool = False
+    takeover_provider: str | None = None
+
+
+class DnsAuditReport(BaseModel):
+    """Aggregated DNS reconnaissance and vulnerability audit report."""
+
+    domain: str
+    records: list[DnsRecord] = Field(default_factory=list)
+    nameservers: list[str] = Field(default_factory=list)
+    mail_security: EmailSecurityAudit = Field(default_factory=EmailSecurityAudit)
+    zone_transfer_vulnerable: bool = False
+    zone_transfer_records_count: int = 0
+    subdomains: list[SubdomainFinding] = Field(default_factory=list)
+
+
 class NetSpecterReport(BaseModel):
     """Root container for all scan and audit activities."""
 
@@ -193,6 +234,7 @@ class NetSpecterReport(BaseModel):
     summary: ScanSummary = Field(default_factory=ScanSummary)
     hosts: list[HostFinding] = Field(default_factory=list)
     web_audits: list[WebAuditReport] = Field(default_factory=list)
+    dns_audit: DnsAuditReport | None = None
     all_findings: list[WebFinding] = Field(default_factory=list)
 
     def calculate_summary(self) -> None:

@@ -25,10 +25,12 @@ from netspecter.cli.ui import (
     print_banner,
     print_final_summary,
     print_target_header,
+    render_dns_table,
     render_findings_table,
     render_ports_table,
 )
 from netspecter.core.models import NetSpecterReport
+from netspecter.dns.engine import audit_dns_target
 from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.reporting.sarif_reporter import export_sarif_report
@@ -66,6 +68,25 @@ def run_full_pipeline_command(
     except Exception as e:
         console.print(f"[bold red]✘ Target resolution failed for '{target}': {e}[/bold red]")
         raise typer.Exit(code=1) from e
+
+    # 1. DNS Intelligence (if target is a hostname)
+    is_domain = not target.replace(".", "").isdigit()
+    if is_domain:
+        console.print(
+            f"[bold cyan]🔍 Executing DNS Reconnaissance & Mail Security Audit for {target}...[/bold cyan]"
+        )
+        with console.status(
+            "[cyan]Querying DNS records, checking SPF/DMARC, and discovering subdomains...[/cyan]"
+        ):
+            dns_report, dns_findings = asyncio.run(
+                audit_dns_target(
+                    target, enumerate_subdomains=True, check_zone_transfer=True, timeout=3.5
+                )
+            )
+            report.dns_audit = dns_report
+            report.all_findings.extend(dns_findings)
+            render_dns_table(dns_report)
+            console.print()
 
     port_list = parse_port_range(ports)
 

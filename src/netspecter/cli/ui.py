@@ -7,12 +7,13 @@ Cross-platform safe for all terminal encodings (UTF-8, CP1252, CP1254).
 from __future__ import annotations
 
 import sys
+
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from netspecter.core.models import HostFinding, NetSpecterReport, WebFinding
+from netspecter.core.models import DnsAuditReport, HostFinding, NetSpecterReport, WebFinding
 
 # Ensure UTF-8 output streams on Windows terminals to prevent CP1252/CP1254 charmap encode errors
 if sys.platform == "win32":
@@ -168,3 +169,75 @@ def print_final_summary(report: NetSpecterReport) -> None:
     )
     console.print()
     console.print(panel)
+
+
+def render_dns_table(dns_report: DnsAuditReport) -> None:
+    """Renders formatted tables for DNS records, email security, and subdomains."""
+    # 1. DNS Records Table
+    rec_table = Table(
+        title=f"[*] DNS Resource Records: [bold cyan]{dns_report.domain}[/bold cyan]",
+        border_style="cyan",
+    )
+    rec_table.add_column("Type", style="bold yellow", justify="center")
+    rec_table.add_column("Value / Destination", style="bright_white")
+    rec_table.add_column("TTL", style="dim green", justify="right")
+
+    for r in dns_report.records:
+        rec_table.add_row(r.record_type, r.value, f"{r.ttl}s")
+
+    console.print(rec_table)
+
+    # 2. Email & Zone Transfer Overview Panel
+    m = dns_report.mail_security
+    mail_text = Text()
+    mail_text.append("SPF Record:       ", style="bold white")
+    mail_text.append(f"{m.spf_record or 'MISSING'}\n", style="green" if m.has_spf else "bold red")
+    mail_text.append("DMARC Record:     ", style="bold white")
+    mail_text.append(
+        f"{m.dmarc_record or 'MISSING'}\n", style="green" if m.has_dmarc else "bold red"
+    )
+    mail_text.append("DMARC Policy:     ", style="bold white")
+    mail_text.append(
+        f"{m.dmarc_policy or 'NONE'}\n", style="yellow" if m.dmarc_policy == "none" else "green"
+    )
+    mail_text.append("Zone Transfer:    ", style="bold white")
+    if dns_report.zone_transfer_vulnerable:
+        mail_text.append(
+            f"VULNERABLE (Leaked {dns_report.zone_transfer_records_count} records)\n",
+            style="bold red",
+        )
+    else:
+        mail_text.append("SECURE (AXFR Refused / Blocked)\n", style="bold green")
+
+    console.print()
+    console.print(
+        Panel(
+            mail_text,
+            title="[bold cyan]DOMAIN & MAIL SECURITY HEALTH[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+
+    # 3. Discovered Subdomains Table
+    if dns_report.subdomains:
+        sub_table = Table(
+            title=f"📡 Discovered Subdomains ({len(dns_report.subdomains)} found)",
+            border_style="cyan",
+        )
+        sub_table.add_column("Subdomain", style="bold cyan")
+        sub_table.add_column("Resolved IP(s)", style="white")
+        sub_table.add_column("CNAME", style="magenta")
+        sub_table.add_column("Takeover Risk", justify="center")
+
+        for s in dns_report.subdomains:
+            ips_str = ", ".join(s.ips) or "-"
+            cname_str = s.cname or "-"
+            if s.is_takeover_vulnerable:
+                risk_text = Text(f"VULNERABLE ({s.takeover_provider})", style="bold red")
+            else:
+                risk_text = Text("OK", style="green")
+
+            sub_table.add_row(s.subdomain, ips_str, cname_str, risk_text)
+
+        console.print()
+        console.print(sub_table)

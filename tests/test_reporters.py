@@ -6,12 +6,16 @@ import json
 from pathlib import Path
 
 from netspecter.core.models import (
+    DnsAuditReport,
+    DnsRecord,
+    EmailSecurityAudit,
     HostFinding,
     NetSpecterReport,
     PortFinding,
     PortStatus,
     RiskSeverity,
     ServiceInfo,
+    SubdomainFinding,
     WebFinding,
 )
 from netspecter.reporting.html_reporter import export_html_report
@@ -42,6 +46,20 @@ def build_sample_report() -> NetSpecterReport:
         cwe_id="CWE-1021",
     )
     report.all_findings = [finding]
+
+    report.dns_audit = DnsAuditReport(
+        domain="test.example.com",
+        records=[
+            DnsRecord(record_type="A", value="93.184.216.34", ttl=300),
+            DnsRecord(record_type="TXT", value="v=spf1 mx -all", ttl=300),
+        ],
+        nameservers=["ns1.example.com", "ns2.example.com"],
+        mail_security=EmailSecurityAudit(has_spf=True, spf_record="v=spf1 mx -all"),
+        subdomains=[
+            SubdomainFinding(subdomain="api.test.example.com", ips=["93.184.216.35"]),
+            SubdomainFinding(subdomain="blog.test.example.com", cname="test.github.io"),
+        ],
+    )
     report.calculate_summary()
     return report
 

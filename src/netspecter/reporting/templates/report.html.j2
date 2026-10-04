@@ -314,6 +314,76 @@
       </div>
     </div>
 
+    <!-- DNS Reconnaissance Section -->
+    {% if report.dns_audit %}
+    <section style="margin-bottom: 2.5rem;">
+      <h2 class="section-title">🔍 DNS Intelligence & Email Security Health ({{ report.dns_audit.domain }})</h2>
+      <div class="host-card" style="margin-bottom: 1rem;">
+        <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: 0.9rem;">
+          <div>SPF: <strong style="color: {% if report.dns_audit.mail_security.has_spf %}var(--green){% else %}var(--critical){% endif %};">{% if report.dns_audit.mail_security.has_spf %}PROTECTED{% else %}MISSING{% endif %}</strong></div>
+          <div>DMARC: <strong style="color: {% if report.dns_audit.mail_security.has_dmarc %}var(--green){% else %}var(--critical){% endif %};">{% if report.dns_audit.mail_security.has_dmarc %}DEPLOYED ({{ report.dns_audit.mail_security.dmarc_policy or 'none' }}){% else %}MISSING{% endif %}</strong></div>
+          <div>Zone Transfer: <strong style="color: {% if report.dns_audit.zone_transfer_vulnerable %}var(--critical){% else %}var(--green){% endif %};">{% if report.dns_audit.zone_transfer_vulnerable %}VULNERABLE (LEAKED RECORDS){% else %}SECURE (REFUSED){% endif %}</strong></div>
+          <div>Nameservers: <strong>{{ report.dns_audit.nameservers | join(', ') or 'N/A' }}</strong></div>
+        </div>
+      </div>
+
+      {% if report.dns_audit.records %}
+      <div class="table-responsive" style="margin-bottom: 1.5rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Record Type</th>
+              <th>Destination / Value</th>
+              <th>TTL</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in report.dns_audit.records %}
+            <tr>
+              <td><span class="badge badge-info">{{ r.record_type }}</span></td>
+              <td><span class="code-snippet">{{ r.value }}</span></td>
+              <td style="font-family: var(--font-mono);">{{ r.ttl }}s</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+
+      {% if report.dns_audit.subdomains %}
+      <h3 style="font-size: 1.1rem; color: var(--cyan); margin: 1rem 0 0.5rem 0;">📡 Discovered Subdomain Assets ({{ report.dns_audit.subdomains | length }})</h3>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Subdomain</th>
+              <th>Resolved IP(s)</th>
+              <th>CNAME</th>
+              <th>Takeover Risk</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in report.dns_audit.subdomains %}
+            <tr>
+              <td><strong style="color: var(--cyan);">{{ s.subdomain }}</strong></td>
+              <td style="font-family: var(--font-mono);">{{ s.ips | join(', ') or '-' }}</td>
+              <td>{% if s.cname %}<span class="code-snippet">{{ s.cname }}</span>{% else %}-{% endif %}</td>
+              <td>
+                {% if s.is_takeover_vulnerable %}
+                <span class="badge badge-critical">VULNERABLE ({{ s.takeover_provider }})</span>
+                {% else %}
+                <span class="badge badge-low">SECURE</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
     <!-- Network & Host Discovery Section -->
     {% if report.hosts %}
     <section style="margin-bottom: 2.5rem;">
