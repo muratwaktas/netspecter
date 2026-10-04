@@ -25,12 +25,14 @@ from netspecter.cli.ui import (
     print_banner,
     print_final_summary,
     print_target_header,
+    render_crawl_table,
     render_dns_table,
     render_findings_table,
     render_ports_table,
     render_waf_table,
 )
 from netspecter.core.models import NetSpecterReport
+from netspecter.crawler.engine import AsyncCrawlerEngine
 from netspecter.dns.engine import audit_dns_target
 from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
@@ -152,7 +154,28 @@ def run_full_pipeline_command(
             report.all_findings.extend(waf_findings)
             render_waf_table(waf_report)
 
-    # 5. Execute Web Audit against candidate endpoints
+        # 5. Attack Surface Crawl & Endpoint Discovery
+        console.print(
+            f"\n[bold cyan]🕸️ Crawling Web Attack Surface & Mapping Forms for {primary_web}...[/bold cyan]"
+        )
+        with console.status(
+            "[cyan]Crawling links, mapping forms, and discovering Swagger/GraphQL APIs...[/cyan]"
+        ):
+            crawler = AsyncCrawlerEngine(
+                target_url=primary_web,
+                max_depth=2,
+                max_urls=25,
+                concurrency=8,
+                timeout=6.0,
+                probe_apis=True,
+                parse_robots=True,
+            )
+            crawl_report = asyncio.run(crawler.crawl())
+            report.crawl_audit = crawl_report
+            report.all_findings.extend(crawl_report.findings)
+            render_crawl_table(crawl_report)
+
+    # 6. Execute Web Audit against candidate endpoints
     for web_url in web_candidates:
         console.print(
             f"\n[bold cyan]⚡ Auditing Web Security Profile:[/bold cyan] [underline]{web_url}[/underline]"

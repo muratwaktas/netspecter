@@ -8,6 +8,7 @@ from __future__ import annotations
 import typer
 
 from netspecter.cli.commands.audit import run_audit_command
+from netspecter.cli.commands.crawl import run_crawl_command
 from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.full import run_full_pipeline_command
@@ -60,12 +61,16 @@ app.command(
     help="Fingerprint Web Application Firewalls (Cloudflare, AWS WAF, Akamai, etc.) and CDN shields.",
 )(run_waf_command)
 app.command(
+    name="crawl",
+    help="Crawl web attack surface, map endpoints, extract forms, and probe Swagger/GraphQL APIs.",
+)(run_crawl_command)
+app.command(
     name="audit",
     help="Audit web applications for OWASP Top 10 configurations, headers, and cookies.",
 )(run_audit_command)
 app.command(
     name="full",
-    help="Execute complete automated workflow: DNS -> Host -> Ports -> Web Audits -> Report.",
+    help="Execute complete automated workflow: DNS -> WAF -> Crawl -> Host -> Ports -> Web Audits -> Report.",
 )(run_full_pipeline_command)
 
 

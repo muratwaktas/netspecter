@@ -14,6 +14,7 @@ from rich.table import Table
 from rich.text import Text
 
 from netspecter.core.models import (
+    CrawlAuditReport,
     DnsAuditReport,
     HostFinding,
     NetSpecterReport,
@@ -301,3 +302,120 @@ def render_waf_table(waf_report: WafAuditReport) -> None:
 
         console.print()
         console.print(waf_table)
+
+
+def render_crawl_table(crawl_report: CrawlAuditReport) -> None:
+    """Renders formatted tables for web attack surface, forms, and API endpoints."""
+    # 1. Overview Panel
+    stats_text = Text()
+    stats_text.append("TOTAL ENDPOINTS:  ", style="bold white")
+    stats_text.append(f"{crawl_report.total_crawled}\n", style="bold green")
+    stats_text.append("MAX DEPTH:        ", style="bold white")
+    stats_text.append(f"{crawl_report.max_depth}\n", style="cyan")
+    stats_text.append("DOM FORMS FOUND:  ", style="bold white")
+    insecure_forms = sum(
+        1 for f in crawl_report.forms if f.is_insecure_transmission or not f.has_csrf_token
+    )
+    form_style = "bold red" if insecure_forms > 0 else "green"
+    stats_text.append(
+        f"{len(crawl_report.forms)} ({insecure_forms} with security warnings)\n", style=form_style
+    )
+    stats_text.append("API & DOC SCHEMAS:", style="bold white")
+    stats_text.append(
+        f"{len(crawl_report.api_surfaces)} detected\n",
+        style="yellow" if crawl_report.api_surfaces else "green",
+    )
+    stats_text.append("ROBOTS DISALLOW:  ", style="bold white")
+    stats_text.append(f"{len(crawl_report.disallowed_robot_paths)} paths indexed\n", style="cyan")
+
+    console.print(
+        Panel(
+            stats_text,
+            title="[bold cyan]WEB ATTACK SURFACE MAP[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+
+    # 2. Exposed API & Schema Surfaces
+    if crawl_report.api_surfaces:
+        api_table = Table(
+            title="🔌 Discovered API Specifications & Diagnostic Endpoints", border_style="yellow"
+        )
+        api_table.add_column("Endpoint", style="bold yellow")
+        api_table.add_column("Type", style="cyan")
+        api_table.add_column("Status", justify="center")
+        api_table.add_column("Details", style="dim white")
+
+        for api in crawl_report.api_surfaces:
+            status_text = Text(
+                str(api.status_code), style="bold green" if api.status_code == 200 else "white"
+            )
+            api_table.add_row(api.endpoint, api.spec_type, status_text, api.details or "-")
+
+        console.print()
+        console.print(api_table)
+
+    # 3. Discovered Forms Table
+    if crawl_report.forms:
+        form_table = Table(title="📝 Discovered DOM Forms & CSRF Analysis", border_style="cyan")
+        form_table.add_column("Action URL", style="bold cyan")
+        form_table.add_column("Method", justify="center")
+        form_table.add_column("Anti-CSRF", justify="center")
+        form_table.add_column("Input Fields", style="white")
+        form_table.add_column("Security Posture", style="red")
+
+        for f in crawl_report.forms[:20]:
+            method_style = "bold green" if f.method == "POST" else "yellow"
+            csrf_text = (
+                Text("PROTECTED", style="bold green")
+                if f.has_csrf_token
+                else Text("MISSING", style="bold red")
+            )
+            inputs_str = ", ".join(f"{i.name} ({i.input_type})" for i in f.inputs[:4]) or "-"
+            issues_str = "; ".join(f.issues[:1]) if f.issues else "Clean"
+            posture_style = "red" if f.issues else "green"
+
+            form_table.add_row(
+                f.action_url,
+                Text(f.method, style=method_style),
+                csrf_text,
+                inputs_str,
+                Text(issues_str, style=posture_style),
+            )
+
+        console.print()
+        console.print(form_table)
+
+    # 4. Discovered Endpoints Table
+    if crawl_report.endpoints:
+        ep_table = Table(
+            title=f"🌐 Discovered Endpoints ({len(crawl_report.endpoints)} total, showing top 25)",
+            border_style="cyan",
+        )
+        ep_table.add_column("Discovered URL", style="bold cyan")
+        ep_table.add_column("Status", justify="center")
+        ep_table.add_column("Content-Type", style="dim white")
+        ep_table.add_column("Query Parameters", style="yellow")
+        ep_table.add_column("Depth", justify="center")
+
+        for ep in crawl_report.endpoints[:25]:
+            status_code_str = str(ep.status_code)
+            status_style = (
+                "green" if ep.status_code < 300 else "yellow" if ep.status_code < 400 else "red"
+            )
+            params_str = ", ".join(ep.parameters) or "-"
+            if ep.sensitive_parameters:
+                params_str = f"[bold red]! {', '.join(ep.sensitive_parameters)}[/bold red]"
+
+            ct = ep.content_type.split(";")[0] if ep.content_type else "-"
+
+            ep_table.add_row(
+                ep.url,
+                Text(status_code_str, style=status_style),
+                ct,
+                params_str,
+                str(ep.depth),
+            )
+
+        console.print()
+        console.print(ep_table)

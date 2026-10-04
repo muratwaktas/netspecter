@@ -502,6 +502,140 @@
     </section>
     {% endif %}
 
+    <!-- Web Attack Surface & Crawler Section -->
+    {% if report.crawl_audit %}
+    <section style="margin-bottom: 2.5rem;">
+      <h2 class="section-title">🕸️ Web Attack Surface Map & Endpoint Discovery</h2>
+      <div class="host-card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; gap: 2.5rem; flex-wrap: wrap; font-size: 0.95rem;">
+          <div>Endpoints Crawled: <strong style="color: var(--cyan);">{{ report.crawl_audit.total_crawled }}</strong></div>
+          <div>Max Traversal Depth: <strong>{{ report.crawl_audit.max_depth }}</strong></div>
+          <div>Forms Discovered: <strong style="color: var(--yellow);">{{ report.crawl_audit.forms | length }}</strong></div>
+          <div>API & Schema Endpoints: <strong style="color: var(--green);">{{ report.crawl_audit.api_surfaces | length }}</strong></div>
+          <div>Robots Disallow Rules: <strong>{{ report.crawl_audit.disallowed_robot_paths | length }}</strong></div>
+        </div>
+      </div>
+
+      {% if report.crawl_audit.api_surfaces %}
+      <div style="margin-bottom: 1.5rem;">
+        <h3 style="font-size: 1.1rem; color: var(--yellow); margin-bottom: 0.75rem;">🔌 Exposed API Specifications & Diagnostic Endpoints</h3>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Endpoint URL</th>
+                <th>Specification Type</th>
+                <th>HTTP Status</th>
+                <th>Discovery Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for api in report.crawl_audit.api_surfaces %}
+              <tr>
+                <td><span class="code-snippet" style="color: #facc15;">{{ api.endpoint }}</span></td>
+                <td><strong>{{ api.spec_type }}</strong></td>
+                <td><span class="badge badge-low">{{ api.status_code }}</span></td>
+                <td style="font-size: 0.85rem; color: var(--text-secondary);">{{ api.details or '-' }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if report.crawl_audit.forms %}
+      <div style="margin-bottom: 1.5rem;">
+        <h3 style="font-size: 1.1rem; color: var(--cyan); margin-bottom: 0.75rem;">📝 Discovered DOM Forms & CSRF Analysis</h3>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Action URL</th>
+                <th>Method</th>
+                <th>Anti-CSRF Status</th>
+                <th>Input Fields</th>
+                <th>Security Posture</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for f in report.crawl_audit.forms %}
+              <tr>
+                <td><span class="code-snippet">{{ f.action_url }}</span></td>
+                <td><span class="badge {% if f.method == 'POST' %}badge-low{% else %}badge-medium{% endif %}">{{ f.method }}</span></td>
+                <td>
+                  {% if f.has_csrf_token %}
+                    <span class="badge badge-low">PROTECTED ({{ f.csrf_token_field or 'token' }})</span>
+                  {% else %}
+                    <span class="badge badge-critical">MISSING TOKEN</span>
+                  {% endif %}
+                </td>
+                <td style="font-size: 0.85rem;">
+                  {% for inp in f.inputs %}
+                    <span class="code-snippet" style="margin-right: 0.25rem;">{{ inp.name or 'anon' }}:{{ inp.input_type }}</span>
+                  {% endfor %}
+                </td>
+                <td style="font-size: 0.85rem;">
+                  {% if f.issues %}
+                    {% for issue in f.issues %}
+                      <div style="color: #ef4444;">⚠️ {{ issue }}</div>
+                    {% endfor %}
+                  {% else %}
+                    <span style="color: #22c55e;">Clean</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if report.crawl_audit.endpoints %}
+      <div>
+        <h3 style="font-size: 1.1rem; color: var(--text-primary); margin-bottom: 0.75rem;">🌐 Discovered Endpoints (Showing Top 35)</h3>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Discovered URL</th>
+                <th>Status</th>
+                <th>Content-Type</th>
+                <th>Query Parameters</th>
+                <th>Depth</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for ep in report.crawl_audit.endpoints[:35] %}
+              <tr>
+                <td><a href="{{ ep.url }}" target="_blank" style="color: var(--cyan); text-decoration: none; font-family: var(--font-mono); font-size: 0.85rem;">{{ ep.url }}</a></td>
+                <td>
+                  <span class="badge {% if ep.status_code < 300 %}badge-low{% elif ep.status_code < 400 %}badge-info{% else %}badge-medium{% endif %}">
+                    {{ ep.status_code }}
+                  </span>
+                </td>
+                <td style="font-size: 0.82rem; color: var(--text-secondary);">{{ ep.content_type.split(';')[0] if ep.content_type else '-' }}</td>
+                <td style="font-size: 0.85rem;">
+                  {% if ep.sensitive_parameters %}
+                    <span class="badge badge-critical">! {{ ep.sensitive_parameters | join(', ') }}</span>
+                  {% elif ep.parameters %}
+                    <span class="code-snippet">{{ ep.parameters | join(', ') }}</span>
+                  {% else %}
+                    <span style="color: var(--text-muted);">-</span>
+                  {% endif %}
+                </td>
+                <td style="text-align: center; font-family: var(--font-mono);">{{ ep.depth }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
     <!-- Web Security Audits Section -->
     {% if report.web_audits %}
     {% for audit in report.web_audits %}

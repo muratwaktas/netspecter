@@ -6,9 +6,14 @@ import json
 from pathlib import Path
 
 from netspecter.core.models import (
+    ApiSpecFinding,
+    CrawlAuditReport,
+    DiscoveredEndpoint,
+    DiscoveredForm,
     DnsAuditReport,
     DnsRecord,
     EmailSecurityAudit,
+    FormInput,
     HostFinding,
     NetSpecterReport,
     PortFinding,
@@ -77,6 +82,39 @@ def build_sample_report() -> NetSpecterReport:
             )
         ],
     )
+
+    report.crawl_audit = CrawlAuditReport(
+        target_url="https://test.example.com",
+        base_domain="test.example.com",
+        total_crawled=2,
+        endpoints=[
+            DiscoveredEndpoint(
+                url="https://test.example.com/api/v1/users", status_code=200, depth=1
+            ),
+            DiscoveredEndpoint(url="https://test.example.com/login", status_code=200, depth=0),
+        ],
+        forms=[
+            DiscoveredForm(
+                page_url="https://test.example.com/login",
+                action_url="https://test.example.com/login",
+                method="POST",
+                has_csrf_token=True,
+                inputs=[
+                    FormInput(name="username"),
+                    FormInput(name="password", input_type="password"),
+                ],
+            )
+        ],
+        api_surfaces=[
+            ApiSpecFinding(
+                endpoint="https://test.example.com/openapi.json",
+                spec_type="OpenAPI Specification (JSON)",
+                status_code=200,
+                exposed=True,
+            )
+        ],
+    )
+
     report.calculate_summary()
     return report
 
@@ -91,6 +129,9 @@ def test_export_json_report(tmp_path: Path):
     assert data["target"] == "test.example.com"
     assert data["summary"]["open_ports_count"] == 2
     assert data["summary"]["high_findings"] == 1
+    assert data["crawl_audit"]["total_crawled"] == 2
+    assert len(data["crawl_audit"]["endpoints"]) == 2
+    assert len(data["crawl_audit"]["forms"]) == 1
 
 
 def test_export_sarif_report(tmp_path: Path):
@@ -117,3 +158,6 @@ def test_export_html_report(tmp_path: Path):
     assert "test.example.com" in content
     assert "Missing Security Header: Content-Security-Policy" in content
     assert "nginx/1.24" in content
+    assert "Web Attack Surface Map" in content
+    assert "OpenAPI Specification" in content
+    assert "api/v1/users" in content

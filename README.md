@@ -43,6 +43,7 @@ graph TD
     CLI --> Scanner[Port Scanner Module]
     CLI --> DNSModule[DNS Intelligence Module]
     CLI --> WAFModule[WAF & CDN Fingerprinter]
+    CLI --> CrawlerModule[Web Attack Surface Crawler]
     CLI --> WebAudit[Web Audit Engine]
     CLI --> Reporters[Reporting Engine]
 
@@ -62,6 +63,11 @@ graph TD
     WAFModule --> WAFDetect[Multi-Vector Signature Matrix]
     WAFModule --> ActiveProbe[Active Challenge Provocation]
     WAFModule --> OriginBypass[Origin IP Leakage Analysis]
+
+    CrawlerModule --> HTMLParser[DOM Form & Link Extractor]
+    CrawlerModule --> CSRFCheck[Anti-CSRF & Method Auditor]
+    CrawlerModule --> ApiProber[Swagger/GraphQL/Actuator Prober]
+    CrawlerModule --> RobotsTxt[Robots.txt Disallow Auditor]
 
     WebAudit --> Headers[OWASP Headers Auditor]
     WebAudit --> Cookies[Cookie Security Analyzer]
@@ -173,7 +179,18 @@ netspecter waf https://example.com
 netspecter waf https://example.com --active --check-origin --html waf_report.html --json waf_report.json
 ```
 
-### 5. OWASP Web Security Audit (`audit`)
+### 5. Web Attack Surface Crawler (`crawl`)
+Asynchronously crawls target endpoints, discovers internal links and API routes, extracts DOM forms, audits for missing Anti-CSRF tokens and insecure GET transmission of credentials, and probes for exposed Swagger/OpenAPI and GraphQL schema introspection.
+
+```bash
+# Asynchronously crawl target website (depth 2, max 50 URLs)
+netspecter crawl https://example.com
+
+# In-depth crawling with form CSRF checks, Swagger/GraphQL probing, and HTML report export
+netspecter crawl https://example.com -d 3 -m 100 -c 15 --html crawl_report.html --json crawl_report.json
+```
+
+### 6. OWASP Web Security Audit (`audit`)
 Performs passive and non-destructive active web security auditing.
 
 ```bash
@@ -184,8 +201,8 @@ netspecter audit https://example.com
 netspecter audit https://example.com --html audit.html --sarif report.sarif
 ```
 
-### 6. Unified Full Security Pipeline (`full`)
-Executes the entire workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Multi-Format Reports**.
+### 7. Unified Full Security Pipeline (`full`)
+Executes the entire workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Multi-Format Reports**.
 
 ```bash
 netspecter full example.com --ports top20 --html full_report.html --json full_report.json
