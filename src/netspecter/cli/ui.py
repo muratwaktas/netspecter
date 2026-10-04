@@ -13,7 +13,13 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from netspecter.core.models import DnsAuditReport, HostFinding, NetSpecterReport, WebFinding
+from netspecter.core.models import (
+    DnsAuditReport,
+    HostFinding,
+    NetSpecterReport,
+    WafAuditReport,
+    WebFinding,
+)
 
 # Ensure UTF-8 output streams on Windows terminals to prevent CP1252/CP1254 charmap encode errors
 if sys.platform == "win32":
@@ -241,3 +247,57 @@ def render_dns_table(dns_report: DnsAuditReport) -> None:
 
         console.print()
         console.print(sub_table)
+
+
+def render_waf_table(waf_report: WafAuditReport) -> None:
+    """Renders formatted panels and tables for WAF/CDN detection and confidence scores."""
+    status_text = Text()
+    if waf_report.detected:
+        status_text.append("STATUS:           ", style="bold white")
+        status_text.append("WAF / CDN DETECTED\n", style="bold green")
+        status_text.append("PRIMARY SHIELD:   ", style="bold white")
+        status_text.append(f"{waf_report.primary_waf}\n", style="bold cyan")
+        status_text.append("CHALLENGE PROBE:  ", style="bold white")
+        status_text.append(
+            f"{'ACTIVATED' if waf_report.supports_challenge else 'PASSTHROUGH'}\n",
+            style="yellow" if waf_report.supports_challenge else "white",
+        )
+    else:
+        status_text.append("STATUS:           ", style="bold white")
+        status_text.append("DIRECT ORIGIN / NO WAF IDENTIFIED\n", style="bold yellow")
+        status_text.append("RISK:             ", style="bold white")
+        status_text.append(
+            "Unprotected against Layer-7 DDoS and OWASP automated exploits\n", style="red"
+        )
+
+    console.print(
+        Panel(
+            status_text,
+            title="[bold cyan]WAF & PERIMETER DEFENSE PROFILE[/bold cyan]",
+            border_style="cyan",
+        )
+    )
+
+    if waf_report.all_matches:
+        waf_table = Table(title="🛡️ Identified WAF & CDN Providers", border_style="cyan")
+        waf_table.add_column("Provider", style="bold cyan")
+        waf_table.add_column("Category", style="yellow")
+        waf_table.add_column("Confidence", justify="center")
+        waf_table.add_column("Detection Evidence", style="dim white")
+
+        for m in waf_report.all_matches:
+            conf_style = "bold green" if m.confidence >= 80 else "yellow"
+            conf_text = Text(f"{m.confidence}%", style=conf_style)
+
+            evidence_parts = []
+            if m.matched_headers:
+                evidence_parts.append(f"Headers: {', '.join(m.matched_headers[:2])}")
+            if m.matched_cookies:
+                evidence_parts.append(f"Cookies: {', '.join(m.matched_cookies[:2])}")
+            if m.matched_body:
+                evidence_parts.append(f"Signatures: {', '.join(m.matched_body[:2])}")
+
+            waf_table.add_row(m.provider, m.category, conf_text, " | ".join(evidence_parts))
+
+        console.print()
+        console.print(waf_table)

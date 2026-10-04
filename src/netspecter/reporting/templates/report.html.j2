@@ -443,6 +443,65 @@
     </section>
     {% endif %}
 
+    <!-- WAF & Perimeter Shield Section -->
+    {% if report.waf_audit %}
+    <section style="margin-bottom: 2.5rem;">
+      <h2 class="section-title">🛡️ Web Application Firewall & Perimeter Defense Profile</h2>
+      <div class="host-card" style="margin-bottom: 1rem;">
+        <div style="display: flex; gap: 2.5rem; flex-wrap: wrap; font-size: 0.95rem;">
+          <div>Status: 
+            {% if report.waf_audit.detected %}
+              <span class="badge badge-low">SHIELD DETECTED</span>
+            {% else %}
+              <span class="badge badge-medium">DIRECT ORIGIN / UNPROTECTED</span>
+            {% endif %}
+          </div>
+          <div>Primary WAF/CDN: <strong style="color: var(--cyan);">{{ report.waf_audit.primary_waf or 'None' }}</strong></div>
+          <div>Challenge Behavior: 
+            {% if report.waf_audit.supports_challenge %}
+              <span class="badge badge-critical">ACTIVE INTERCEPTION</span>
+            {% else %}
+              <span class="badge badge-info">PASSIVE / PASSTHROUGH</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      {% if report.waf_audit.all_matches %}
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Provider / Vendor</th>
+              <th>Category</th>
+              <th>Confidence</th>
+              <th>Fingerprint Telemetry</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in report.waf_audit.all_matches %}
+            <tr>
+              <td><strong style="color: var(--cyan);">{{ m.provider }}</strong></td>
+              <td><span class="badge badge-info">{{ m.category }}</span></td>
+              <td>
+                <span class="badge {% if m.confidence >= 80 %}badge-low{% else %}badge-medium{% endif %}">
+                  {{ m.confidence }}%
+                </span>
+              </td>
+              <td style="font-size: 0.85rem;">
+                {% if m.matched_headers %}<div><strong style="color: var(--text-secondary);">Headers:</strong> <span class="code-snippet">{{ m.matched_headers | join(' | ') }}</span></div>{% endif %}
+                {% if m.matched_cookies %}<div><strong style="color: var(--text-secondary);">Cookies:</strong> <span class="code-snippet">{{ m.matched_cookies | join(', ') }}</span></div>{% endif %}
+                {% if m.matched_body %}<div><strong style="color: var(--text-secondary);">Signatures:</strong> <span class="code-snippet">{{ m.matched_body | join(', ') }}</span></div>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
     <!-- Web Security Audits Section -->
     {% if report.web_audits %}
     {% for audit in report.web_audits %}

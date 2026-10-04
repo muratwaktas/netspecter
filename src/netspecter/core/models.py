@@ -221,6 +221,29 @@ class DnsAuditReport(BaseModel):
     subdomains: list[SubdomainFinding] = Field(default_factory=list)
 
 
+class WafMatch(BaseModel):
+    """Identified WAF or CDN provider match."""
+
+    provider: str
+    confidence: float = Field(default=0.0, ge=0.0, le=100.0)
+    category: str = "WAF"  # WAF, CDN, Reverse Proxy
+    matched_headers: list[str] = Field(default_factory=list)
+    matched_cookies: list[str] = Field(default_factory=list)
+    matched_body: list[str] = Field(default_factory=list)
+    block_status_code: int | None = None
+
+
+class WafAuditReport(BaseModel):
+    """Comprehensive WAF and CDN detection results."""
+
+    target_url: str
+    detected: bool = False
+    primary_waf: str | None = None
+    all_matches: list[WafMatch] = Field(default_factory=list)
+    supports_challenge: bool = False
+    evidence_summary: list[str] = Field(default_factory=list)
+
+
 class NetSpecterReport(BaseModel):
     """Root container for all scan and audit activities."""
 
@@ -235,6 +258,7 @@ class NetSpecterReport(BaseModel):
     hosts: list[HostFinding] = Field(default_factory=list)
     web_audits: list[WebAuditReport] = Field(default_factory=list)
     dns_audit: DnsAuditReport | None = None
+    waf_audit: WafAuditReport | None = None
     all_findings: list[WebFinding] = Field(default_factory=list)
 
     def calculate_summary(self) -> None:

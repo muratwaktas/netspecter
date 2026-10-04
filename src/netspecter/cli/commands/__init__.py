@@ -7,6 +7,7 @@ from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.scan import run_scan_command
+from netspecter.cli.commands.waf import run_waf_command
 
 __all__ = [
     "run_audit_command",
@@ -14,4 +15,5 @@ __all__ = [
     "run_dns_command",
     "run_full_pipeline_command",
     "run_scan_command",
+    "run_waf_command",
 ]

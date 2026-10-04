@@ -12,6 +12,7 @@ from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.scan import run_scan_command
+from netspecter.cli.commands.waf import run_waf_command
 from netspecter.cli.ui import console, print_banner
 
 app = typer.Typer(
@@ -54,6 +55,10 @@ app.command(
     name="dns",
     help="Perform DNS intelligence, SPF/DMARC checks, zone transfer tests, and subdomain recon.",
 )(run_dns_command)
+app.command(
+    name="waf",
+    help="Fingerprint Web Application Firewalls (Cloudflare, AWS WAF, Akamai, etc.) and CDN shields.",
+)(run_waf_command)
 app.command(
     name="audit",
     help="Audit web applications for OWASP Top 10 configurations, headers, and cookies.",

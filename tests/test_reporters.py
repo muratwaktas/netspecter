@@ -16,6 +16,8 @@ from netspecter.core.models import (
     RiskSeverity,
     ServiceInfo,
     SubdomainFinding,
+    WafAuditReport,
+    WafMatch,
     WebFinding,
 )
 from netspecter.reporting.html_reporter import export_html_report
@@ -58,6 +60,21 @@ def build_sample_report() -> NetSpecterReport:
         subdomains=[
             SubdomainFinding(subdomain="api.test.example.com", ips=["93.184.216.35"]),
             SubdomainFinding(subdomain="blog.test.example.com", cname="test.github.io"),
+        ],
+    )
+
+    report.waf_audit = WafAuditReport(
+        target_url="https://test.example.com",
+        detected=True,
+        primary_waf="Cloudflare (95.0%)",
+        all_matches=[
+            WafMatch(
+                provider="Cloudflare",
+                confidence=95.0,
+                category="WAF & CDN",
+                matched_headers=["server: cloudflare", "cf-ray: 123456"],
+                matched_cookies=["__cf_bm"],
+            )
         ],
     )
     report.calculate_summary()

@@ -28,6 +28,7 @@ from netspecter.cli.ui import (
     render_dns_table,
     render_findings_table,
     render_ports_table,
+    render_waf_table,
 )
 from netspecter.core.models import NetSpecterReport
 from netspecter.dns.engine import audit_dns_target
@@ -35,6 +36,7 @@ from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.reporting.sarif_reporter import export_sarif_report
 from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
+from netspecter.waf.engine import audit_waf_target
 from netspecter.web.engine import audit_web_target
 
 
@@ -134,7 +136,23 @@ def run_full_pipeline_command(
     if not web_candidates and not target.replace(".", "").isdigit():
         web_candidates.append(f"https://{target}")
 
-    # 4. Execute Web Audit against candidate endpoints
+    # 4. WAF & Perimeter Detection (if web candidates found)
+    if web_candidates:
+        primary_web = web_candidates[0]
+        console.print(
+            f"\n[bold cyan]🛡️ Fingerprinting WAF & Perimeter Shields for {primary_web}...[/bold cyan]"
+        )
+        with console.status(
+            "[cyan]Analyzing headers, cookies, and challenge response triggers...[/cyan]"
+        ):
+            waf_report, waf_findings = asyncio.run(
+                audit_waf_target(primary_web, active_probes=True, timeout=5.0)
+            )
+            report.waf_audit = waf_report
+            report.all_findings.extend(waf_findings)
+            render_waf_table(waf_report)
+
+    # 5. Execute Web Audit against candidate endpoints
     for web_url in web_candidates:
         console.print(
             f"\n[bold cyan]⚡ Auditing Web Security Profile:[/bold cyan] [underline]{web_url}[/underline]"
@@ -146,7 +164,7 @@ def run_full_pipeline_command(
             report.web_audits.append(web_audit)
             report.all_findings.extend(web_audit.findings)
 
-    # 5. Summarize and render findings
+    # 6. Summarize and render findings
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 
