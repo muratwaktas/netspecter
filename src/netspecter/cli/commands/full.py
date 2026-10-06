@@ -35,6 +35,8 @@ from netspecter.cli.ui import (
     print_target_header,
     render_api_audit_summary_table,
     render_api_endpoints_table,
+    render_bucket_findings_table,
+    render_cloud_summary_table,
     render_crawl_table,
     render_dns_table,
     render_findings_table,
@@ -44,6 +46,7 @@ from netspecter.cli.ui import (
     render_template_matches_table,
     render_waf_table,
 )
+from netspecter.cloud.engine import AsyncCloudAuditor
 from netspecter.core.models import NetSpecterReport
 from netspecter.crawler.engine import AsyncCrawlerEngine
 from netspecter.dns.engine import audit_dns_target
@@ -94,6 +97,12 @@ def run_full_pipeline_command(
             "--retries", help="Max retry attempts on 429/503 and transient errors", min=0, max=10
         ),
     ] = 3,
+    cloud: Annotated[
+        bool,
+        typer.Option(
+            "--cloud/--no-cloud", help="Audit public S3/GCS/Azure buckets and container daemons"
+        ),
+    ] = True,
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save HTML report")
     ] = "netspecter_report.html",
@@ -403,7 +412,30 @@ def run_full_pipeline_command(
             report.all_findings.extend(secret_web_findings)
             render_secrets_table(secret_report.findings)
 
-    # 10. Summarize and render findings
+    # 10. Execute Cloud, Container & Identity Security Audit
+    if cloud:
+        console.print(
+            f"\n[bold cyan]☁️ Auditing Cloud Storage Buckets & Container Daemons for {target}...[/bold cyan]"
+        )
+        with console.status(
+            "[cyan]Probing candidate S3/GCS/Azure buckets, Docker/Kubelet daemons, and IMDS...[/cyan]"
+        ):
+            cloud_auditor = AsyncCloudAuditor()
+            cloud_report = asyncio.run(
+                cloud_auditor.audit(
+                    target=target,
+                    check_buckets=True,
+                    check_containers=True,
+                    check_imds=True,
+                )
+            )
+            cloud_web_findings = [f.to_web_finding() for f in cloud_report.all_findings]
+            report.all_findings.extend(cloud_web_findings)
+            render_cloud_summary_table(cloud_report)
+            if cloud_report.public_buckets:
+                render_bucket_findings_table(cloud_report.public_buckets)
+
+    # 11. Summarize and render findings
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 

@@ -14,6 +14,7 @@ from rich.table import Table
 from rich.text import Text
 
 from netspecter.api.models import ApiAuditReport
+from netspecter.cloud.models import BucketFinding, CloudAuditReport, CloudFinding
 from netspecter.core.models import (
     CrawlAuditReport,
     DnsAuditReport,
@@ -632,6 +633,126 @@ def render_secrets_table(findings: list[SecretFinding]) -> None:
             f"{f.entropy:.2f}",
             source_desc,
         )
+
+    console.print()
+    console.print(table)
+
+
+def render_bucket_findings_table(buckets: list[BucketFinding]) -> None:
+    """Renders a formatted table of discovered public and accessible cloud storage buckets."""
+    if not buckets:
+        console.print(
+            "[bold green]✔ No publicly accessible cloud storage buckets identified.[/bold green]"
+        )
+        return
+
+    table = Table(
+        title=f"☁️ Cloud Storage Buckets Discovered ({len(buckets)} candidates)",
+        border_style="cyan",
+    )
+    table.add_column("Bucket Name", style="bold white")
+    table.add_column("Provider", style="yellow")
+    table.add_column("Access Status", justify="center")
+    table.add_column("Public Read", justify="center")
+    table.add_column("Details", style="dim white")
+
+    for b in buckets:
+        status_style = (
+            "bold red" if b.is_public else "green" if "Protected" in b.status.value else "dim"
+        )
+        pub_style = "[bold red]YES (OPEN)[/bold red]" if b.is_public else "[green]NO[/green]"
+        table.add_row(
+            b.name,
+            b.provider.value,
+            Text(b.status.value, style=status_style),
+            pub_style,
+            b.details[:60],
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_cloud_findings_table(findings: list[CloudFinding]) -> None:
+    """Renders a styled table detailing all cloud, container, IMDS, and JWT vulnerabilities."""
+    if not findings:
+        console.print(
+            "[bold green]✔ Zero cloud, container, or identity security flaws discovered.[/bold green]"
+        )
+        return
+
+    table = Table(
+        title=f"🚨 Cloud & Container Vulnerabilities ({len(findings)} discovered)",
+        border_style="red",
+    )
+    table.add_column("Severity", justify="center")
+    table.add_column("Category", style="yellow")
+    table.add_column("Vulnerability Title", style="bold white")
+    table.add_column("Provider / Asset", style="cyan")
+    table.add_column("Target URL / Evidence", style="dim white")
+
+    for f in findings:
+        sev_style = (
+            "bold red"
+            if f.severity == RiskSeverity.CRITICAL
+            else "red"
+            if f.severity == RiskSeverity.HIGH
+            else "yellow"
+        )
+        table.add_row(
+            Text(f.severity.value, style=sev_style),
+            f.finding_type.value,
+            f.title,
+            f.provider.value,
+            f.target_asset[:55],
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_cloud_summary_table(report: CloudAuditReport) -> None:
+    """Renders a summary overview of the cloud and container security audit."""
+    table = Table(
+        title=f"☁️ NetSpecter Cloud & Container Audit: {report.target}",
+        border_style="cyan",
+    )
+    table.add_column("Audit Metric", style="bold white")
+    table.add_column("Value / Status", style="cyan")
+
+    table.add_row("Target Host / Domain", report.target)
+    table.add_row("Probed Storage Bucket Permutations", str(report.probed_buckets_count))
+    table.add_row(
+        "Publicly Exposed Storage Buckets",
+        f"[bold red]{len(report.public_buckets)}[/bold red]"
+        if report.public_buckets
+        else "[green]0 (Secure)[/green]",
+    )
+    table.add_row(
+        "Exposed Container & Orchestrator Daemons",
+        f"[bold red]{len(report.container_findings)}[/bold red]"
+        if report.container_findings
+        else "[green]0 (Secure)[/green]",
+    )
+    table.add_row(
+        "IMDS SSRF Exposure Vectors",
+        f"[bold red]{len(report.imds_findings)}[/bold red]"
+        if report.imds_findings
+        else "[green]0 (Secure)[/green]",
+    )
+    table.add_row(
+        "Cryptographic JWT Token Flaws",
+        f"[bold red]{len(report.jwt_findings)}[/bold red]"
+        if report.jwt_findings
+        else "[green]0 (Secure)[/green]",
+    )
+    table.add_row(
+        "Total Identified Cloud Findings",
+        f"[bold red]{report.total_findings_count}[/bold red]"
+        if report.total_findings_count > 0
+        else "[bold green]0 (Clean)[/bold green]",
+    )
+    table.add_row("Execution Duration", f"{report.duration_seconds} seconds")
 
     console.print()
     console.print(table)

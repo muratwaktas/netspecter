@@ -9,6 +9,7 @@ import typer
 
 from netspecter.cli.commands.api import app as api_app
 from netspecter.cli.commands.audit import run_audit_command
+from netspecter.cli.commands.cloud import app as cloud_app
 from netspecter.cli.commands.crawl import run_crawl_command
 from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.dns import run_dns_command
@@ -90,6 +91,11 @@ app.add_typer(
     secret_app,
     name="secret",
     help="Hunt for exposed cloud keys, private certificates, SaaS tokens, database URIs, and PII.",
+)
+app.add_typer(
+    cloud_app,
+    name="cloud",
+    help="Audit cloud storage buckets (S3/GCS/Azure), Docker/K8s daemons, IMDS SSRF, and JWTs.",
 )
 app.command(
     name="full",

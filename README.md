@@ -90,6 +90,12 @@ graph TD
     SecretModule --> ResilientTransport
     CrawlerModule --> SecretModule[Discovered Asset & Script Handoff]
 
+    CloudModule[Cloud & Container Auditor] --> BucketRecon[AWS S3 / GCS / Azure Permutations]
+    CloudModule --> ContainerAudit[Docker, K8s API, Kubelet & etcd Daemons]
+    CloudModule --> IMDSAudit[AWS IMDSv1/v2, GCP & Azure Metadata SSRF]
+    CloudModule --> JwtAuditor[Alg:none, Weak HMAC Dictionary & Claim Leaks]
+    CloudModule --> ResilientTransport
+
     TemplateEngine[Community YAML Template Engine] --> RuleLoader[Pydantic YAML Loader & Filter]
     TemplateEngine --> MatcherEval[Word, Regex & Status Matchers]
     TemplateEngine --> ExtractorEval[Dynamic Regex Token Extractors]
@@ -311,8 +317,22 @@ netspecter secret scan https://example.com --crawl -d 2 \
 netspecter secret scan /path/to/project/.env --json secrets.json
 ```
 
-### 11. Unified Full Security Pipeline (`full`)
-Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ API Specification Contract Audit ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Active Vulnerability Fuzzing ➔ High-Precision Secret Hunting ➔ Multi-Format Reports**.
+### 11. Cloud, Container & Identity Security Auditor (`cloud`)
+Audits public cloud storage bucket permissions (Amazon S3, Google Cloud Storage, Azure Blob), checks for exposed container orchestrator microservices (Docker daemon port 2375, Kubernetes API port 6443, Kubelet port 10250/10255, and etcd port 2379), tests query parameters for Cloud Metadata Service (IMDS) SSRF exfiltration vectors, and cryptographically assesses JSON Web Tokens (JWT) for the critical `alg: none` vulnerability, weak dictionary HMAC secret cracking, expired tokens, and sensitive credential disclosures in payload claims.
+
+```bash
+# Comprehensive cloud reconnaissance on target domain
+netspecter cloud audit example.com --html cloud_report.html --sarif cloud_report.sarif
+
+# Audit container daemons and IMDS SSRF endpoints
+netspecter cloud audit 192.168.1.50 --no-buckets --containers
+
+# Cryptographically audit a JSON Web Token (JWT) directly
+netspecter cloud jwt eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+```
+
+### 12. Unified Full Security Pipeline (`full`)
+Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ API Specification Contract Audit ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Active Vulnerability Fuzzing ➔ High-Precision Secret Hunting ➔ Cloud & Container Infrastructure Audit ➔ Multi-Format Reports**.
 
 ```bash
 # Complete security assessment with authentication forwarded across all auditing sub-engines
@@ -340,8 +360,11 @@ netspecter full example.com --ports top20 \
 | **A03:2021 - Injection** | Content-Security-Policy (CSP) absence or weak `unsafe-inline` directives | CWE-79, CWE-1021 |
 | **A05:2021 - Security Misconfiguration** | Missing HSTS, X-Frame-Options, X-Content-Type-Options | CWE-1021, CWE-319 |
 | **A05:2021 - Security Misconfiguration** | Exposed `.git/config`, `.env`, Spring Boot Actuator, and backup files | CWE-538, CWE-200 |
+| **A05:2021 - Security Misconfiguration** | Public Amazon S3, Google Cloud Storage & Azure Blob storage listing | CWE-200 |
+| **A05:2021 - Security Misconfiguration** | Exposed unauthenticated Docker Daemon (2375) & Kubelet (10255) APIs | CWE-306 |
+| **A07:2021 - Auth & Session Failures** | Insecure JWT 'none' algorithm bypass and weak HMAC secret cracking | CWE-347, CWE-521 |
 | **A07:2021 - Auth & Session Failures** | Missing `HttpOnly`, `Secure`, and `SameSite` cookie flags | CWE-614 |
-| **A10:2021 - SSRF** | Detection and probing of server-side fetch & webhook input vectors | CWE-918 |
+| **A10:2021 - SSRF** | Cloud Metadata Service (IMDSv1/v2, GCP, Azure) SSRF vector probing | CWE-918 |
 
 ### OWASP API Security Top 10 (2023)
 
