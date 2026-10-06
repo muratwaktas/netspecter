@@ -38,6 +38,34 @@ def run_audit_command(
     timeout: Annotated[
         float, typer.Option("--timeout", "-t", help="HTTP request timeout in seconds")
     ] = 8.0,
+    headers: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--header",
+            "-H",
+            help="Custom HTTP request header (e.g. -H 'Authorization: Bearer token')",
+        ),
+    ] = None,
+    cookie: Annotated[
+        str | None,
+        typer.Option(
+            "--cookie", "-C", help="Custom HTTP Cookie string (e.g. -C 'session=xyz; token=123')"
+        ),
+    ] = None,
+    proxy: Annotated[
+        str | None,
+        typer.Option("--proxy", help="Upstream HTTP/SOCKS proxy (e.g. http://127.0.0.1:8080)"),
+    ] = None,
+    http2: Annotated[
+        bool,
+        typer.Option("--http2/--no-http2", help="Enable or disable HTTP/2 protocol multiplexing"),
+    ] = True,
+    retries: Annotated[
+        int,
+        typer.Option(
+            "--retries", help="Max retry attempts on 429/503 and transient errors", min=0, max=10
+        ),
+    ] = 3,
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save HTML report")
     ] = None,
@@ -62,6 +90,11 @@ def run_audit_command(
                 check_disclosure=not no_disclosure,
                 check_cors=not no_cors,
                 timeout=timeout,
+                headers=headers,
+                cookies=cookie,
+                proxy=proxy,
+                http2=http2,
+                retries=retries,
             )
         )
 

@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from netspecter.core.http import create_http_client
 from netspecter.core.logger import get_logger
 from netspecter.core.models import RiskSeverity, WebFinding
 
@@ -46,11 +47,10 @@ class RobotsAnalyzer:
 
         local_client = client is None
         try:
-            c = client or httpx.AsyncClient(
-                verify=False,
+            c = client or create_http_client(
+                verify_ssl=False,
                 timeout=self.timeout,
                 proxy=self.proxy,
-                follow_redirects=True,
             )
             try:
                 response = await c.get(robots_url)

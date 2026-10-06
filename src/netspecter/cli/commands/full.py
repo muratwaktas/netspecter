@@ -49,6 +49,34 @@ def run_full_pipeline_command(
     ports: Annotated[
         str, typer.Option("--ports", "-p", help="Port profile: 'top20', 'top100', '80,443'")
     ] = "top20",
+    headers: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--header",
+            "-H",
+            help="Custom HTTP request header (e.g. -H 'Authorization: Bearer token')",
+        ),
+    ] = None,
+    cookie: Annotated[
+        str | None,
+        typer.Option(
+            "--cookie", "-C", help="Custom HTTP Cookie string (e.g. -C 'session=xyz; token=123')"
+        ),
+    ] = None,
+    proxy: Annotated[
+        str | None,
+        typer.Option("--proxy", help="Upstream HTTP/SOCKS proxy (e.g. http://127.0.0.1:8080)"),
+    ] = None,
+    http2: Annotated[
+        bool,
+        typer.Option("--http2/--no-http2", help="Enable or disable HTTP/2 protocol multiplexing"),
+    ] = True,
+    retries: Annotated[
+        int,
+        typer.Option(
+            "--retries", help="Max retry attempts on 429/503 and transient errors", min=0, max=10
+        ),
+    ] = 3,
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save HTML report")
     ] = "netspecter_report.html",
@@ -148,7 +176,16 @@ def run_full_pipeline_command(
             "[cyan]Analyzing headers, cookies, and challenge response triggers...[/cyan]"
         ):
             waf_report, waf_findings = asyncio.run(
-                audit_waf_target(primary_web, active_probes=True, timeout=5.0)
+                audit_waf_target(
+                    primary_web,
+                    active_probes=True,
+                    timeout=5.0,
+                    headers=headers,
+                    cookies=cookie,
+                    proxy=proxy,
+                    http2=http2,
+                    retries=retries,
+                )
             )
             report.waf_audit = waf_report
             report.all_findings.extend(waf_findings)
@@ -169,6 +206,11 @@ def run_full_pipeline_command(
                 timeout=6.0,
                 probe_apis=True,
                 parse_robots=True,
+                headers=headers,
+                cookies=cookie,
+                proxy=proxy,
+                http2=http2,
+                retries=retries,
             )
             crawl_report = asyncio.run(crawler.crawl())
             report.crawl_audit = crawl_report
@@ -183,7 +225,17 @@ def run_full_pipeline_command(
         with console.status(
             "[cyan]Analyzing headers, cookies, TLS certificates, and disclosures...[/cyan]"
         ):
-            web_audit = asyncio.run(audit_web_target(web_url, timeout=6.0))
+            web_audit = asyncio.run(
+                audit_web_target(
+                    web_url,
+                    timeout=6.0,
+                    headers=headers,
+                    cookies=cookie,
+                    proxy=proxy,
+                    http2=http2,
+                    retries=retries,
+                )
+            )
             report.web_audits.append(web_audit)
             report.all_findings.extend(web_audit.findings)
 

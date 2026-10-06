@@ -57,6 +57,14 @@ graph TD
 
     DNSModule --> Records[DNS Records & Anti-Spoofing SPF/DMARC]
     DNSModule --> CrtSh[Certificate Transparency Subdomain Recon]
+    ResilientTransport[Resilient HTTP/2 Engine] --> Backoff[Adaptive 429/503 Backoff & Retry]
+    ResilientTransport --> AuthHeaders[Session & Token Auth Injection]
+    ResilientTransport --> ProxyRotator[Upstream HTTP/SOCKS Proxy]
+
+    WAFModule --> ResilientTransport
+    CrawlerModule --> ResilientTransport
+    WebAudit --> ResilientTransport
+
     DNSModule --> AXFR[DNS Zone Transfer Auditor]
     DNSModule --> Takeover[Subdomain Takeover Auditor]
 
@@ -186,26 +194,38 @@ Asynchronously crawls target endpoints, discovers internal links and API routes,
 # Asynchronously crawl target website (depth 2, max 50 URLs)
 netspecter crawl https://example.com
 
-# In-depth crawling with form CSRF checks, Swagger/GraphQL probing, and HTML report export
-netspecter crawl https://example.com -d 3 -m 100 -c 15 --html crawl_report.html --json crawl_report.json
+# Authenticated crawl with session cookies, custom headers, and proxy
+netspecter crawl https://example.com -d 3 -m 100 \
+  -H "Authorization: Bearer <JWT_TOKEN>" \
+  -C "sessionid=xyz123; role=admin" \
+  --proxy "http://127.0.0.1:8080" \
+  --html crawl_report.html --json crawl_report.json
 ```
 
 ### 6. OWASP Web Security Audit (`audit`)
-Performs passive and non-destructive active web security auditing.
+Performs passive and non-destructive active web security auditing across HTTP/2 multiplexed streams, with intelligent exponential backoff on HTTP 429 rate limits and 503 service throttling.
 
 ```bash
-# Audit an HTTPS endpoint
+# Standard web security audit
 netspecter audit https://example.com
 
-# Comprehensive audit with SARIF output for GitHub Security tab
-netspecter audit https://example.com --html audit.html --sarif report.sarif
+# Authenticated enterprise audit with GitHub SARIF output
+netspecter audit https://example.com \
+  -H "X-API-Key: secret_key" \
+  -C "auth_token=eyJhbGciOi..." \
+  --retries 5 \
+  --html audit.html --sarif report.sarif
 ```
 
 ### 7. Unified Full Security Pipeline (`full`)
-Executes the entire workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Multi-Format Reports**.
+Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Multi-Format Reports**.
 
 ```bash
-netspecter full example.com --ports top20 --html full_report.html --json full_report.json
+# Complete security assessment with authentication forwarded across all auditing sub-engines
+netspecter full example.com --ports top20 \
+  -H "Authorization: Bearer <TOKEN>" \
+  -C "session=abc" \
+  --html full_report.html --json full_report.json
 ```
 
 ---

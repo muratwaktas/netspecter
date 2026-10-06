@@ -12,6 +12,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse
 
 import httpx
 
+from netspecter.core.http import create_http_client
 from netspecter.core.logger import get_logger
 from netspecter.core.models import (
     CrawlAuditReport,
@@ -100,6 +101,11 @@ class AsyncCrawlerEngine:
         parse_robots: bool = True,
         allowed_domains: list[str] | None = None,
         user_agent: str = "NetSpecter-Security-Crawler/1.0",
+        headers: list[str] | dict[str, str] | None = None,
+        cookies: list[str] | str | dict[str, str] | None = None,
+        http2: bool = True,
+        retries: int = 3,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.target_url = canonicalize_url(target_url)
         self.max_depth = max_depth
@@ -111,6 +117,11 @@ class AsyncCrawlerEngine:
         self.probe_apis = probe_apis
         self.parse_robots = parse_robots
         self.user_agent = user_agent
+        self.headers = headers
+        self.cookies = cookies
+        self.http2 = http2
+        self.retries = retries
+        self.transport = transport
 
         parsed = urlparse(self.target_url)
         self.base_domain = parsed.netloc
@@ -158,20 +169,20 @@ class AsyncCrawlerEngine:
         await queue.put((self.target_url, 0, None))
         visited.add(self.target_url)
 
-        headers = {
-            "User-Agent": self.user_agent,
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        }
-
         semaphore = asyncio.Semaphore(self.concurrency)
 
-        async with httpx.AsyncClient(
-            verify=False,
+        client = create_http_client(
+            verify_ssl=False,
             timeout=self.timeout,
             proxy=self.proxy,
-            headers=headers,
-            follow_redirects=True,
-        ) as client:
+            http2=self.http2,
+            headers=self.headers,
+            cookies=self.cookies,
+            max_retries=self.retries,
+            transport=self.transport,
+        )
+
+        async with client:
             # Launch auxiliary reconnaissance tasks concurrently
             async def run_robots() -> tuple[list[str], list[WebFinding]]:
                 if self.parse_robots:

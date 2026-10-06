@@ -11,6 +11,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from netspecter.core.http import create_http_client
 from netspecter.core.logger import get_logger
 from netspecter.core.models import ApiSpecFinding, RiskSeverity, WebFinding
 
@@ -63,11 +64,10 @@ class ApiSurfaceProber:
         api_surfaces: list[ApiSpecFinding] = []
 
         local_client = client is None
-        c = client or httpx.AsyncClient(
-            verify=False,
+        c = client or create_http_client(
+            verify_ssl=False,
             timeout=self.timeout,
             proxy=self.proxy,
-            follow_redirects=True,
         )
 
         try:

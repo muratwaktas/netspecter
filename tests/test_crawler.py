@@ -225,24 +225,10 @@ async def test_crawler_engine_bfs_mock():
         concurrency=2,
         probe_apis=False,
         parse_robots=False,
+        transport=transport,
     )
 
-    # Monkeypatch AsyncClient inside crawler.crawl to use MockTransport
-    original_client_cls = httpx.AsyncClient
-
-    def mock_client_factory(*args, **kwargs):
-        kwargs["transport"] = transport
-        return original_client_cls(*args, **kwargs)
-
-    import httpx as httpx_module
-
-    old_async_client = httpx_module.AsyncClient
-    httpx_module.AsyncClient = mock_client_factory
-
-    try:
-        crawl_report = await crawler.crawl()
-    finally:
-        httpx_module.AsyncClient = old_async_client
+    crawl_report = await crawler.crawl()
 
     assert crawl_report.total_crawled >= 3
     discovered_urls = [ep.url for ep in crawl_report.endpoints]

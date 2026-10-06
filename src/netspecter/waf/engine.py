@@ -23,9 +23,15 @@ async def audit_waf_target(
     target_url: str,
     active_probes: bool = True,
     timeout: float = 6.0,
+    headers: list[str] | dict[str, str] | None = None,
+    cookies: list[str] | str | dict[str, str] | None = None,
+    proxy: str | None = None,
+    http2: bool = True,
+    retries: int = 3,
 ) -> tuple[WafAuditReport, list[WebFinding]]:
     """
     Fingerprints Web Application Firewalls and CDNs protecting target_url.
+    Supports authenticated auditing, HTTP/2, custom proxies, and resilient retry.
     Returns (WafAuditReport, list of WebFinding).
     """
     if not target_url.startswith(("http://", "https://")):
@@ -34,7 +40,15 @@ async def audit_waf_target(
     report = WafAuditReport(target_url=target_url)
     findings: list[WebFinding] = []
 
-    async with get_async_http_client(verify_ssl=False, timeout=timeout) as client:
+    async with get_async_http_client(
+        verify_ssl=False,
+        timeout=timeout,
+        proxy=proxy,
+        http2=http2,
+        headers=headers,
+        cookies=cookies,
+        max_retries=retries,
+    ) as client:
         # 1. Baseline Request
         baseline_resp = None
         try:

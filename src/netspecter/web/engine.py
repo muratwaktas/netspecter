@@ -56,9 +56,15 @@ async def audit_web_target(
     check_disclosure: bool = True,
     check_cors: bool = True,
     timeout: float = 8.0,
+    headers: list[str] | dict[str, str] | None = None,
+    cookies: list[str] | str | dict[str, str] | None = None,
+    proxy: str | None = None,
+    http2: bool = True,
+    retries: int = 3,
 ) -> WebAuditReport:
     """
     Executes a comprehensive, non-destructive web security audit against target_url.
+    Supports authenticated audits (custom headers/cookies), HTTP/2, and resilient retry.
     """
     # Normalize URL scheme
     if not target_url.startswith(("http://", "https://")):
@@ -67,7 +73,15 @@ async def audit_web_target(
     report = WebAuditReport(target_url=target_url)
     findings: list[WebFinding] = []
 
-    async with get_async_http_client(verify_ssl=False, timeout=timeout) as client:
+    async with get_async_http_client(
+        verify_ssl=False,
+        timeout=timeout,
+        proxy=proxy,
+        http2=http2,
+        headers=headers,
+        cookies=cookies,
+        max_retries=retries,
+    ) as client:
         try:
             resp = await client.get(target_url)
             report.status_code = resp.status_code
