@@ -358,6 +358,27 @@ netspecter full example.com --ports top20 \
   --html full_report.html --json full_report.json
 ```
 
+### 14. Multi-Agent Distributed Scanning Engine & Worker Orchestration (`cluster` / `distributed`)
+Distributes high-volume attack surfaces across multiple worker nodes, supporting round-robin or domain-grouped task sharding, Redis/in-memory task queues, autonomous node heartbeats, dead-worker fault recovery, and unified multi-agent report aggregation.
+
+```bash
+# Autonomous multi-agent scan across multiple targets (in-process worker swarm, zero Redis daemon required)
+netspecter cluster run target1.com target2.com target3.com --workers 4 --concurrency 2 --html cluster_report.html
+
+# Distribute targeted audit modules (port scanning & crypto audits) with domain-group sharding
+netspecter cluster run sub1.example.com sub2.example.com api.test.org \
+  -w 3 -t port -t crypto -s domain_group --json cluster.json
+
+# Launch a standalone remote worker node daemon connected to a Redis cluster
+netspecter cluster worker --broker redis://10.0.0.1:6379/0 --concurrency 4
+
+# Run a master coordinator dispatching targets to remote worker nodes
+netspecter cluster master target1.com target2.com --broker redis://10.0.0.1:6379/0 --output master_report.json
+
+# Check real-time cluster health, active worker nodes, and task queue depth
+netspecter cluster status --broker redis://10.0.0.1:6379/0
+```
+
 ---
 
 ## 🛡️ OWASP Alignment Matrices

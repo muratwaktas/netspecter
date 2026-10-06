@@ -13,6 +13,7 @@ from netspecter.cli.commands.cloud import app as cloud_app
 from netspecter.cli.commands.crawl import run_crawl_command
 from netspecter.cli.commands.crypto import app as crypto_app
 from netspecter.cli.commands.discover import run_discover_command
+from netspecter.cli.commands.distributed import app as cluster_app
 from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
@@ -107,6 +108,16 @@ app.add_typer(
     crypto_app,
     name="tls",
     help="Audit TLS/SSL protocol versions, cipher suite strength, and X.509 certificate PKI (alias).",
+)
+app.add_typer(
+    cluster_app,
+    name="cluster",
+    help="Multi-Agent Distributed Scanning Engine & Worker Orchestration.",
+)
+app.add_typer(
+    cluster_app,
+    name="distributed",
+    help="Multi-Agent Distributed Scanning Engine & Worker Orchestration (alias).",
 )
 app.command(
     name="full",

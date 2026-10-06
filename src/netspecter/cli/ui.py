@@ -30,6 +30,7 @@ from netspecter.crypto.models import (
     TlsCertificateDetails,
     TlsCipherFinding,
 )
+from netspecter.distributed.models import DistributedJobReport, ScanTask, WorkerNode
 from netspecter.secrets.models import SecretFinding
 
 # Ensure UTF-8 output streams on Windows terminals to prevent CP1252/CP1254 charmap encode errors
@@ -900,6 +901,108 @@ def render_tls_certificate_table(cert: TlsCertificateDetails) -> None:
         "[bold green]MATCH[/bold green]"
         if cert.hostname_matches
         else "[bold red]MISMATCH[/bold red]",
+    )
+
+    console.print()
+    console.print(table)
+
+
+def render_cluster_nodes_table(workers: list[WorkerNode]) -> None:
+    """Renders active worker node status, capabilities, and health in cluster."""
+    table = Table(
+        title=f"🌐 NetSpecter Distributed Cluster Nodes ({len(workers)} Registered)",
+        border_style="cyan",
+    )
+    table.add_column("Worker Node ID", style="bold cyan")
+    table.add_column("Host & PID", style="white")
+    table.add_column("State", style="bold")
+    table.add_column("Active / Limit", justify="center")
+    table.add_column("Completed", justify="right", style="green")
+    table.add_column("Failed", justify="right", style="red")
+    table.add_column("Capabilities", style="dim")
+
+    for w in workers:
+        state_style = f"[{w.state.color}]{w.state.value}[/{w.state.color}]"
+        active_str = f"{len(w.active_tasks)} / {w.concurrency_limit}"
+        cap_summary = ", ".join([c.value.replace("_audit", "") for c in w.capabilities[:4]])
+        if len(w.capabilities) > 4:
+            cap_summary += f" (+{len(w.capabilities) - 4})"
+
+        table.add_row(
+            w.worker_id,
+            f"{w.hostname} (pid:{w.pid})",
+            state_style,
+            active_str,
+            str(w.completed_tasks_count),
+            str(w.failed_tasks_count),
+            cap_summary,
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_cluster_tasks_table(tasks: list[ScanTask]) -> None:
+    """Renders distributed task status and target allocation breakdown."""
+    table = Table(
+        title=f"📋 Distributed Task Allocation & Pipeline Status ({len(tasks)} Tasks)",
+        border_style="blue",
+    )
+    table.add_column("Task ID", style="dim cyan", no_wrap=True)
+    table.add_column("Audit Type", style="bold white")
+    table.add_column("Target Asset", style="cyan")
+    table.add_column("Worker Node", style="magenta")
+    table.add_column("Status", justify="center")
+    table.add_column("Duration", justify="right")
+    table.add_column("Retries", justify="center")
+
+    for t in tasks:
+        status_style = f"[{t.status.color}]{t.status.value}[/{t.status.color}]"
+        duration_str = f"{t.duration_seconds:.2f}s" if t.duration_seconds > 0 else "-"
+        table.add_row(
+            t.task_id[:8],
+            t.task_type.value,
+            t.target,
+            t.worker_id or "-",
+            status_style,
+            duration_str,
+            f"{t.retry_count}/{t.max_retries}",
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_distributed_job_summary(report: DistributedJobReport) -> None:
+    """Renders comprehensive campaign execution metrics and finding distribution."""
+    table = Table(
+        title=f"⚡ Distributed Cluster Campaign Summary: {report.title}",
+        border_style="green",
+    )
+    table.add_column("Cluster Metric", style="bold white")
+    table.add_column("Execution Outcome", style="cyan")
+
+    table.add_row("Job ID", report.job_id)
+    table.add_row("Task Broker Backend", report.broker_type)
+    table.add_row("Total Wall Time", f"{report.duration_seconds:.2f} seconds")
+    table.add_row(
+        "Total Work Items",
+        f"{report.total_tasks} tasks ({report.completed_tasks} completed, {report.failed_tasks} failed, {report.cancelled_tasks} cancelled)",
+    )
+    table.add_row(
+        "Success Rate",
+        f"[bold green]{report.success_rate:.1f}%[/bold green]"
+        if report.success_rate >= 90
+        else f"[bold yellow]{report.success_rate:.1f}%[/bold yellow]",
+    )
+    table.add_row("Participating Workers", f"{len(report.participating_workers)} nodes")
+    table.add_row(
+        "Identified Findings",
+        f"[bold red]{report.critical_findings_count} Critical[/bold red] | "
+        f"[bold bright_red]{report.high_findings_count} High[/bold bright_red] | "
+        f"[yellow]{report.medium_findings_count} Medium[/yellow] | "
+        f"[green]{report.low_findings_count} Low[/green] | "
+        f"[dim]{report.info_findings_count} Info[/dim]",
     )
 
     console.print()
