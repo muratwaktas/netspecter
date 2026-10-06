@@ -171,6 +171,12 @@ class DistributedCoordinator:
                     net_report.dns_audit = DnsAuditReport.model_validate(res["dns_audit"])
                 except Exception as e:
                     logger.debug(f"Failed parsing dns_audit from task {task.task_id}: {e}")
+            if "dns_findings" in res:
+                for df in res["dns_findings"]:
+                    try:
+                        aggregated_findings.append(WebFinding.model_validate(df))
+                    except Exception:
+                        pass
 
             # 4. WAF Audit
             if "waf_audit" in res and net_report.waf_audit is None:
@@ -178,6 +184,12 @@ class DistributedCoordinator:
                     net_report.waf_audit = WafAuditReport.model_validate(res["waf_audit"])
                 except Exception as e:
                     logger.debug(f"Failed parsing waf_audit from task {task.task_id}: {e}")
+            if "waf_findings" in res:
+                for wf in res["waf_findings"]:
+                    try:
+                        aggregated_findings.append(WebFinding.model_validate(wf))
+                    except Exception:
+                        pass
 
             # 5. Crawl Audit
             if "crawl_audit" in res and net_report.crawl_audit is None:

@@ -293,6 +293,90 @@ async def test_distributed_worker_task_routing():
         assert "tls_audit" in res_tls
         assert res_tls["tls_audit"]["overall_grade"] == "A+"
 
+    # 4. Test SECRET_AUDIT routing
+    with patch(
+        "netspecter.distributed.worker.AsyncSecretScanner.run", new_callable=AsyncMock
+    ) as mock_sec:
+        from netspecter.secrets.models import SecretScanReport
+
+        mock_sec.return_value = SecretScanReport(
+            target="https://example.com", total_scanned_items=1
+        )
+        task_sec = ScanTask(
+            task_id="t-sec", target="https://example.com", task_type=TaskType.SECRET_AUDIT
+        )
+        res_sec = await worker.execute_task(task_sec)
+        assert "secret_scan" in res_sec
+
+    # 5. Test CLOUD_AUDIT routing
+    with patch(
+        "netspecter.distributed.worker.AsyncCloudAuditor.audit", new_callable=AsyncMock
+    ) as mock_cloud:
+        from netspecter.cloud.models import CloudAuditReport
+
+        mock_cloud.return_value = CloudAuditReport(target="example.com")
+        task_cloud = ScanTask(
+            task_id="t-cloud", target="example.com", task_type=TaskType.CLOUD_AUDIT
+        )
+        res_cloud = await worker.execute_task(task_cloud)
+        assert "cloud_audit" in res_cloud
+
+    # 6. Test FUZZ_AUDIT routing
+    with patch(
+        "netspecter.distributed.worker.AsyncFuzzEngine.run", new_callable=AsyncMock
+    ) as mock_fuzz:
+        from netspecter.fuzzer.models import FuzzReport
+
+        mock_fuzz.return_value = FuzzReport(
+            target="https://example.com", parameters_tested=1, requests_sent=1
+        )
+        task_fuzz = ScanTask(
+            task_id="t-fuzz", target="https://example.com", task_type=TaskType.FUZZ_AUDIT
+        )
+        res_fuzz = await worker.execute_task(task_fuzz)
+        assert "fuzz_findings" in res_fuzz
+
+    # 7. Test DNS_AUDIT routing
+    with patch(
+        "netspecter.distributed.worker.audit_dns_target", new_callable=AsyncMock
+    ) as mock_dns:
+        from netspecter.core.models import DnsAuditReport
+
+        mock_dns.return_value = (DnsAuditReport(domain="example.com"), [])
+        task_dns = ScanTask(task_id="t-dns", target="example.com", task_type=TaskType.DNS_AUDIT)
+        res_dns = await worker.execute_task(task_dns)
+        assert "dns_audit" in res_dns
+        assert "dns_findings" in res_dns
+
+    # 8. Test WAF_AUDIT routing
+    with patch(
+        "netspecter.distributed.worker.audit_waf_target", new_callable=AsyncMock
+    ) as mock_waf:
+        from netspecter.core.models import WafAuditReport
+
+        mock_waf.return_value = (WafAuditReport(target_url="https://example.com"), [])
+        task_waf = ScanTask(
+            task_id="t-waf", target="https://example.com", task_type=TaskType.WAF_AUDIT
+        )
+        res_waf = await worker.execute_task(task_waf)
+        assert "waf_audit" in res_waf
+        assert "waf_findings" in res_waf
+
+    # 9. Test CRAWL_AUDIT routing
+    with patch(
+        "netspecter.distributed.worker.AsyncCrawlerEngine.crawl", new_callable=AsyncMock
+    ) as mock_crawl:
+        from netspecter.core.models import CrawlAuditReport
+
+        mock_crawl.return_value = CrawlAuditReport(
+            target_url="https://example.com", base_domain="example.com"
+        )
+        task_crawl = ScanTask(
+            task_id="t-crawl", target="https://example.com", task_type=TaskType.CRAWL_AUDIT
+        )
+        res_crawl = await worker.execute_task(task_crawl)
+        assert "crawl_audit" in res_crawl
+
     await broker.disconnect()
 
 

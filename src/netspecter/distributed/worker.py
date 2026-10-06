@@ -175,9 +175,9 @@ class DistributedWorker:
             ports_spec = params.get("ports", "top20")
             port_list = parse_port_range(ports_spec) if isinstance(ports_spec, str) else ports_spec
             host = await scan_host_ports(
-                target=target,
+                ip=target,
                 ports=port_list,
-                timeout=params.get("timeout", 1.0),
+                timeout=params.get("timeout", 1.5),
                 concurrency=params.get("concurrency", 50),
             )
             return {"host_finding": host.model_dump(mode="json")}
@@ -185,9 +185,9 @@ class DistributedWorker:
         elif task.task_type == TaskType.WEB_AUDIT:
             report = await audit_web_target(
                 target_url=target,
-                user_agent=params.get("user_agent", "NetSpecter-Distributed-Agent/1.0"),
-                custom_headers=params.get("headers"),
-                timeout=params.get("timeout", 10.0),
+                headers=params.get("headers"),
+                cookies=params.get("cookies"),
+                timeout=params.get("timeout", 8.0),
             )
             return {"web_audit": report.model_dump(mode="json")}
 
@@ -200,74 +200,112 @@ class DistributedWorker:
             return {"tls_audit": report.model_dump(mode="json")}
 
         elif task.task_type == TaskType.SECRET_AUDIT:
-            scanner = AsyncSecretScanner()
-            report = await scanner.scan_url(
-                url=target,
-                scan_js=params.get("scan_js", True),
-                scan_docs=params.get("scan_docs", False),
+            scanner = AsyncSecretScanner(
+                target=target,
+                timeout=params.get("timeout", 8.0),
+                concurrency=params.get("concurrency", 10),
+                headers=params.get("headers"),
+                cookies=params.get("cookies"),
             )
+            report = await scanner.run()
             return {"secret_scan": report.model_dump(mode="json")}
 
         elif task.task_type == TaskType.CLOUD_AUDIT:
-            auditor = AsyncCloudAuditor(timeout=params.get("timeout", 5.0))
+            auditor = AsyncCloudAuditor()
             report = await auditor.audit(
-                domain_or_url=target,
-                probe_buckets=params.get("probe_buckets", True),
-                probe_containers=params.get("probe_containers", True),
-                probe_imds=params.get("probe_imds", False),
+                target=target,
+                check_buckets=params.get("check_buckets", True),
+                check_containers=params.get("check_containers", True),
+                check_imds=params.get("check_imds", True),
             )
             return {"cloud_audit": report.model_dump(mode="json")}
 
         elif task.task_type == TaskType.FUZZ_AUDIT:
             engine = AsyncFuzzEngine(
-                timeout=params.get("timeout", 5.0),
+                target_url=target,
+                timeout=params.get("timeout", 8.0),
                 concurrency=params.get("concurrency", 5),
+                headers=params.get("headers"),
+                cookies=params.get("cookies"),
             )
-            findings = await engine.audit_url(target)
-            return {"fuzz_findings": [f.model_dump(mode="json") for f in findings]}
+            fuzz_report = await engine.run()
+            return {"fuzz_findings": [f.model_dump(mode="json") for f in fuzz_report.findings]}
 
         elif task.task_type == TaskType.DNS_AUDIT:
-            loop = asyncio.get_running_loop()
-            dns_report = await loop.run_in_executor(
-                None, lambda: audit_dns_target(target, timeout=params.get("timeout", 5.0))
+            dns_report, dns_findings = await audit_dns_target(
+                target=target,
+                timeout=params.get("timeout", 4.0),
             )
-            return {"dns_audit": dns_report.model_dump(mode="json")}
+            return {
+                "dns_audit": dns_report.model_dump(mode="json"),
+                "dns_findings": [f.model_dump(mode="json") for f in dns_findings],
+            }
 
         elif task.task_type == TaskType.WAF_AUDIT:
-            waf_report = await audit_waf_target(
-                target,
-                timeout=params.get("timeout", 10.0),
-                user_agent=params.get("user_agent", "NetSpecter-Distributed-Agent/1.0"),
+            waf_report, waf_findings = await audit_waf_target(
+                target_url=target,
+                timeout=params.get("timeout", 6.0),
+                headers=params.get("headers"),
+                cookies=params.get("cookies"),
             )
-            return {"waf_audit": waf_report.model_dump(mode="json")}
+            return {
+                "waf_audit": waf_report.model_dump(mode="json"),
+                "waf_findings": [f.model_dump(mode="json") for f in waf_findings],
+            }
 
         elif task.task_type == TaskType.CRAWL_AUDIT:
             crawler = AsyncCrawlerEngine(
+                target_url=target,
                 max_depth=params.get("max_depth", 2),
-                max_pages=params.get("max_pages", 20),
-                timeout=params.get("timeout", 5.0),
+                max_urls=params.get("max_urls", params.get("max_pages", 20)),
+                timeout=params.get("timeout", 8.0),
+                headers=params.get("headers"),
+                cookies=params.get("cookies"),
             )
-            crawl_report = await crawler.crawl(target)
+            crawl_report = await crawler.crawl()
             return {"crawl_audit": crawl_report.model_dump(mode="json")}
 
+        elif task.task_type == TaskType.TEMPLATE_AUDIT:
+            from netspecter.templates.loader import TemplateLoader
+            from netspecter.templates.runner import TemplateEngine
+
+            loader = TemplateLoader()
+            templates = loader.load_builtin_templates()
+            engine = TemplateEngine(
+                base_url=target,
+                templates=templates,
+                timeout=params.get("timeout", 8.0),
+                headers=params.get("headers"),
+                cookies=params.get("cookies"),
+            )
+            template_rep = await engine.run()
+            return {
+                "template_report": template_rep.model_dump(mode="json"),
+                "fuzz_findings": [f.model_dump(mode="json") for f in template_rep.findings],
+            }
+
         elif task.task_type == TaskType.FULL_SCAN:
-            # Multi-vector target audit
             results: dict[str, Any] = {}
 
             # 1. DNS audit
             try:
-                loop = asyncio.get_running_loop()
-                dns_res = await loop.run_in_executor(
-                    None, lambda: audit_dns_target(target, timeout=params.get("timeout", 4.0))
+                dns_res, dns_findings = await audit_dns_target(
+                    target=target,
+                    timeout=params.get("timeout", 4.0),
                 )
                 results["dns_audit"] = dns_res.model_dump(mode="json")
+                results["dns_findings"] = [f.model_dump(mode="json") for f in dns_findings]
             except Exception as e:
                 logger.debug(f"Full scan DNS probe skipped: {e}")
 
             # 2. WAF audit
             try:
-                waf_res = await audit_waf_target(target, timeout=params.get("timeout", 5.0))
+                waf_res, waf_findings = await audit_waf_target(
+                    target_url=target,
+                    timeout=params.get("timeout", 5.0),
+                )
                 results["waf_audit"] = waf_res.model_dump(mode="json")
+                results["waf_findings"] = [f.model_dump(mode="json") for f in waf_findings]
             except Exception as e:
                 logger.debug(f"Full scan WAF probe skipped: {e}")
 
@@ -278,7 +316,7 @@ class DistributedWorker:
                     parse_port_range(ports_spec) if isinstance(ports_spec, str) else ports_spec
                 )
                 host = await scan_host_ports(
-                    target=target,
+                    ip=target,
                     ports=port_list,
                     timeout=params.get("timeout", 1.0),
                     concurrency=params.get("concurrency", 50),
@@ -292,7 +330,6 @@ class DistributedWorker:
             try:
                 web_res = await audit_web_target(
                     target_url=web_url,
-                    user_agent=params.get("user_agent", "NetSpecter-Distributed-Agent/1.0"),
                     timeout=params.get("timeout", 8.0),
                 )
                 results["web_audit"] = web_res.model_dump(mode="json")
@@ -302,7 +339,6 @@ class DistributedWorker:
                     try:
                         web_res = await audit_web_target(
                             target_url=web_url.replace("https://", "http://"),
-                            user_agent=params.get("user_agent", "NetSpecter-Distributed-Agent/1.0"),
                             timeout=params.get("timeout", 8.0),
                         )
                         results["web_audit"] = web_res.model_dump(mode="json")
@@ -317,17 +353,18 @@ class DistributedWorker:
             except Exception as e:
                 logger.debug(f"Full scan TLS probe skipped: {e}")
 
-            # 6. Cloud & Secrets probe
+            # 6. Cloud probe
             try:
-                cloud_auditor = AsyncCloudAuditor(timeout=params.get("timeout", 5.0))
-                cloud_res = await cloud_auditor.audit(target)
+                cloud_auditor = AsyncCloudAuditor()
+                cloud_res = await cloud_auditor.audit(target=target)
                 results["cloud_audit"] = cloud_res.model_dump(mode="json")
             except Exception as e:
                 logger.debug(f"Full scan Cloud probe skipped: {e}")
 
+            # 7. Secret probe
             try:
-                secret_scanner = AsyncSecretScanner()
-                secret_res = await secret_scanner.scan_url(web_url)
+                secret_scanner = AsyncSecretScanner(target=web_url)
+                secret_res = await secret_scanner.run()
                 results["secret_scan"] = secret_res.model_dump(mode="json")
             except Exception as e:
                 logger.debug(f"Full scan Secret probe skipped: {e}")
