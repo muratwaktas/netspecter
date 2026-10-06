@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import typer
 
+from netspecter.cli.commands.api import app as api_app
 from netspecter.cli.commands.audit import run_audit_command
 from netspecter.cli.commands.crawl import run_crawl_command
 from netspecter.cli.commands.discover import run_discover_command
@@ -78,6 +79,11 @@ app.add_typer(
     template_app,
     name="template",
     help="Execute declarative Nuclei-style YAML vulnerability & misconfiguration audit templates.",
+)
+app.add_typer(
+    api_app,
+    name="api",
+    help="Audit REST OpenAPI (Swagger) & GraphQL contracts against OWASP API Security Top 10.",
 )
 app.command(
     name="full",

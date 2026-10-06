@@ -13,6 +13,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from netspecter.api.models import ApiAuditReport
 from netspecter.core.models import (
     CrawlAuditReport,
     DnsAuditReport,
@@ -509,6 +510,87 @@ def render_fuzz_results_table(proofs: list) -> None:
             proof.target_url,
             proof.evidence,
         )
+
+    console.print()
+    console.print(table)
+
+
+def render_api_endpoints_table(endpoints: list) -> None:
+    """Renders a formatted table of parsed API endpoints from OpenAPI or GraphQL."""
+    table = Table(
+        title=f"🔌 Parsed API Endpoints ({len(endpoints)} total, showing up to 25)",
+        border_style="cyan",
+    )
+    table.add_column("Path / Operation", style="bold cyan")
+    table.add_column("Method", justify="center")
+    table.add_column("Auth Required", justify="center")
+    table.add_column("Tags", style="yellow")
+    table.add_column("Parameters", style="dim white")
+    table.add_column("Summary", style="white")
+
+    for ep in endpoints[:25]:
+        method_style = (
+            "bold green"
+            if ep.method == "GET"
+            else "bold blue"
+            if ep.method == "POST"
+            else "bold yellow"
+            if ep.method in ("PUT", "PATCH")
+            else "bold red"
+        )
+        auth_text = (
+            Text("PROTECTED", style="bold green")
+            if ep.authenticated
+            else Text("PUBLIC", style="bold red")
+        )
+        tags_str = ", ".join(ep.tags[:2]) if ep.tags else "-"
+        params_str = f"{len(ep.parameters)} params" if ep.parameters else "-"
+        summary_str = (ep.summary or "-")[:40]
+
+        table.add_row(
+            ep.path,
+            Text(ep.method, style=method_style),
+            auth_text,
+            tags_str,
+            params_str,
+            summary_str,
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_api_audit_summary_table(report: ApiAuditReport) -> None:
+    """Renders a summary overview of the API specification security audit."""
+    table = Table(
+        title=f"🛡️ OWASP API Security Audit: {report.api_title} (v{report.api_version})",
+        border_style="cyan",
+    )
+    table.add_column("Metric / Indicator", style="bold white")
+    table.add_column("Value", style="cyan")
+
+    table.add_row("Specification Architecture", report.protocol.value)
+    table.add_row("Total Documented Endpoints", str(report.total_endpoints))
+    table.add_row(
+        "Unauthenticated Endpoints",
+        f"[bold red]{report.unauthenticated_endpoints}[/bold red]"
+        if report.unauthenticated_endpoints > 0
+        else "[green]0[/green]",
+    )
+    table.add_row(
+        "Declared Security Schemes",
+        ", ".join(f"{s.name} ({s.scheme_type})" for s in report.security_schemes) or "None",
+    )
+    table.add_row(
+        "Deprecated Endpoints Maintained",
+        str(report.deprecated_endpoints),
+    )
+    table.add_row(
+        "Identified Security Findings",
+        f"[bold red]{len(report.api_findings)}[/bold red]"
+        if report.api_findings
+        else "[green]0 (Clean)[/green]",
+    )
 
     console.print()
     console.print(table)

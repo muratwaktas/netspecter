@@ -45,6 +45,9 @@ graph TD
     CLI --> WAFModule[WAF & CDN Fingerprinter]
     CLI --> CrawlerModule[Web Attack Surface Crawler]
     CLI --> WebAudit[Web Audit Engine]
+    CLI --> TemplateEngine[Template Engine]
+    CLI --> FuzzModule[Active Injection Fuzzer]
+    CLI --> ApiModule[OWASP API Security Auditor]
     CLI --> Reporters[Reporting Engine]
 
     Discovery --> Ping[Async TCP/ICMP Sweeper]
@@ -73,6 +76,12 @@ graph TD
     FuzzModule --> XSSCheck[Reflected XSS Canary Token Scanner]
     FuzzModule --> LFICheck[Path Traversal & LFI File Scanner]
     FuzzModule --> RedirectCheck[Unvalidated Open Redirection Scanner]
+
+    ApiModule[OWASP API Security Auditor] --> OpenApiParser[OpenAPI 3.x & Swagger 2.0 Parser]
+    ApiModule --> GraphQLParser[GraphQL Schema Parser]
+    ApiModule --> ContractAuditor[OWASP API Top 10 Rule Engine]
+    ApiModule --> ApiLiveProber[Live Unauthenticated Exposure Prober]
+    ApiModule --> ResilientTransport
 
     TemplateEngine[Community YAML Template Engine] --> RuleLoader[Pydantic YAML Loader & Filter]
     TemplateEngine --> MatcherEval[Word, Regex & Status Matchers]
@@ -263,8 +272,24 @@ netspecter fuzz https://example.com --crawl -d 2 -M sqli,xss \
   --html fuzz_report.html --sarif fuzz_report.sarif
 ```
 
-### 9. Unified Full Security Pipeline (`full`)
-Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Active Vulnerability Fuzzing ➔ Multi-Format Reports**.
+### 9. OWASP API Security Top 10 Contract Auditor (`api`)
+Audits REST OpenAPI 3.x, Swagger 2.0 (JSON/YAML), and GraphQL schemas against the **OWASP API Security Top 10 (2023)** standard, with optional non-destructive live verification probing for unauthenticated data leakage and debug stack traces.
+
+```bash
+# Audit a local OpenAPI specification file (offline contract validation)
+netspecter api audit openapi.json --no-live
+
+# Audit remote Swagger specification with live endpoint verification probes
+netspecter api audit https://api.example.com/swagger.json --live
+
+# Auto-discover OpenAPI specifications on target domain and generate GitHub SARIF
+netspecter api audit https://example.com \
+  -H "Authorization: Bearer <TOKEN>" \
+  --html api_report.html --sarif api_report.sarif
+```
+
+### 10. Unified Full Security Pipeline (`full`)
+Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ API Specification Contract Audit ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Active Vulnerability Fuzzing ➔ Multi-Format Reports**.
 
 ```bash
 # Complete security assessment with authentication forwarded across all auditing sub-engines
@@ -276,7 +301,9 @@ netspecter full example.com --ports top20 \
 
 ---
 
-## 🛡️ OWASP Top 10 Alignment Matrix
+## 🛡️ OWASP Alignment Matrices
+
+### OWASP Web Top 10
 
 | OWASP Category | NetSpecter Automated Auditing Check | CWE ID |
 | :--- | :--- | :--- |
@@ -292,6 +319,18 @@ netspecter full example.com --ports top20 \
 | **A05:2021 - Security Misconfiguration** | Exposed `.git/config`, `.env`, Spring Boot Actuator, and backup files | CWE-538, CWE-200 |
 | **A07:2021 - Auth & Session Failures** | Missing `HttpOnly`, `Secure`, and `SameSite` cookie flags | CWE-614 |
 | **A10:2021 - SSRF** | Detection and probing of server-side fetch & webhook input vectors | CWE-918 |
+
+### OWASP API Security Top 10 (2023)
+
+| OWASP API Category | NetSpecter Automated Contract & Live Check | CWE ID |
+| :--- | :--- | :--- |
+| **API1:2023 - Broken Object Level Authorization** | Path parameter direct object reference detection (`{id}`, `{userId}`) | CWE-639 |
+| **API2:2023 - Broken Authentication** | Missing declared authentication on state-changing endpoints & live unauthenticated data leakage | CWE-306 |
+| **API3:2023 - Broken Object Property Authorization** | Mass Assignment privilege elevation detection (`role`, `is_admin`, `balance` in request bodies) | CWE-915 |
+| **API4:2023 - Unrestricted Resource Consumption** | Collection and list endpoints lacking limit/offset/cursor pagination controls | CWE-770 |
+| **API7:2023 - Server-Side Request Forgery** | Detection of untrusted URL, webhook, and callback input parameters | CWE-918 |
+| **API8:2023 - Security Misconfiguration** | Credentials transmitted in URL query strings & live stack trace disclosures on HTTP 500 | CWE-598, CWE-209 |
+| **API9:2023 - Improper Inventory Management** | Zombie APIs (concurrent active major versions), deprecated routes & internal staging paths in spec | CWE-1059, CWE-200 |
 
 ---
 

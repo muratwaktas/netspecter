@@ -20,11 +20,21 @@ from rich.progress import (
     TimeElapsedColumn,
 )
 
+from netspecter.api import (
+    ApiLiveProber,
+    ApiProtocol,
+    ApiSecurityAuditor,
+    GraphQLSchemaParser,
+    OpenApiParser,
+    load_api_spec,
+)
 from netspecter.cli.ui import (
     console,
     print_banner,
     print_final_summary,
     print_target_header,
+    render_api_audit_summary_table,
+    render_api_endpoints_table,
     render_crawl_table,
     render_dns_table,
     render_findings_table,
@@ -221,6 +231,85 @@ def run_full_pipeline_command(
             report.crawl_audit = crawl_report
             report.all_findings.extend(crawl_report.findings)
             render_crawl_table(crawl_report)
+
+            # 5.1 If crawler discovered exposed API specifications, audit contracts against OWASP API Top 10
+            exposed_specs = [
+                s
+                for s in crawl_report.api_surfaces
+                if s.exposed and any(k in s.spec_type for k in ("OpenAPI", "Swagger", "GraphQL"))
+            ]
+            if exposed_specs:
+                for spec_item in exposed_specs[:3]:
+                    console.print(
+                        f"\n[bold cyan]🔌 Auditing Discovered API Contract ({spec_item.spec_type}): {spec_item.endpoint}...[/bold cyan]"
+                    )
+                    with console.status(
+                        "[cyan]Parsing API specification and auditing against OWASP API Top 10...[/cyan]"
+                    ):
+                        try:
+                            raw_spec, spec_source, resolved_base = asyncio.run(
+                                load_api_spec(
+                                    spec_item.endpoint,
+                                    headers=headers,
+                                    cookies=cookie,
+                                    proxy=proxy,
+                                    http2=http2,
+                                    retries=retries,
+                                )
+                            )
+                            is_gql = "__schema" in raw_spec
+                            if is_gql:
+                                gql_parser = GraphQLSchemaParser(raw_spec)
+                                api_endpoints = gql_parser.parse_endpoints()
+                                api_title, api_ver, api_schemes, api_proto = (
+                                    "GraphQL API Schema",
+                                    "1.0.0",
+                                    [],
+                                    ApiProtocol.GRAPHQL,
+                                )
+                                eff_base = resolved_base or primary_web
+                            else:
+                                oa_parser = OpenApiParser(raw_spec)
+                                api_title, api_ver, parsed_base = oa_parser.parse_info()
+                                eff_base = parsed_base or resolved_base or primary_web
+                                api_schemes = oa_parser.parse_security_schemes()
+                                api_endpoints = oa_parser.parse_endpoints()
+                                api_proto = ApiProtocol.REST_OPENAPI
+
+                            if api_endpoints:
+                                auditor = ApiSecurityAuditor(
+                                    endpoints=api_endpoints,
+                                    security_schemes=api_schemes,
+                                    spec_source=spec_source,
+                                    api_title=api_title,
+                                    api_version=api_ver,
+                                    base_url=eff_base,
+                                    protocol=api_proto,
+                                )
+                                api_report = auditor.audit()
+                                report.all_findings.extend(api_report.findings)
+
+                                # Live probe candidate endpoints
+                                if eff_base and eff_base.startswith(("http://", "https://")):
+                                    prober = ApiLiveProber(
+                                        base_url=eff_base,
+                                        endpoints=api_endpoints,
+                                        concurrency=8,
+                                        headers=headers,
+                                        cookies=cookie,
+                                        proxy=proxy,
+                                        http2=http2,
+                                        retries=retries,
+                                    )
+                                    live_findings = asyncio.run(prober.probe())
+                                    report.all_findings.extend(live_findings)
+
+                                render_api_audit_summary_table(api_report)
+                                render_api_endpoints_table(api_endpoints)
+                        except Exception as spec_err:
+                            console.print(
+                                f"[dim yellow][!] API contract audit skipped for {spec_item.endpoint}: {spec_err}[/dim yellow]"
+                            )
 
     # 6. Execute Web Audit against candidate endpoints
     for web_url in web_candidates:
