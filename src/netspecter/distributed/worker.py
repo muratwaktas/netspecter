@@ -196,7 +196,7 @@ class DistributedWorker:
                 timeout=params.get("timeout", 5.0),
             )
             port = params.get("port", 443)
-            report = await auditor.audit(target, port=port)
+            report = await auditor.audit(target, port_override=port)
             return {"tls_audit": report.model_dump(mode="json")}
 
         elif task.task_type == TaskType.SECRET_AUDIT:
@@ -348,7 +348,7 @@ class DistributedWorker:
             # 5. TLS Crypto audit
             try:
                 auditor = AsyncTlsAuditor(timeout=params.get("timeout", 5.0))
-                tls_res = await auditor.audit(target, port=443)
+                tls_res = await auditor.audit(target, port_override=443)
                 results["tls_audit"] = tls_res.model_dump(mode="json")
             except Exception as e:
                 logger.debug(f"Full scan TLS probe skipped: {e}")
