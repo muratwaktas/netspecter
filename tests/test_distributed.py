@@ -581,3 +581,132 @@ def test_cli_cluster_run_invocation():
         res = runner.invoke(app, ["cluster", "run", "example.com", "--workers", "1"])
         assert res.exit_code == 0
         assert "Distributed Cluster Campaign Summary" in res.stdout
+
+
+def test_group_targets_by_domain_second_level_tlds():
+    """Verify domains with second-level TLDs (co.uk, com.tr) are correctly partitioned."""
+    targets = [
+        "https://sub1.example.co.uk/path",
+        "https://sub2.example.co.uk",
+        "http://app.target.com.tr",
+        "plain.example.com",
+    ]
+    groups = group_targets_by_domain(targets)
+    assert "example.co.uk" in groups
+    assert len(groups["example.co.uk"]) == 2
+    assert "target.com.tr" in groups
+    assert len(groups["target.com.tr"]) == 1
+    assert "example.com" in groups
+
+
+@pytest.mark.asyncio
+async def test_coordinator_multi_target_crawl_merging():
+    """Verify multiple crawl tasks merge endpoints and retain all findings without dropping."""
+    from netspecter.core.models import CrawlAuditReport, DiscoveredEndpoint, WebFinding
+
+    broker = InMemoryTaskBroker()
+    await broker.connect()
+
+    cfg = DistributedJobConfig(
+        job_id="job-crawl-merge",
+        targets=["site-a.com", "site-b.com"],
+        task_types=[TaskType.CRAWL_AUDIT],
+    )
+    coord = DistributedCoordinator(cfg, broker)
+
+    t1 = ScanTask(
+        task_id="t-c1",
+        job_id="job-crawl-merge",
+        target="site-a.com",
+        task_type=TaskType.CRAWL_AUDIT,
+        status=TaskStatus.COMPLETED,
+        result={
+            "crawl_audit": CrawlAuditReport(
+                target_url="https://site-a.com",
+                base_domain="site-a.com",
+                total_crawled=5,
+                endpoints=[DiscoveredEndpoint(url="https://site-a.com/login")],
+                findings=[
+                    WebFinding(
+                        category="Crawler",
+                        title="Exposure A",
+                        severity=RiskSeverity.MEDIUM,
+                        endpoint="https://site-a.com/login",
+                        description="Desc A",
+                        remediation="Fix A",
+                    )
+                ],
+            ).model_dump(mode="json")
+        },
+    )
+
+    t2 = ScanTask(
+        task_id="t-c2",
+        job_id="job-crawl-merge",
+        target="site-b.com",
+        task_type=TaskType.CRAWL_AUDIT,
+        status=TaskStatus.COMPLETED,
+        result={
+            "crawl_audit": CrawlAuditReport(
+                target_url="https://site-b.com",
+                base_domain="site-b.com",
+                total_crawled=8,
+                endpoints=[DiscoveredEndpoint(url="https://site-b.com/admin")],
+                findings=[
+                    WebFinding(
+                        category="Crawler",
+                        title="Exposure B",
+                        severity=RiskSeverity.HIGH,
+                        endpoint="https://site-b.com/admin",
+                        description="Desc B",
+                        remediation="Fix B",
+                    )
+                ],
+            ).model_dump(mode="json")
+        },
+    )
+
+    report = coord._aggregate_report(tasks=[t1, t2], workers=[], duration=2.5)
+
+    assert report.aggregated_report.crawl_audit is not None
+    assert len(report.aggregated_report.crawl_audit.endpoints) == 2
+    assert report.aggregated_report.crawl_audit.total_crawled == 13
+    assert len(report.all_findings) == 2
+    titles = [f.title for f in report.all_findings]
+    assert "Exposure A" in titles
+    assert "Exposure B" in titles
+    assert report.high_findings_count == 1
+    assert report.medium_findings_count == 1
+
+    await broker.disconnect()
+
+
+@pytest.mark.asyncio
+async def test_distributed_worker_url_port_scan_normalization():
+    """Verify worker normalizes URL targets to hostnames for port scanning without crashing."""
+    broker = InMemoryTaskBroker()
+    await broker.connect()
+
+    worker = DistributedWorker(broker=broker, worker_id="w-norm")
+
+    with patch(
+        "netspecter.distributed.worker.scan_host_ports", new_callable=AsyncMock
+    ) as mock_ports:
+        mock_ports.return_value = HostFinding(ip="10.0.0.1", hostname="10.0.0.1", ports=[])
+
+        # Target with full URL and path
+        task = ScanTask(
+            task_id="t-norm-port",
+            target="https://10.0.0.1:8443/api/v1",
+            task_type=TaskType.PORT_SCAN,
+        )
+        res = await worker.execute_task(task)
+        assert "host_finding" in res
+
+        # Assert scan_host_ports was called with clean hostname '10.0.0.1', NOT 'https://...'
+        mock_ports.assert_called_once()
+        called_ip = mock_ports.call_args.kwargs.get("ip")
+        assert called_ip == "10.0.0.1"
+
+    await broker.disconnect()
+

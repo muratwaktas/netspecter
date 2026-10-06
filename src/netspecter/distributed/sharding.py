@@ -26,13 +26,18 @@ def extract_base_target(target: str) -> str:
     return cleaned.split(":")[0].split("/")[0]
 
 
+SECOND_LEVEL_TLDS = frozenset({"co", "com", "org", "net", "edu", "gov", "ac", "mil"})
+
+
 def group_targets_by_domain(targets: list[str]) -> dict[str, list[str]]:
     """Group subdomains and endpoints by root or parent domain."""
     groups: dict[str, list[str]] = {}
     for target in targets:
         host = extract_base_target(target)
         parts = host.split(".")
-        if len(parts) >= 2 and not parts[-1].isdigit():
+        if len(parts) >= 3 and parts[-2].lower() in SECOND_LEVEL_TLDS and not parts[-1].isdigit():
+            domain_key = ".".join(parts[-3:])
+        elif len(parts) >= 2 and not parts[-1].isdigit():
             # Domain key like example.com
             domain_key = ".".join(parts[-2:])
         else:

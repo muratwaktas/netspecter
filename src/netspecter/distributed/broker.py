@@ -552,6 +552,7 @@ class RedisTaskBroker(BaseTaskBroker):
                                 recovered.append(task_id)
                     worker.active_tasks.clear()
                     await self._redis.set(self._worker_key(w_id), worker.model_dump_json())
+                    await self._redis.zrem(self._heartbeat_zset_key(), w_id)
 
         return recovered
 

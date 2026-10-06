@@ -100,6 +100,12 @@ class DistributedCoordinator:
 
         duration = time.perf_counter() - start_time
         final_tasks = await self.broker.list_tasks(job_id=self.config.job_id)
+        for t in final_tasks:
+            if not t.is_terminal:
+                t.status = TaskStatus.TIMEOUT
+                t.error_message = f"Task timed out after {self.config.task_timeout_seconds}s"
+                t.completed_at = datetime.now(UTC)
+
         active_workers = await self.broker.get_active_workers(
             heartbeat_timeout=self.config.heartbeat_timeout_seconds
         )
@@ -192,10 +198,16 @@ class DistributedCoordinator:
                         pass
 
             # 5. Crawl Audit
-            if "crawl_audit" in res and net_report.crawl_audit is None:
+            if "crawl_audit" in res:
                 try:
                     crawl_rep = CrawlAuditReport.model_validate(res["crawl_audit"])
-                    net_report.crawl_audit = crawl_rep
+                    if net_report.crawl_audit is None:
+                        net_report.crawl_audit = crawl_rep
+                    else:
+                        net_report.crawl_audit.endpoints.extend(crawl_rep.endpoints)
+                        net_report.crawl_audit.forms.extend(crawl_rep.forms)
+                        net_report.crawl_audit.api_surfaces.extend(crawl_rep.api_surfaces)
+                        net_report.crawl_audit.total_crawled += crawl_rep.total_crawled
                     for f in crawl_rep.findings:
                         aggregated_findings.append(f)
                 except Exception as e:
@@ -232,11 +244,19 @@ class DistributedCoordinator:
             if "fuzz_findings" in res:
                 try:
                     for ff in res["fuzz_findings"]:
-                        # ff might be dict or WebFinding
                         wf = WebFinding.model_validate(ff)
                         aggregated_findings.append(wf)
                 except Exception as e:
                     logger.debug(f"Failed parsing fuzz_findings from task {task.task_id}: {e}")
+
+            # 10. Template Findings
+            if "template_findings" in res:
+                try:
+                    for tf in res["template_findings"]:
+                        wf = WebFinding.model_validate(tf)
+                        aggregated_findings.append(wf)
+                except Exception as e:
+                    logger.debug(f"Failed parsing template_findings from task {task.task_id}: {e}")
 
         # Deduplicate findings by (title, endpoint, severity)
         deduped_findings: list[WebFinding] = []
@@ -252,7 +272,7 @@ class DistributedCoordinator:
         net_report.completed_at = datetime.now(UTC)
 
         completed_tasks = sum(1 for t in tasks if t.status == TaskStatus.COMPLETED)
-        failed_tasks = sum(1 for t in tasks if t.status == TaskStatus.FAILED)
+        failed_tasks = sum(1 for t in tasks if t.status in (TaskStatus.FAILED, TaskStatus.TIMEOUT))
         cancelled_tasks = sum(1 for t in tasks if t.status == TaskStatus.CANCELLED)
 
         broker_name = type(self.broker).__name__
