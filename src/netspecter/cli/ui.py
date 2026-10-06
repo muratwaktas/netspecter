@@ -19,9 +19,11 @@ from netspecter.core.models import (
     DnsAuditReport,
     HostFinding,
     NetSpecterReport,
+    RiskSeverity,
     WafAuditReport,
     WebFinding,
 )
+from netspecter.secrets.models import SecretFinding
 
 # Ensure UTF-8 output streams on Windows terminals to prevent CP1252/CP1254 charmap encode errors
 if sys.platform == "win32":
@@ -591,6 +593,45 @@ def render_api_audit_summary_table(report: ApiAuditReport) -> None:
         if report.api_findings
         else "[green]0 (Clean)[/green]",
     )
+
+    console.print()
+    console.print(table)
+
+
+def render_secrets_table(findings: list[SecretFinding]) -> None:
+    """Renders a styled table detailing all discovered leaked credentials and secrets."""
+    if not findings:
+        console.print("[bold green]✔ No leaked secrets or credentials discovered.[/bold green]")
+        return
+
+    table = Table(
+        title=f"🔑 Exposed Secrets & Credentials ({len(findings)} discovered)",
+        border_style="red",
+    )
+    table.add_column("Severity", justify="center")
+    table.add_column("Secret Type / Rule", style="bold white")
+    table.add_column("Category", style="yellow")
+    table.add_column("Masked Match", style="bold red")
+    table.add_column("Entropy", style="cyan", justify="right")
+    table.add_column("Source Location / Line", style="dim white")
+
+    for f in findings:
+        sev_style = (
+            "bold red"
+            if f.severity == RiskSeverity.CRITICAL
+            else "red"
+            if f.severity == RiskSeverity.HIGH
+            else "yellow"
+        )
+        source_desc = f"{f.source_url.split('/')[-1] or f.source_url}:{f.line_number or 1}"
+        table.add_row(
+            Text(f.severity.value, style=sev_style),
+            f.rule_name,
+            f.category.value if hasattr(f.category, "value") else str(f.category),
+            f.masked_secret,
+            f"{f.entropy:.2f}",
+            source_desc,
+        )
 
     console.print()
     console.print(table)

@@ -15,6 +15,7 @@ from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
 from netspecter.cli.commands.scan import run_scan_command
+from netspecter.cli.commands.secret import app as secret_app
 from netspecter.cli.commands.template import app as template_app
 from netspecter.cli.commands.waf import run_waf_command
 from netspecter.cli.ui import console, print_banner
@@ -84,6 +85,11 @@ app.add_typer(
     api_app,
     name="api",
     help="Audit REST OpenAPI (Swagger) & GraphQL contracts against OWASP API Security Top 10.",
+)
+app.add_typer(
+    secret_app,
+    name="secret",
+    help="Hunt for exposed cloud keys, private certificates, SaaS tokens, database URIs, and PII.",
 )
 app.command(
     name="full",

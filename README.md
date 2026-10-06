@@ -48,6 +48,7 @@ graph TD
     CLI --> TemplateEngine[Template Engine]
     CLI --> FuzzModule[Active Injection Fuzzer]
     CLI --> ApiModule[OWASP API Security Auditor]
+    CLI --> SecretModule[High-Precision Secret & Token Hunter]
     CLI --> Reporters[Reporting Engine]
 
     Discovery --> Ping[Async TCP/ICMP Sweeper]
@@ -82,6 +83,12 @@ graph TD
     ApiModule --> ContractAuditor[OWASP API Top 10 Rule Engine]
     ApiModule --> ApiLiveProber[Live Unauthenticated Exposure Prober]
     ApiModule --> ResilientTransport
+
+    SecretModule[Secret & Credential Hunter] --> RegexSignatures[Cloud, SaaS, DB & Key Signatures]
+    SecretModule --> ShannonEntropy[Shannon Information Entropy Analyzer]
+    SecretModule --> LuhnValidator[Payment Card Mod-10 Checksum]
+    SecretModule --> ResilientTransport
+    CrawlerModule --> SecretModule[Discovered Asset & Script Handoff]
 
     TemplateEngine[Community YAML Template Engine] --> RuleLoader[Pydantic YAML Loader & Filter]
     TemplateEngine --> MatcherEval[Word, Regex & Status Matchers]
@@ -288,8 +295,24 @@ netspecter api audit https://example.com \
   --html api_report.html --sarif api_report.sarif
 ```
 
-### 10. Unified Full Security Pipeline (`full`)
-Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ API Specification Contract Audit ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Active Vulnerability Fuzzing ➔ Multi-Format Reports**.
+### 10. High-Precision Secret, Token & PII Hunter (`secret`)
+Scans web responses, JavaScript bundles, API payloads, and local files for hardcoded cloud credentials (AWS, GCP, Azure), developer tokens (GitHub, GitLab, NPM, PyPI), SaaS keys (Stripe, Slack, OpenAI, Telegram), database connection URIs, cryptographic private keys (RSA/EC/OpenSSH/PGP), and Luhn-validated payment card PII. Employs mathematical Shannon entropy filtering and example dummy blocklists to eliminate false positives.
+
+```bash
+# Scan a single URL or JavaScript bundle
+netspecter secret scan https://example.com/assets/app.js
+
+# Crawl website first to discover all scripts and sub-pages, then hunt for secrets
+netspecter secret scan https://example.com --crawl -d 2 \
+  -H "Authorization: Bearer <TOKEN>" \
+  --html secrets_report.html --sarif secrets_report.sarif
+
+# Scan a local configuration file or repository directory
+netspecter secret scan /path/to/project/.env --json secrets.json
+```
+
+### 11. Unified Full Security Pipeline (`full`)
+Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ API Specification Contract Audit ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Active Vulnerability Fuzzing ➔ High-Precision Secret Hunting ➔ Multi-Format Reports**.
 
 ```bash
 # Complete security assessment with authentication forwarded across all auditing sub-engines

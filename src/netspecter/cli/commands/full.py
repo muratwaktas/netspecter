@@ -40,6 +40,7 @@ from netspecter.cli.ui import (
     render_findings_table,
     render_fuzz_results_table,
     render_ports_table,
+    render_secrets_table,
     render_template_matches_table,
     render_waf_table,
 )
@@ -51,6 +52,7 @@ from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.reporting.sarif_reporter import export_sarif_report
 from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
+from netspecter.secrets.engine import AsyncSecretScanner
 from netspecter.templates.loader import TemplateLoader
 from netspecter.templates.runner import TemplateEngine
 from netspecter.waf.engine import audit_waf_target
@@ -378,7 +380,30 @@ def run_full_pipeline_command(
             report.all_findings.extend(fuzz_report.findings)
             render_fuzz_results_table(fuzz_report.vulnerabilities_found)
 
-    # 9. Summarize and render findings
+        # 9. Execute High-Precision Secret & Credential Leak Hunter
+        console.print(
+            f"\n[bold cyan]🔑 Hunting for Leaked Secrets, Cloud Keys & Tokens on {primary_web}...[/bold cyan]"
+        )
+        with console.status(
+            "[cyan]Scanning crawled responses, JavaScript bundles, and API schemas...[/cyan]"
+        ):
+            secret_scanner = AsyncSecretScanner(
+                target=primary_web,
+                crawl_report=report.crawl_audit,
+                concurrency=8,
+                timeout=6.0,
+                headers=headers,
+                cookies=cookie,
+                proxy=proxy,
+                http2=http2,
+                retries=retries,
+            )
+            secret_report = asyncio.run(secret_scanner.run())
+            secret_web_findings = [f.to_web_finding() for f in secret_report.findings]
+            report.all_findings.extend(secret_web_findings)
+            render_secrets_table(secret_report.findings)
+
+    # 10. Summarize and render findings
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 
