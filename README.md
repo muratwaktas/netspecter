@@ -65,6 +65,14 @@ graph TD
     CrawlerModule --> ResilientTransport
     WebAudit --> ResilientTransport
     TemplateEngine --> ResilientTransport
+    FuzzModule --> ResilientTransport
+
+    CrawlerModule --> FuzzModule[Automated Attack Surface Handoff]
+
+    FuzzModule[Active Injection & Vulnerability Fuzzer] --> SQLiCheck[SQL Syntax Error & Differential Scanner]
+    FuzzModule --> XSSCheck[Reflected XSS Canary Token Scanner]
+    FuzzModule --> LFICheck[Path Traversal & LFI File Scanner]
+    FuzzModule --> RedirectCheck[Unvalidated Open Redirection Scanner]
 
     TemplateEngine[Community YAML Template Engine] --> RuleLoader[Pydantic YAML Loader & Filter]
     TemplateEngine --> MatcherEval[Word, Regex & Status Matchers]
@@ -242,8 +250,21 @@ netspecter template run https://example.com \
   --html template_report.html --sarif template_report.sarif
 ```
 
-### 8. Unified Full Security Pipeline (`full`)
-Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Multi-Format Reports**.
+### 8. Active Web Vulnerability & Injection Fuzzer (`fuzz`)
+Actively audits URL parameters and DOM forms using non-destructive verification for SQL Injection (SQLi), Reflected Cross-Site Scripting (XSS), Path Traversal / LFI, and Unvalidated Open Redirects.
+
+```bash
+# Directly fuzz parameterized URL
+netspecter fuzz "https://example.com/search?query=test&cat=1"
+
+# Crawl website first to discover forms & endpoints, then audit for SQLi and XSS
+netspecter fuzz https://example.com --crawl -d 2 -M sqli,xss \
+  -H "Authorization: Bearer <TOKEN>" \
+  --html fuzz_report.html --sarif fuzz_report.sarif
+```
+
+### 9. Unified Full Security Pipeline (`full`)
+Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Active Vulnerability Fuzzing ➔ Multi-Format Reports**.
 
 ```bash
 # Complete security assessment with authentication forwarded across all auditing sub-engines
@@ -260,12 +281,17 @@ netspecter full example.com --ports top20 \
 | OWASP Category | NetSpecter Automated Auditing Check | CWE ID |
 | :--- | :--- | :--- |
 | **A01:2021 - Broken Access Control** | CORS Arbitrary Origin & Null Origin reflection with credentials | CWE-346 |
+| **A01:2021 - Broken Access Control** | Path Traversal / Local File Inclusion (LFI) parameter probing | CWE-22 |
+| **A01:2021 - Broken Access Control** | Unvalidated Open Redirection in HTTP Location headers | CWE-601 |
 | **A01:2021 - Broken Access Control** | Referrer-Policy leakage & Robots.txt path disclosures | CWE-200 |
 | **A02:2021 - Cryptographic Failures** | Expired certificates, self-signed certs, weak TLS 1.0/1.1 protocols | CWE-295, CWE-326 |
+| **A03:2021 - Injection** | Active SQL Injection (SQLi) multi-database syntax error probing | CWE-89 |
+| **A03:2021 - Injection** | Reflected Cross-Site Scripting (XSS) context-aware canary verification | CWE-79 |
 | **A03:2021 - Injection** | Content-Security-Policy (CSP) absence or weak `unsafe-inline` directives | CWE-79, CWE-1021 |
 | **A05:2021 - Security Misconfiguration** | Missing HSTS, X-Frame-Options, X-Content-Type-Options | CWE-1021, CWE-319 |
-| **A05:2021 - Security Misconfiguration** | Exposed `.git/HEAD`, `.env` configuration files, and `phpinfo.php` | CWE-538, CWE-200 |
+| **A05:2021 - Security Misconfiguration** | Exposed `.git/config`, `.env`, Spring Boot Actuator, and backup files | CWE-538, CWE-200 |
 | **A07:2021 - Auth & Session Failures** | Missing `HttpOnly`, `Secure`, and `SameSite` cookie flags | CWE-614 |
+| **A10:2021 - SSRF** | Detection and probing of server-side fetch & webhook input vectors | CWE-918 |
 
 ---
 

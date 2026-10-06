@@ -481,3 +481,34 @@ def render_template_matches_table(matches: list) -> None:
 
     console.print()
     console.print(table)
+
+
+def render_fuzz_results_table(proofs: list) -> None:
+    """Renders a formatted table of active fuzzing vulnerability proofs."""
+    table = Table(
+        title=f"⚡ Active Vulnerability Fuzzing Proofs ({len(proofs)} identified)",
+        border_style="bright_red" if proofs else "green",
+    )
+    table.add_column("Severity", justify="center")
+    table.add_column("Vulnerability", style="bold cyan")
+    table.add_column("Parameter", style="yellow", no_wrap=True)
+    table.add_column("Method", justify="center")
+    table.add_column("Target URL", style="white")
+    table.add_column("Corroborating Evidence", style="bright_white")
+
+    for proof in proofs:
+        sev = proof.severity
+        sev_text = Text(sev.value, style=sev.color)
+        method_style = "bold green" if proof.http_method == "POST" else "yellow"
+
+        table.add_row(
+            sev_text,
+            proof.vuln_type.value.upper(),
+            proof.parameter,
+            Text(proof.http_method, style=method_style),
+            proof.target_url,
+            proof.evidence,
+        )
+
+    console.print()
+    console.print(table)

@@ -12,6 +12,7 @@ from netspecter.cli.commands.crawl import run_crawl_command
 from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.full import run_full_pipeline_command
+from netspecter.cli.commands.fuzz import run_fuzz_command
 from netspecter.cli.commands.scan import run_scan_command
 from netspecter.cli.commands.template import app as template_app
 from netspecter.cli.commands.waf import run_waf_command
@@ -69,6 +70,10 @@ app.command(
     name="audit",
     help="Audit web applications for OWASP Top 10 configurations, headers, and cookies.",
 )(run_audit_command)
+app.command(
+    name="fuzz",
+    help="Active web vulnerability fuzzer for SQLi, Reflected XSS, LFI, and Open Redirects.",
+)(run_fuzz_command)
 app.add_typer(
     template_app,
     name="template",

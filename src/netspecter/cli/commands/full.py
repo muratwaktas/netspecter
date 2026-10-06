@@ -28,6 +28,7 @@ from netspecter.cli.ui import (
     render_crawl_table,
     render_dns_table,
     render_findings_table,
+    render_fuzz_results_table,
     render_ports_table,
     render_template_matches_table,
     render_waf_table,
@@ -35,6 +36,7 @@ from netspecter.cli.ui import (
 from netspecter.core.models import NetSpecterReport
 from netspecter.crawler.engine import AsyncCrawlerEngine
 from netspecter.dns.engine import audit_dns_target
+from netspecter.fuzzer.engine import AsyncFuzzEngine
 from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.reporting.sarif_reporter import export_sarif_report
@@ -265,7 +267,29 @@ def run_full_pipeline_command(
             report.all_findings.extend(tmpl_report.findings)
             render_template_matches_table(tmpl_report.matches)
 
-    # 8. Summarize and render findings
+        # 8. Execute Active Web Vulnerability & Injection Fuzzer
+        console.print(
+            f"\n[bold cyan]⚡ Fuzzing Discovered Attack Surface for Injections on {primary_web}...[/bold cyan]"
+        )
+        with console.status(
+            "[cyan]Probing parameters and forms for SQLi, XSS, LFI, and Open Redirects...[/cyan]"
+        ):
+            fuzz_engine = AsyncFuzzEngine(
+                target_url=primary_web,
+                crawl_report=report.crawl_audit,
+                concurrency=8,
+                timeout=6.0,
+                headers=headers,
+                cookies=cookie,
+                proxy=proxy,
+                http2=http2,
+                retries=retries,
+            )
+            fuzz_report = asyncio.run(fuzz_engine.run())
+            report.all_findings.extend(fuzz_report.findings)
+            render_fuzz_results_table(fuzz_report.vulnerabilities_found)
+
+    # 9. Summarize and render findings
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 
