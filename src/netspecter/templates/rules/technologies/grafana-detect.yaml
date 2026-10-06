@@ -1,0 +1,35 @@
+id: grafana-instance-detect
+info:
+  name: Grafana Monitoring Dashboard Portal
+  author: NetSpecter Community
+  severity: INFO
+  description: Publicly exposed Grafana monitoring instance detected.
+  reference:
+    - https://grafana.com/
+  tags:
+    - tech
+    - grafana
+    - monitoring
+    - devops
+  remediation: Restrict public access to operational dashboards via SSO, VPN, or IP allowlisting.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-200"
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/login"
+      - "{{BaseURL}}/grafana/login"
+    stop_at_first_match: true
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: or
+        words:
+          - "[[ .NavTree ]]"
+          - "Grafana"
+          - "buildVersion"

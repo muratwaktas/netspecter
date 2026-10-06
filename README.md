@@ -64,6 +64,11 @@ graph TD
     WAFModule --> ResilientTransport
     CrawlerModule --> ResilientTransport
     WebAudit --> ResilientTransport
+    TemplateEngine --> ResilientTransport
+
+    TemplateEngine[Community YAML Template Engine] --> RuleLoader[Pydantic YAML Loader & Filter]
+    TemplateEngine --> MatcherEval[Word, Regex & Status Matchers]
+    TemplateEngine --> ExtractorEval[Dynamic Regex Token Extractors]
 
     DNSModule --> AXFR[DNS Zone Transfer Auditor]
     DNSModule --> Takeover[Subdomain Takeover Auditor]
@@ -217,8 +222,28 @@ netspecter audit https://example.com \
   --html audit.html --sarif report.sarif
 ```
 
-### 7. Unified Full Security Pipeline (`full`)
-Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Multi-Format Reports**.
+### 7. Declarative YAML Security Templates (`template`)
+Evaluates ProjectDiscovery Nuclei-style community and custom YAML templates against targets with word, regex, and status matchers, dynamic token extraction, and variable interpolation (`{{BaseURL}}`, `{{Hostname}}`, etc.).
+
+```bash
+# List all available built-in vulnerability templates
+netspecter template list
+
+# Filter available templates by tag
+netspecter template list -t exposure
+
+# Execute all high and critical templates against target
+netspecter template run https://example.com -s high -s critical
+
+# Run specific tags with proxy, custom headers, and HTML/SARIF output
+netspecter template run https://example.com \
+  -t exposure -t misconfig \
+  --proxy "http://127.0.0.1:8080" \
+  --html template_report.html --sarif template_report.sarif
+```
+
+### 8. Unified Full Security Pipeline (`full`)
+Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Multi-Format Reports**.
 
 ```bash
 # Complete security assessment with authentication forwarded across all auditing sub-engines

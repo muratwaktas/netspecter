@@ -1,0 +1,43 @@
+id: env-file-disclosure
+info:
+  name: Environment Configuration File Disclosure (.env)
+  author: NetSpecter Community
+  severity: CRITICAL
+  description: Publicly accessible .env file detected containing sensitive secrets, database credentials, or API keys.
+  reference:
+    - https://owasp.org/www-project-top-ten/2017/A3_2017-Sensitive_Data_Exposure
+  tags:
+    - exposure
+    - config
+    - credentials
+    - env
+  remediation: Restrict web access to all dotfiles (.env, .git) at the web server reverse proxy level or relocate secrets outside the document root.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-538"
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.env"
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: or
+        words:
+          - "DB_PASSWORD="
+          - "DATABASE_URL="
+          - "APP_KEY="
+          - "AWS_SECRET_ACCESS_KEY="
+          - "REDIS_PASSWORD="
+          - "SECRET_KEY="
+    extractors:
+      - name: credential_keys
+        type: regex
+        part: body
+        regex:
+          - '([A-Z_]+_KEY=[^\r\n]+)'
+          - '([A-Z_]+_PASSWORD=[^\r\n]+)'

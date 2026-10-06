@@ -1,0 +1,31 @@
+id: git-config-disclosure
+info:
+  name: Git Repository Configuration Disclosure (.git/config)
+  author: NetSpecter Community
+  severity: HIGH
+  description: Publicly exposed .git/config file detected, allowing full source code extraction and repository traversal.
+  reference:
+    - https://owasp.org/www-project-top-ten/2017/A3_2017-Sensitive_Data_Exposure
+  tags:
+    - exposure
+    - git
+    - source-code
+  remediation: Block all web requests to /.git/ in Nginx/Apache configuration or remove the repository metadata from the public web root.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-538"
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.git/config"
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "[core]"
+          - "repositoryformatversion"

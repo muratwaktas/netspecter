@@ -1,0 +1,37 @@
+id: database-dump-exposure
+info:
+  name: Database SQL Dump Disclosure
+  author: NetSpecter Community
+  severity: CRITICAL
+  description: Publicly accessible SQL database backup file identified, leaking table structures, records, and administrative credentials.
+  reference:
+    - https://owasp.org/www-project-top-ten/2017/A3_2017-Sensitive_Data_Exposure
+  tags:
+    - exposure
+    - database
+    - backup
+    - sql
+  remediation: Immediately remove database backup files from the web root and store dumps in secure, access-controlled offline storage.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-538"
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/dump.sql"
+      - "{{BaseURL}}/backup.sql"
+      - "{{BaseURL}}/db.sql"
+      - "{{BaseURL}}/database.sql"
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: or
+        words:
+          - "CREATE TABLE"
+          - "INSERT INTO"
+          - "-- MySQL dump"
+          - "-- PostgreSQL database dump"

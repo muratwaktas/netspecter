@@ -1,0 +1,34 @@
+id: springboot-actuator-env
+info:
+  name: Spring Boot Actuator Environment Disclosure
+  author: NetSpecter Community
+  severity: HIGH
+  description: Publicly unauthenticated Spring Boot Actuator endpoint exposes system environment variables, JVM properties, and sensitive credentials.
+  reference:
+    - https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html
+  tags:
+    - misconfig
+    - springboot
+    - actuator
+    - java
+  remediation: Secure Actuator endpoints with Spring Security authentication or set management.endpoints.web.exposure.exclude=env.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-200"
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/actuator/env"
+      - "{{BaseURL}}/env"
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: or
+        words:
+          - '"activeProfiles"'
+          - '"propertySources"'
+          - '"systemProperties"'

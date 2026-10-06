@@ -1,0 +1,32 @@
+id: docker-compose-exposure
+info:
+  name: Docker Compose File Disclosure (docker-compose.yml)
+  author: NetSpecter Community
+  severity: HIGH
+  description: Publicly exposed docker-compose configuration disclosing infrastructure topology, container names, and internal network architecture.
+  reference:
+    - https://cwe.mitre.org/data/definitions/538.html
+  tags:
+    - exposure
+    - docker
+    - devops
+  remediation: Delete docker-compose files from public web folders or restrict HTTP access via reverse proxy rules.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-538"
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/docker-compose.yml"
+      - "{{BaseURL}}/docker-compose.yaml"
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "services:"
+          - "version:"

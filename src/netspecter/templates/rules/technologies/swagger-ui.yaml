@@ -1,0 +1,37 @@
+id: swagger-ui-detect
+info:
+  name: Swagger / OpenAPI Interactive Documentation Portal
+  author: NetSpecter Community
+  severity: INFO
+  description: Publicly interactive Swagger UI portal discovered, exposing API schema routes and parameter structures.
+  reference:
+    - https://swagger.io/tools/swagger-ui/
+  tags:
+    - tech
+    - swagger
+    - api
+    - documentation
+  remediation: Restrict public access to development and API documentation interfaces in production environments.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-200"
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/swagger-ui.html"
+      - "{{BaseURL}}/swagger/index.html"
+      - "{{BaseURL}}/api-docs"
+      - "{{BaseURL}}/docs"
+    stop_at_first_match: true
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: or
+        words:
+          - "swagger-ui"
+          - "Swagger UI"
+          - "swagger-ui-bundle"

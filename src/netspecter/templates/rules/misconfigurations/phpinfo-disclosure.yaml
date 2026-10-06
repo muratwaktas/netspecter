@@ -1,0 +1,39 @@
+id: phpinfo-disclosure
+info:
+  name: PHPInfo Diagnostic Script Disclosure
+  author: NetSpecter Community
+  severity: MEDIUM
+  description: Publicly accessible phpinfo() page reveals server configuration, PHP modules, internal IP addresses, and environmental variables.
+  reference:
+    - https://cwe.mitre.org/data/definitions/200.html
+  tags:
+    - misconfig
+    - php
+    - info-disclosure
+  remediation: Delete diagnostic phpinfo scripts from production servers or restrict access to local loopback addresses only.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-200"
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/phpinfo.php"
+      - "{{BaseURL}}/info.php"
+      - "{{BaseURL}}/test.php"
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: or
+        words:
+          - "Configuration File (php.ini) Path"
+          - "<title>phpinfo()</title>"
+    extractors:
+      - name: php_version
+        type: regex
+        part: body
+        regex:
+          - "PHP Version ([0-9]+\\.[0-9]+\\.[0-9]+)"

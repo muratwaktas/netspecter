@@ -419,3 +419,65 @@ def render_crawl_table(crawl_report: CrawlAuditReport) -> None:
 
         console.print()
         console.print(ep_table)
+
+
+def render_templates_table(templates: list) -> None:
+    """Renders a formatted table of loaded security templates."""
+    table = Table(
+        title=f"📋 Available Security Audit Templates ({len(templates)} loaded)",
+        border_style="cyan",
+    )
+    table.add_column("Template ID", style="bold cyan", no_wrap=True)
+    table.add_column("Rule Name", style="white")
+    table.add_column("Severity", justify="center")
+    table.add_column("Tags", style="yellow")
+    table.add_column("Author", style="dim white")
+
+    for tmpl in templates:
+        sev = tmpl.info.severity
+        sev_text = Text(sev.value, style=sev.color)
+        tags_str = ", ".join(tmpl.info.tags) if tmpl.info.tags else "-"
+        table.add_row(
+            tmpl.id,
+            tmpl.info.name,
+            sev_text,
+            tags_str,
+            tmpl.info.author,
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_template_matches_table(matches: list) -> None:
+    """Renders a formatted table of positive vulnerability template matches."""
+    table = Table(
+        title=f"🎯 Community Rule & Template Matches ({len(matches)} identified)",
+        border_style="bright_red" if matches else "green",
+    )
+    table.add_column("Severity", justify="center")
+    table.add_column("Template ID", style="bold cyan", no_wrap=True)
+    table.add_column("Endpoint", style="white")
+    table.add_column("Matched Indicators", style="yellow")
+    table.add_column("Extracted Data", style="bright_green")
+
+    for match in matches:
+        sev = match.severity
+        sev_text = Text(sev.value, style=sev.color)
+        indicators = ", ".join(match.matched_data[:3]) if match.matched_data else match.matched_part
+        extractions = (
+            ", ".join(f"{k}={v}" for k, v in match.extracted_data.items())
+            if match.extracted_data
+            else "-"
+        )
+
+        table.add_row(
+            sev_text,
+            match.template_id,
+            match.matched_url,
+            indicators,
+            extractions,
+        )
+
+    console.print()
+    console.print(table)

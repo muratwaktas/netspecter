@@ -29,6 +29,7 @@ from netspecter.cli.ui import (
     render_dns_table,
     render_findings_table,
     render_ports_table,
+    render_template_matches_table,
     render_waf_table,
 )
 from netspecter.core.models import NetSpecterReport
@@ -38,6 +39,8 @@ from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.reporting.sarif_reporter import export_sarif_report
 from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
+from netspecter.templates.loader import TemplateLoader
+from netspecter.templates.runner import TemplateEngine
 from netspecter.waf.engine import audit_waf_target
 from netspecter.web.engine import audit_web_target
 
@@ -239,7 +242,30 @@ def run_full_pipeline_command(
             report.web_audits.append(web_audit)
             report.all_findings.extend(web_audit.findings)
 
-    # 6. Summarize and render findings
+        # 7. Execute Community Vulnerability Templates
+        console.print(
+            f"\n[bold cyan]🎯 Evaluating Security Audit Templates for {primary_web}...[/bold cyan]"
+        )
+        with console.status(
+            "[cyan]Scanning endpoints with built-in community vulnerability templates...[/cyan]"
+        ):
+            builtin_templates = TemplateLoader.load_builtin_templates()
+            tmpl_engine = TemplateEngine(
+                base_url=primary_web,
+                templates=builtin_templates,
+                concurrency=8,
+                timeout=6.0,
+                headers=headers,
+                cookies=cookie,
+                proxy=proxy,
+                http2=http2,
+                retries=retries,
+            )
+            tmpl_report = asyncio.run(tmpl_engine.run())
+            report.all_findings.extend(tmpl_report.findings)
+            render_template_matches_table(tmpl_report.matches)
+
+    # 8. Summarize and render findings
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 

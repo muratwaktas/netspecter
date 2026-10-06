@@ -13,6 +13,7 @@ from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.scan import run_scan_command
+from netspecter.cli.commands.template import app as template_app
 from netspecter.cli.commands.waf import run_waf_command
 from netspecter.cli.ui import console, print_banner
 
@@ -68,6 +69,11 @@ app.command(
     name="audit",
     help="Audit web applications for OWASP Top 10 configurations, headers, and cookies.",
 )(run_audit_command)
+app.add_typer(
+    template_app,
+    name="template",
+    help="Execute declarative Nuclei-style YAML vulnerability & misconfiguration audit templates.",
+)
 app.command(
     name="full",
     help="Execute complete automated workflow: DNS -> WAF -> Crawl -> Host -> Ports -> Web Audits -> Report.",

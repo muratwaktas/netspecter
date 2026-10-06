@@ -1,0 +1,31 @@
+id: apache-status-exposure
+info:
+  name: Apache HTTP Server-Status Exposure
+  author: NetSpecter Community
+  severity: MEDIUM
+  description: Publicly accessible Apache server-status handler discloses real-time client IP connections, requested virtual hosts, and worker CPU loads.
+  reference:
+    - https://httpd.apache.org/docs/2.4/mod/mod_status.html
+  tags:
+    - misconfig
+    - apache
+    - server-status
+  remediation: Restrict mod_status handlers to internal administrator IP addresses using Require ip directives.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-200"
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/server-status"
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "Apache Server Status for"
+          - "Total accesses:"

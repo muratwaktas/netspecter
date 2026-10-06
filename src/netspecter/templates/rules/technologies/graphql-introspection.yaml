@@ -1,0 +1,37 @@
+id: graphql-introspection-enabled
+info:
+  name: GraphQL API Schema Introspection Enabled
+  author: NetSpecter Community
+  severity: LOW
+  description: Public GraphQL endpoint has schema introspection enabled, allowing full enumeration of backend queries, mutations, and types.
+  reference:
+    - https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html
+  tags:
+    - tech
+    - graphql
+    - introspection
+    - api
+  remediation: Disable GraphQL introspection in production environments or enforce strict token authentication.
+  owasp_tag: "A05:2021-Security Misconfiguration"
+  cwe_id: "CWE-200"
+
+http:
+  - method: POST
+    path:
+      - "{{BaseURL}}/graphql"
+      - "{{BaseURL}}/api/graphql"
+    headers:
+      Content-Type: "application/json"
+    body: '{"query": "query IntrospectionQuery{__schema{queryType{name}}}"}'
+    stop_at_first_match: true
+    matchers_condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      - type: word
+        part: body
+        condition: and
+        words:
+          - '"__schema"'
+          - '"queryType"'
