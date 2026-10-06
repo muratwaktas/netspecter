@@ -24,6 +24,12 @@ from netspecter.core.models import (
     WafAuditReport,
     WebFinding,
 )
+from netspecter.crypto.models import (
+    CipherSuiteStrength,
+    TlsAuditReport,
+    TlsCertificateDetails,
+    TlsCipherFinding,
+)
 from netspecter.secrets.models import SecretFinding
 
 # Ensure UTF-8 output streams on Windows terminals to prevent CP1252/CP1254 charmap encode errors
@@ -753,6 +759,148 @@ def render_cloud_summary_table(report: CloudAuditReport) -> None:
         else "[bold green]0 (Clean)[/bold green]",
     )
     table.add_row("Execution Duration", f"{report.duration_seconds} seconds")
+
+    console.print()
+    console.print(table)
+
+
+def render_tls_audit_summary_table(report: TlsAuditReport) -> None:
+    """Renders a summary overview of the TLS/SSL protocol suite and cryptographic posture."""
+    grade_style = (
+        "bold green"
+        if report.overall_grade in ("A+", "A")
+        else "yellow"
+        if report.overall_grade == "B"
+        else "bold red"
+    )
+
+    table = Table(
+        title=f"🔒 NetSpecter TLS/SSL Cryptographic Audit: {report.host}:{report.port}",
+        border_style="cyan",
+    )
+    table.add_column("Cryptographic Metric", style="bold white")
+    table.add_column("Value / Posture", style="cyan")
+
+    table.add_row(
+        "Overall Cryptographic Grade",
+        f"[{grade_style}]{report.overall_grade}[/{grade_style}]",
+    )
+    table.add_row(
+        "Supported Protocols",
+        ", ".join(p.value for p in report.supported_protocols) or "[dim]None[/dim]",
+    )
+    table.add_row(
+        "Deprecated Protocols (RFC 8996)",
+        f"[bold red]{', '.join(p.value for p in report.deprecated_protocols)}[/bold red]"
+        if report.deprecated_protocols
+        else "[green]0 (Compliant)[/green]",
+    )
+    table.add_row(
+        "Perfect Forward Secrecy (PFS)",
+        "[bold green]Enforced (ECDHE/DHE)[/bold green]"
+        if report.supports_pfs
+        else "[bold red]NOT ENFORCED[/bold red]",
+    )
+    table.add_row("Audited Cipher Suites", str(len(report.ciphers)))
+    table.add_row(
+        "Cryptographic Flaws / Findings",
+        f"[bold red]{report.total_findings_count}[/bold red]"
+        if report.total_findings_count > 0
+        else "[bold green]0 (Clean)[/bold green]",
+    )
+    table.add_row("Assessment Duration", f"{report.duration_seconds}s")
+
+    console.print()
+    console.print(table)
+
+
+def render_tls_ciphers_table(ciphers: list[TlsCipherFinding]) -> None:
+    """Renders a formatted table of negotiated and supported cipher suites."""
+    if not ciphers:
+        return
+
+    table = Table(
+        title=f"🔑 Negotiated & Supported Cipher Suites ({len(ciphers)} ciphers)",
+        border_style="cyan",
+    )
+    table.add_column("Protocol", style="cyan", justify="center")
+    table.add_column("Cipher Name", style="bold white")
+    table.add_column("Strength", justify="center")
+    table.add_column("Key Exchange", style="yellow")
+    table.add_column("Encryption", style="white")
+    table.add_column("PFS", justify="center")
+
+    for c in ciphers:
+        strength_style = (
+            "bold green"
+            if c.strength == CipherSuiteStrength.RECOMMENDED
+            else "green"
+            if c.strength == CipherSuiteStrength.SECURE
+            else "yellow"
+            if c.strength == CipherSuiteStrength.WEAK
+            else "bold red"
+        )
+        pfs_text = "[green]YES[/green]" if c.forward_secrecy else "[red]NO[/red]"
+        table.add_row(
+            c.protocol.value,
+            c.cipher_name,
+            Text(c.strength.value, style=strength_style),
+            c.key_exchange,
+            f"{c.encryption} ({c.bits}-bit)",
+            pfs_text,
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_tls_certificate_table(cert: TlsCertificateDetails) -> None:
+    """Renders a detailed table of X.509 certificate and PKI attributes."""
+    table = Table(
+        title=f"📜 X.509 Certificate Profile: {cert.subject_cn or 'Unknown'}",
+        border_style="cyan",
+    )
+    table.add_column("Certificate Field", style="bold white")
+    table.add_column("Attribute Value", style="cyan")
+
+    table.add_row("Subject Common Name (CN)", cert.subject_cn or "-")
+    table.add_row("Organization (O)", cert.organization or "-")
+    table.add_row(
+        "Issuer", f"{cert.issuer_cn} ({cert.issuer_org})" if cert.issuer_org else cert.issuer_cn
+    )
+    table.add_row(
+        "Subject Alt Names (SANs)",
+        ", ".join(cert.subject_alt_names[:5])
+        + (f" (+{len(cert.subject_alt_names) - 5} more)" if len(cert.subject_alt_names) > 5 else "")
+        if cert.subject_alt_names
+        else "-",
+    )
+    table.add_row("Serial Number", cert.serial_number)
+    table.add_row("Validity Period", f"{cert.valid_from} ➔ {cert.valid_to}")
+    table.add_row(
+        "Days Remaining",
+        f"[bold red]EXPIRED ({abs(cert.days_remaining)} days ago)[/bold red]"
+        if cert.is_expired
+        else f"[bold yellow]{cert.days_remaining} days (Expiring Soon)[/bold yellow]"
+        if cert.days_remaining <= 14
+        else f"[green]{cert.days_remaining} days[/green]",
+    )
+    table.add_row(
+        "Self-Signed Status",
+        "[bold red]YES (Untrusted Self-Signed)[/bold red]"
+        if cert.is_self_signed
+        else "[green]No (Signed by CA)[/green]",
+    )
+    table.add_row("Signature Algorithm", cert.signature_algorithm)
+    table.add_row(
+        "Public Key Algorithm & Bits", f"{cert.public_key_type} {cert.public_key_bits}-bit"
+    )
+    table.add_row(
+        "Hostname Verification",
+        "[bold green]MATCH[/bold green]"
+        if cert.hostname_matches
+        else "[bold red]MISMATCH[/bold red]",
+    )
 
     console.print()
     console.print(table)

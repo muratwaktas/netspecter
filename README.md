@@ -96,6 +96,11 @@ graph TD
     CloudModule --> JwtAuditor[Alg:none, Weak HMAC Dictionary & Claim Leaks]
     CloudModule --> ResilientTransport
 
+    CryptoModule[TLS & Cryptography Auditor] --> ProtocolProbe[TLS 1.0-1.3 Version Prober & RFC 8996]
+    CryptoModule --> CipherEval[AEAD / PFS / SWEET32 / BEAST / RC4 Analyzer]
+    CryptoModule --> CertAuditor[X.509 PKI Chain, Validity & SAN Inspector]
+    CryptoModule --> GradeEngine[Automated SSL Labs Letter Grading A+ to F]
+
     TemplateEngine[Community YAML Template Engine] --> RuleLoader[Pydantic YAML Loader & Filter]
     TemplateEngine --> MatcherEval[Word, Regex & Status Matchers]
     TemplateEngine --> ExtractorEval[Dynamic Regex Token Extractors]
@@ -331,8 +336,19 @@ netspecter cloud audit 192.168.1.50 --no-buckets --containers
 netspecter cloud jwt eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 ```
 
-### 12. Unified Full Security Pipeline (`full`)
-Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ API Specification Contract Audit ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Active Vulnerability Fuzzing ➔ High-Precision Secret Hunting ➔ Cloud & Container Infrastructure Audit ➔ Multi-Format Reports**.
+### 12. Advanced Cryptography & TLS/SSL Protocol Suite Auditor (`crypto` / `tls`)
+Performs deep cryptographic infrastructure audits, discovers supported SSL/TLS protocol versions (TLS 1.0, 1.1, 1.2, 1.3), flags deprecated protocols violating RFC 8996 and PCI-DSS compliance, evaluates cipher suites across strength categories (RECOMMENDED, SECURE, WEAK, INSECURE), tests for historic cryptographic flaws (SWEET32, BEAST, RC4, lack of Perfect Forward Secrecy), audits X.509 certificate chains (expiration, self-signed status, hostname matching, RSA/EC key length, SHA-1/MD5 signatures), and computes an SSL Labs-style cryptographic letter grade (A+ to F).
+
+```bash
+# Audit target domain or endpoint with default HTTPS port (443)
+netspecter crypto audit example.com --html tls_report.html --sarif tls_report.sarif
+
+# Audit custom port using the 'tls' alias
+netspecter tls audit api.example.com -p 8443 --json tls.json
+```
+
+### 13. Unified Full Security Pipeline (`full`)
+Executes the entire end-to-end workflow: **DNS Recon ➔ WAF Fingerprinting ➔ Web Attack Surface Crawl ➔ API Specification Contract Audit ➔ Host Discovery ➔ Port Scan ➔ Service Identification ➔ Web Security Audit ➔ Community Templates ➔ Active Vulnerability Fuzzing ➔ High-Precision Secret Hunting ➔ Cloud & Container Infrastructure Audit ➔ Advanced TLS/SSL Cryptographic Posture Audit ➔ Multi-Format Reports**.
 
 ```bash
 # Complete security assessment with authentication forwarded across all auditing sub-engines
@@ -355,6 +371,9 @@ netspecter full example.com --ports top20 \
 | **A01:2021 - Broken Access Control** | Unvalidated Open Redirection in HTTP Location headers | CWE-601 |
 | **A01:2021 - Broken Access Control** | Referrer-Policy leakage & Robots.txt path disclosures | CWE-200 |
 | **A02:2021 - Cryptographic Failures** | Expired certificates, self-signed certs, weak TLS 1.0/1.1 protocols | CWE-295, CWE-326 |
+| **A02:2021 - Cryptographic Failures** | Insecure / broken ciphers (RC4, 3DES, DES, NULL) & SWEET32 / BEAST | CWE-327 |
+| **A02:2021 - Cryptographic Failures** | Static RSA key exchange lacking Perfect Forward Secrecy (PFS) | CWE-327 |
+| **A02:2021 - Cryptographic Failures** | Insecure public key sizes (RSA < 2048-bit) & weak SHA-1 signatures | CWE-326, CWE-328 |
 | **A03:2021 - Injection** | Active SQL Injection (SQLi) multi-database syntax error probing | CWE-89 |
 | **A03:2021 - Injection** | Reflected Cross-Site Scripting (XSS) context-aware canary verification | CWE-79 |
 | **A03:2021 - Injection** | Content-Security-Policy (CSP) absence or weak `unsafe-inline` directives | CWE-79, CWE-1021 |

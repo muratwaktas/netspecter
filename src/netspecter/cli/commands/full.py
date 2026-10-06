@@ -44,11 +44,15 @@ from netspecter.cli.ui import (
     render_ports_table,
     render_secrets_table,
     render_template_matches_table,
+    render_tls_audit_summary_table,
+    render_tls_certificate_table,
+    render_tls_ciphers_table,
     render_waf_table,
 )
 from netspecter.cloud.engine import AsyncCloudAuditor
 from netspecter.core.models import NetSpecterReport
 from netspecter.crawler.engine import AsyncCrawlerEngine
+from netspecter.crypto.engine import AsyncTlsAuditor
 from netspecter.dns.engine import audit_dns_target
 from netspecter.fuzzer.engine import AsyncFuzzEngine
 from netspecter.reporting.html_reporter import export_html_report
@@ -101,6 +105,12 @@ def run_full_pipeline_command(
         bool,
         typer.Option(
             "--cloud/--no-cloud", help="Audit public S3/GCS/Azure buckets and container daemons"
+        ),
+    ] = True,
+    tls: Annotated[
+        bool,
+        typer.Option(
+            "--tls/--no-tls", help="Audit TLS/SSL protocols, cipher suites, and X.509 certificate"
         ),
     ] = True,
     output_html: Annotated[
@@ -435,7 +445,25 @@ def run_full_pipeline_command(
             if cloud_report.public_buckets:
                 render_bucket_findings_table(cloud_report.public_buckets)
 
-    # 11. Summarize and render findings
+    # 11. Execute Advanced TLS/SSL & Cryptographic Audit
+    if tls:
+        console.print(
+            f"\n[bold cyan]🔒 Auditing TLS/SSL Cryptographic Posture for {target}...[/bold cyan]"
+        )
+        with console.status(
+            "[cyan]Probing protocol versions (TLS 1.0-1.3), cipher suites, and X.509 certificates...[/cyan]"
+        ):
+            tls_auditor = AsyncTlsAuditor()
+            tls_report = asyncio.run(tls_auditor.audit(target=target))
+            tls_web_findings = [f.to_web_finding() for f in tls_report.findings]
+            report.all_findings.extend(tls_web_findings)
+            render_tls_audit_summary_table(tls_report)
+            if tls_report.ciphers:
+                render_tls_ciphers_table(tls_report.ciphers)
+            if tls_report.certificate:
+                render_tls_certificate_table(tls_report.certificate)
+
+    # 12. Summarize and render findings
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 

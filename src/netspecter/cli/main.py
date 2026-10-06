@@ -11,6 +11,7 @@ from netspecter.cli.commands.api import app as api_app
 from netspecter.cli.commands.audit import run_audit_command
 from netspecter.cli.commands.cloud import app as cloud_app
 from netspecter.cli.commands.crawl import run_crawl_command
+from netspecter.cli.commands.crypto import app as crypto_app
 from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.full import run_full_pipeline_command
@@ -96,6 +97,16 @@ app.add_typer(
     cloud_app,
     name="cloud",
     help="Audit cloud storage buckets (S3/GCS/Azure), Docker/K8s daemons, IMDS SSRF, and JWTs.",
+)
+app.add_typer(
+    crypto_app,
+    name="crypto",
+    help="Audit TLS/SSL protocol versions, cipher suite strength, and X.509 certificate PKI.",
+)
+app.add_typer(
+    crypto_app,
+    name="tls",
+    help="Audit TLS/SSL protocol versions, cipher suite strength, and X.509 certificate PKI (alias).",
 )
 app.command(
     name="full",
