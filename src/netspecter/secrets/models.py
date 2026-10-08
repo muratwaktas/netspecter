@@ -18,6 +18,7 @@ class SecretCategory(StrEnum):
     """Categorization for detected sensitive credentials."""
 
     CLOUD_PROVIDER = "Cloud Provider Key"
+    CLOUD_CREDENTIAL = "Cloud Provider Key"
     VCS_TOKEN = "VCS & Developer Token"
     PAYMENT_SAAS = "Payment & SaaS API Key"
     DATABASE_URI = "Database Connection String"
@@ -29,6 +30,8 @@ class SecretCategory(StrEnum):
 class SecretFinding(BaseModel):
     """Individual high-confidence secret or credential leak discovered during assessment."""
 
+    model_config = {"extra": "allow"}
+
     id: str = Field(default_factory=lambda: str(uuid4())[:8])
     rule_name: str
     category: SecretCategory
@@ -39,8 +42,8 @@ class SecretFinding(BaseModel):
     entropy: float = 0.0
     line_number: int | None = None
     context_snippet: str = ""
-    description: str
-    remediation: str
+    description: str = "Hardcoded sensitive credential or secret key discovered."
+    remediation: str = "Revoke exposed credentials immediately and purge from git history."
     cwe_id: str = "CWE-798"
 
     def to_web_finding(self) -> WebFinding:

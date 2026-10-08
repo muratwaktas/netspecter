@@ -14,6 +14,8 @@ from rich.table import Table
 from rich.text import Text
 
 from netspecter.api.models import ApiAuditReport
+from netspecter.ci.models import GateEvaluationResult
+from netspecter.ci.precommit import PrecommitScanResult
 from netspecter.cloud.models import BucketFinding, CloudAuditReport, CloudFinding
 from netspecter.core.models import (
     CrawlAuditReport,
@@ -31,6 +33,7 @@ from netspecter.crypto.models import (
     TlsCipherFinding,
 )
 from netspecter.distributed.models import DistributedJobReport, ScanTask, WorkerNode
+from netspecter.exploit.models import ExploitVerificationResult, VulnerabilityChain
 from netspecter.secrets.models import SecretFinding
 
 # Ensure UTF-8 output streams on Windows terminals to prevent CP1252/CP1254 charmap encode errors
@@ -1007,3 +1010,199 @@ def render_distributed_job_summary(report: DistributedJobReport) -> None:
 
     console.print()
     console.print(table)
+
+
+def render_gate_evaluation_table(result: GateEvaluationResult) -> None:
+    """Renders CI/CD Security Gate evaluation outcome, metrics, and policy violations."""
+    status_color = "green" if result.passed else "red"
+    title_icon = "🛡️ PASSED" if result.passed else "🚫 FAILED (BREAK-BUILD)"
+
+    table = Table(
+        title=f"[{status_color}]CI/CD Security Gate: {title_icon}[/{status_color}]",
+        border_style=status_color,
+    )
+    table.add_column("Security Gate Metric", style="bold white")
+    table.add_column("Evaluation Outcome", style="cyan")
+
+    table.add_row(
+        "Gate Status",
+        f"[bold {status_color}]{'PASSED' if result.passed else 'FAILED'}[/bold {status_color}] (exit code: {result.exit_code})",
+    )
+    table.add_row("Pipeline Action", f"[{status_color}]{result.action.value.upper()}[/{status_color}]")
+    table.add_row("Policy Name", result.policy.name)
+    table.add_row("Total Scanned Findings", str(result.total_findings))
+    if result.baseline_findings_count > 0:
+        table.add_row("Baseline Known Findings", str(result.baseline_findings_count))
+        table.add_row("New Findings Introduced", f"[bold yellow]{result.new_findings_count}[/bold yellow]")
+
+    table.add_row(
+        "Violations Triggered",
+        f"[{status_color}]{len(result.violations)} policy violation(s)[/{status_color}]",
+    )
+
+    console.print()
+    console.print(table)
+
+    if result.violations:
+        v_table = Table(
+            title=f"⚠️ Gating Policy Violations ({len(result.violations)})",
+            border_style="red",
+        )
+        v_table.add_column("Rule", style="bold yellow", no_wrap=True)
+        v_table.add_column("Severity", justify="center")
+        v_table.add_column("Details", style="white")
+
+        for v in result.violations:
+            sev_color = v.severity.color if hasattr(v.severity, "color") else "red"
+            v_table.add_row(
+                v.rule,
+                f"[{sev_color}]{v.severity.value}[/{sev_color}]",
+                v.message,
+            )
+
+        console.print()
+        console.print(v_table)
+
+
+def render_precommit_results_table(result: PrecommitScanResult) -> None:
+    """Renders git pre-commit scan results for staged sensitive assets and secrets."""
+    status_color = "green" if result.passed else "red"
+    table = Table(
+        title=f"[{status_color}]Git Pre-Commit Scan: {'PASSED' if result.passed else 'FAILED'}[/{status_color}]",
+        border_style=status_color,
+    )
+    table.add_column("Pre-commit Metric", style="bold white")
+    table.add_column("Status", style="cyan")
+
+    table.add_row(
+        "Scan Result",
+        f"[bold {status_color}]{'CLEAN - NO LEAKS' if result.passed else 'BLOCKED - SECRETS FOUND'}[/bold {status_color}]",
+    )
+    table.add_row("Staged Files Inspected", str(result.files_scanned))
+    table.add_row(
+        "Secret Violations",
+        f"[{status_color}]{len(result.violations)} leak(s)[/{status_color}]",
+    )
+
+    console.print()
+    console.print(table)
+
+    if result.violations:
+        v_table = Table(
+            title=f"🛑 Staged Secret Violations ({len(result.violations)})",
+            border_style="red",
+        )
+        v_table.add_column("File", style="cyan", no_wrap=True)
+        v_table.add_column("Line", justify="right", style="dim")
+        v_table.add_column("Rule", style="bold yellow")
+        v_table.add_column("Masked Token", style="bold red")
+        v_table.add_column("Context Snippet", style="dim white")
+
+        for v in result.violations:
+            v_table.add_row(
+                v.file_path,
+                str(v.line_number),
+                v.rule_name,
+                v.masked_secret,
+                v.snippet[:60] + "..." if len(v.snippet) > 60 else v.snippet,
+            )
+
+        console.print()
+        console.print(v_table)
+
+
+def render_exploit_verification_table(result: ExploitVerificationResult) -> None:
+    """Renders active exploit verification output table."""
+    status_color = "red" if result.verified else "green"
+    status_text = "CONFIRMED EXPLOITABLE" if result.verified else "VERIFICATION NEGATIVE"
+
+    table = Table(
+        title=f"💥 [{status_color}]Active Exploit Verification: {status_text}[/{status_color}]",
+        border_style=status_color,
+    )
+    table.add_column("Property", style="bold white")
+    table.add_column("Value", style="cyan")
+
+    table.add_row("Target Endpoint", result.target_url)
+    table.add_row("Vulnerability Type", result.vulnerability_type)
+    table.add_row("Verification Status", f"[bold {status_color}]{status_text}[/bold {status_color}]")
+    table.add_row("Confidence Level", f"{result.confidence:.1%}")
+    table.add_row("Non-Destructive Safe Probe", "Yes (No Persistent Side Effects)")
+    if result.response_status:
+        table.add_row("HTTP Status Code", str(result.response_status))
+    if result.execution_time_ms:
+        table.add_row("Probe Latency", f"{result.execution_time_ms:.1f} ms")
+
+    console.print()
+    console.print(table)
+
+    if result.verified and result.evidence:
+        ev_panel = Panel(
+            f"[bold yellow]Extracted Verification Evidence:[/bold yellow]\n[green]{result.evidence}[/green]",
+            title="🔍 Verification Evidence",
+            border_style="red",
+        )
+        console.print()
+        console.print(ev_panel)
+
+
+def render_vulnerability_chains_table(chains: list[VulnerabilityChain]) -> None:
+    """Renders correlated vulnerability exploit chains and attack paths."""
+    if not chains:
+        console.print("\n[bold green]✔ No multi-stage exploit chains detected across findings.[/bold green]")
+        return
+
+    table = Table(
+        title=f"🔗 Correlated Attack Paths & Exploit Chains ({len(chains)})",
+        border_style="red",
+    )
+    table.add_column("Chain ID", style="dim", no_wrap=True)
+    table.add_column("Attack Title", style="bold white")
+    table.add_column("Severity", justify="center")
+    table.add_column("CVSS", justify="center", style="bold red")
+    table.add_column("Steps", justify="right")
+    table.add_column("Combined Impact", style="yellow")
+
+    for ch in chains:
+        sev_color = "red" if ch.severity == RiskSeverity.CRITICAL else "bright_red"
+        table.add_row(
+            ch.chain_id,
+            ch.title,
+            f"[{sev_color}]{ch.severity.value.upper()}[/{sev_color}]",
+            f"{ch.combined_cvss:.1f}",
+            str(len(ch.chain_steps)),
+            ch.combined_impact,
+        )
+
+    console.print()
+    console.print(table)
+
+    for ch in chains:
+        steps_table = Table(
+            title=f"⚡ Attack Path Execution: {ch.title} (CVSS: {ch.combined_cvss:.1f})",
+            border_style="yellow",
+        )
+        steps_table.add_column("Step", justify="center", style="bold white")
+        steps_table.add_column("Vulnerability / Finding", style="cyan")
+        steps_table.add_column("Adversary Action", style="white")
+        steps_table.add_column("Technique / CWE", style="dim")
+        steps_table.add_column("Output Consumed", style="green")
+
+        for s in ch.chain_steps:
+            steps_table.add_row(
+                f"#{s.step_number}",
+                s.finding_title,
+                s.action,
+                s.technique,
+                s.output_consumed,
+            )
+
+        console.print()
+        console.print(steps_table)
+        console.print(
+            Panel(
+                f"[bold cyan]Narrative:[/bold cyan] {ch.attack_narrative}",
+                border_style="dim",
+            )
+        )
+

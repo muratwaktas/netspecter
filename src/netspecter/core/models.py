@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class RiskSeverity(StrEnum):
@@ -71,15 +72,33 @@ class ServiceInfo(BaseModel):
 class PortFinding(BaseModel):
     """Individual port probe result."""
 
+    model_config = ConfigDict(extra="allow")
+
     port: int
     protocol: str = "tcp"
     status: PortStatus = PortStatus.OPEN
     service: ServiceInfo = Field(default_factory=ServiceInfo)
     response_time_ms: float = 0.0
 
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_port_finding(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "state" in data and "status" not in data:
+                state_val = str(data.pop("state")).lower()
+                data["status"] = state_val
+            if isinstance(data.get("service"), str):
+                data["service"] = {"name": data["service"]}
+        return data
+
+
+PortService = PortFinding
+
 
 class HostFinding(BaseModel):
     """Aggregated host discovery and port scan information."""
+
+    model_config = ConfigDict(extra="allow")
 
     ip: str
     hostname: str | None = None
@@ -89,6 +108,16 @@ class HostFinding(BaseModel):
     latency_ms: float = 0.0
     os_match: str | None = None
     ports: list[PortFinding] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_host_finding(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "host" in data and "hostname" not in data:
+                data["hostname"] = data.pop("host")
+            if "open_ports" in data and "ports" not in data:
+                data["ports"] = data.pop("open_ports")
+        return data
 
     @property
     def open_ports(self) -> list[PortFinding]:
@@ -141,22 +170,38 @@ class TlsCertificateInfo(BaseModel):
 class WebFinding(BaseModel):
     """Web vulnerability or configuration finding."""
 
+    model_config = ConfigDict(extra="allow")
+
     id: str = Field(default_factory=lambda: str(uuid4())[:8])
-    category: str
+    category: str = "web"
     title: str
     severity: RiskSeverity
-    endpoint: str
-    description: str
+    endpoint: str = "/"
+    description: str = ""
     evidence: str | None = None
-    remediation: str
+    remediation: str = "Review and remediate finding."
     owasp_tag: str | None = None
     cwe_id: str | None = None
+    rule_id: str | None = None
+    target_url: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "target_url" in data and ("endpoint" not in data or data.get("endpoint") == "/"):
+                data["endpoint"] = data["target_url"]
+            if "owasp_category" in data and "owasp_tag" not in data:
+                data["owasp_tag"] = data["owasp_category"]
+        return data
 
 
 class WebAuditReport(BaseModel):
     """Comprehensive web security audit results for a target URL."""
 
-    target_url: str
+    model_config = ConfigDict(extra="allow", arbitrary_types_allowed=True)
+
+    target_url: str = ""
     status_code: int = 0
     server_banner: str | None = None
     tech_stack: list[str] = Field(default_factory=list)
@@ -311,20 +356,43 @@ class CrawlAuditReport(BaseModel):
 class NetSpecterReport(BaseModel):
     """Root container for all scan and audit activities."""
 
+    model_config = ConfigDict(extra="allow", arbitrary_types_allowed=True)
+
     report_id: str = Field(default_factory=lambda: str(uuid4()))
     title: str = "NetSpecter Security Assessment Report"
-    target: str
+    target: str = ""
     scan_type: str = "comprehensive"
     started_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     completed_at: datetime | None = None
     duration_seconds: float = 0.0
     summary: ScanSummary = Field(default_factory=ScanSummary)
     hosts: list[HostFinding] = Field(default_factory=list)
-    web_audits: list[WebAuditReport] = Field(default_factory=list)
+    web_audits: list[Any] = Field(default_factory=list)
     dns_audit: DnsAuditReport | None = None
     waf_audit: WafAuditReport | None = None
     crawl_audit: CrawlAuditReport | None = None
+    cloud_audit: Any | None = None
+    tls_audit: Any | None = None
+    secret_report: Any | None = None
+    crypto_audit: Any | None = None
     all_findings: list[WebFinding] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_report(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "web_audit" in data and "web_audits" not in data:
+                wa = data.pop("web_audit")
+                data["web_audits"] = [wa] if wa else []
+            if "web_audits" in data:
+                converted = []
+                for item in data["web_audits"]:
+                    if hasattr(item, "findings") and not isinstance(item, (dict, BaseModel)):
+                        converted.append({"findings": getattr(item, "findings", [])})
+                    else:
+                        converted.append(item)
+                data["web_audits"] = converted
+        return data
 
     def calculate_summary(self) -> None:
         """Recalculate summary metrics from aggregated data."""
@@ -336,7 +404,10 @@ class NetSpecterReport(BaseModel):
         # Aggregate findings
         all_f = list(self.all_findings)
         for web in self.web_audits:
-            for f in web.findings:
+            wf = getattr(web, "findings", None)
+            if wf is None and isinstance(web, dict):
+                wf = web.get("findings", [])
+            for f in (wf or []):
                 if f not in all_f:
                     all_f.append(f)
         if self.crawl_audit:

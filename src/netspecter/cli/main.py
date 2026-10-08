@@ -9,12 +9,14 @@ import typer
 
 from netspecter.cli.commands.api import app as api_app
 from netspecter.cli.commands.audit import run_audit_command
+from netspecter.cli.commands.ci import app as ci_app
 from netspecter.cli.commands.cloud import app as cloud_app
 from netspecter.cli.commands.crawl import run_crawl_command
 from netspecter.cli.commands.crypto import app as crypto_app
 from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.distributed import app as cluster_app
 from netspecter.cli.commands.dns import run_dns_command
+from netspecter.cli.commands.exploit import app as exploit_app
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
 from netspecter.cli.commands.scan import run_scan_command
@@ -118,6 +120,21 @@ app.add_typer(
     cluster_app,
     name="distributed",
     help="Multi-Agent Distributed Scanning Engine & Worker Orchestration (alias).",
+)
+app.add_typer(
+    ci_app,
+    name="ci",
+    help="CI/CD DevSecOps automation: Security Gates, PR comments, SARIF, GitLab SAST, & Pre-commit.",
+)
+app.add_typer(
+    exploit_app,
+    name="exploit",
+    help="Weaponized PoC Generation, Active Exploit Verification & Attack Path Chaining.",
+)
+app.add_typer(
+    exploit_app,
+    name="poc",
+    help="Weaponized PoC Generation, Active Exploit Verification & Attack Path Chaining (alias).",
 )
 app.command(
     name="full",

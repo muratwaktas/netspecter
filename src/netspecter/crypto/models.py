@@ -8,9 +8,10 @@ and automated letter grading (A+ to F).
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from netspecter.core.models import RiskSeverity, WebFinding
 
@@ -33,6 +34,7 @@ class CipherSuiteStrength(StrEnum):
     SECURE = "SECURE"  # Strong (AES-GCM/CBC with SHA256 and PFS)
     WEAK = "WEAK"  # Deprecated or vulnerable modes (CBC-SHA1, static RSA key exchange)
     INSECURE = "INSECURE"  # Broken algorithms (RC4, 3DES, DES, EXPORT, NULL, ANON)
+    BROKEN = "INSECURE"
 
 
 class TlsFindingType(StrEnum):
@@ -49,6 +51,8 @@ class TlsFindingType(StrEnum):
 class TlsCipherFinding(BaseModel):
     """Evaluation of an individual negotiated or supported cipher suite."""
 
+    model_config = ConfigDict(extra="allow")
+
     protocol: TlsProtocolVersion
     cipher_name: str
     strength: CipherSuiteStrength
@@ -57,6 +61,31 @@ class TlsCipherFinding(BaseModel):
     mac: str = "AEAD"  # AEAD, SHA256, SHA384, SHA1, MD5
     forward_secrecy: bool = True
     bits: int = 256
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            if "cipher_suite" in data and "cipher_name" not in data:
+                data["cipher_name"] = data["cipher_suite"]
+            if "protocol_version" in data and "protocol" not in data:
+                pv = str(data["protocol_version"]).upper().replace("V", " ").replace("_", " ")
+                if "1.0" in pv:
+                    data["protocol"] = TlsProtocolVersion.TLS1_0
+                elif "1.1" in pv:
+                    data["protocol"] = TlsProtocolVersion.TLS1_1
+                elif "1.2" in pv:
+                    data["protocol"] = TlsProtocolVersion.TLS1_2
+                elif "1.3" in pv:
+                    data["protocol"] = TlsProtocolVersion.TLS1_3
+                elif "2.0" in pv or "SSL2" in pv:
+                    data["protocol"] = TlsProtocolVersion.SSLV2
+                elif "3.0" in pv or "SSL3" in pv:
+                    data["protocol"] = TlsProtocolVersion.SSLV3
+                else:
+                    data["protocol"] = TlsProtocolVersion.TLS1_2
+        return data
 
 
 class TlsCertificateDetails(BaseModel):
@@ -113,7 +142,9 @@ class TlsFinding(BaseModel):
 class TlsAuditReport(BaseModel):
     """Comprehensive TLS/SSL protocol, cipher suite, and certificate audit report."""
 
-    host: str
+    model_config = ConfigDict(extra="allow")
+
+    host: str = ""
     port: int = 443
     supported_protocols: list[TlsProtocolVersion] = Field(default_factory=list)
     deprecated_protocols: list[TlsProtocolVersion] = Field(default_factory=list)
@@ -122,6 +153,16 @@ class TlsAuditReport(BaseModel):
     overall_grade: str = "A"  # A+, A, B, C, D, F
     findings: list[TlsFinding] = Field(default_factory=list)
     duration_seconds: float = 0.0
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_host_port(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "target_host" in data and "host" not in data:
+                data["host"] = data["target_host"]
+            if "target_port" in data and "port" not in data:
+                data["port"] = data["target_port"]
+        return data
 
     @property
     def total_findings_count(self) -> int:
