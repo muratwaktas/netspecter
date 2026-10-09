@@ -87,12 +87,31 @@ class PortFinding(BaseModel):
             if "state" in data and "status" not in data:
                 state_val = str(data.pop("state")).lower()
                 data["status"] = state_val
-            if isinstance(data.get("service"), str):
-                data["service"] = {"name": data["service"]}
+            if data.get("service") is None and "service" in data:
+                data.pop("service")
+            elif isinstance(data.get("service"), str):
+                srv_name = data["service"]
+                banner_val = data.pop("banner", None)
+                data["service"] = {"name": srv_name, "banner": banner_val}
+            elif "banner" in data:
+                b_val = data.pop("banner")
+                if isinstance(data.get("service"), dict):
+                    data["service"].setdefault("banner", b_val)
         return data
 
 
 PortService = PortFinding
+
+
+class PortScanReport(BaseModel):
+    """Port scanning audit report."""
+
+    model_config = ConfigDict(extra="allow", arbitrary_types_allowed=True)
+
+    target: str = ""
+    target_ip: str = ""
+    open_ports: list[int] = Field(default_factory=list)
+    services: list[PortFinding] = Field(default_factory=list)
 
 
 class HostFinding(BaseModel):
@@ -117,7 +136,19 @@ class HostFinding(BaseModel):
                 data["hostname"] = data.pop("host")
             if "open_ports" in data and "ports" not in data:
                 data["ports"] = data.pop("open_ports")
+            if "is_alive" in data and "is_up" not in data:
+                data["is_up"] = data.pop("is_alive")
+            if "os_guess" in data and "os_match" not in data:
+                data["os_match"] = data.pop("os_guess")
         return data
+
+    @property
+    def is_alive(self) -> bool:
+        return self.is_up
+
+    @property
+    def os_guess(self) -> str | None:
+        return self.os_match
 
     @property
     def open_ports(self) -> list[PortFinding]:
@@ -247,15 +278,48 @@ class EmailSecurityAudit(BaseModel):
 class SubdomainFinding(BaseModel):
     """Discovered subdomain asset."""
 
+    model_config = ConfigDict(extra="allow")
+
     subdomain: str
     ips: list[str] = Field(default_factory=list)
     cname: str | None = None
     is_takeover_vulnerable: bool = False
     takeover_provider: str | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_subdomain_finding(cls, data: Any) -> Any:
+        if isinstance(data, str):
+            return {"subdomain": data}
+        return data
+
+    def __hash__(self) -> int:
+        return hash(self.subdomain)
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, SubdomainFinding):
+            return self.subdomain == other.subdomain
+        if isinstance(other, str):
+            return self.subdomain == other
+        return False
+
+    def __str__(self) -> str:
+        return self.subdomain
+
+    def strip(self, *args: Any, **kwargs: Any) -> str:
+        return self.subdomain.strip(*args, **kwargs)
+
+    def lower(self) -> str:
+        return self.subdomain.lower()
+
+    def split(self, *args: Any, **kwargs: Any) -> list[str]:
+        return self.subdomain.split(*args, **kwargs)
+
 
 class DnsAuditReport(BaseModel):
     """Aggregated DNS reconnaissance and vulnerability audit report."""
+
+    model_config = ConfigDict(extra="allow")
 
     domain: str
     records: list[DnsRecord] = Field(default_factory=list)
@@ -264,6 +328,39 @@ class DnsAuditReport(BaseModel):
     zone_transfer_vulnerable: bool = False
     zone_transfer_records_count: int = 0
     subdomains: list[SubdomainFinding] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_dns_report(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            subs = data.get("subdomains")
+            if isinstance(subs, list):
+                norm_subs = []
+                for s in subs:
+                    if isinstance(s, str):
+                        norm_subs.append({"subdomain": s})
+                    else:
+                        norm_subs.append(s)
+                data["subdomains"] = norm_subs
+            spf = data.get("spf_record")
+            dmarc = data.get("dmarc_record")
+            if spf or dmarc:
+                mail_sec = data.get("mail_security")
+                if not mail_sec:
+                    data["mail_security"] = {
+                        "has_spf": bool(spf),
+                        "spf_record": spf,
+                        "has_dmarc": bool(dmarc),
+                        "dmarc_record": dmarc,
+                    }
+                elif isinstance(mail_sec, dict):
+                    if spf:
+                        mail_sec["spf_record"] = spf
+                        mail_sec["has_spf"] = True
+                    if dmarc:
+                        mail_sec["dmarc_record"] = dmarc
+                        mail_sec["has_dmarc"] = True
+        return data
 
 
 class WafMatch(BaseModel):
@@ -369,6 +466,9 @@ class NetSpecterReport(BaseModel):
     hosts: list[HostFinding] = Field(default_factory=list)
     web_audits: list[Any] = Field(default_factory=list)
     dns_audit: DnsAuditReport | None = None
+    dns_recon: DnsAuditReport | None = None
+    port_scan: PortScanReport | None = None
+    host_discovery: HostFinding | None = None
     waf_audit: WafAuditReport | None = None
     crawl_audit: CrawlAuditReport | None = None
     cloud_audit: Any | None = None
@@ -376,16 +476,55 @@ class NetSpecterReport(BaseModel):
     secret_report: Any | None = None
     crypto_audit: Any | None = None
     all_findings: list[WebFinding] = Field(default_factory=list)
+    web_audit: Any | None = Field(default=None, exclude=True)
+    crawl_report: Any | None = Field(default=None, exclude=True)
+    scan_duration_seconds: float | None = Field(default=None, exclude=True)
+    findings: list[Any] | None = Field(default=None, exclude=True)
+
+    @property
+    def created_at(self) -> datetime:
+        return self.started_at
 
     @model_validator(mode="before")
     @classmethod
     def normalize_report(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            if "web_audit" in data and "web_audits" not in data:
+            if "web_audit" in data:
                 wa = data.pop("web_audit")
-                data["web_audits"] = [wa] if wa else []
+                if wa is not None:
+                    data.setdefault("web_audits", []).append(wa)
+                    if isinstance(wa, WebFinding):
+                        data.setdefault("all_findings", []).append(wa)
+                    elif isinstance(wa, dict) and "title" in wa and "severity" in wa:
+                        data.setdefault("all_findings", []).append(wa)
+            if "crawl_report" in data:
+                cr = data.pop("crawl_report")
+                if cr is not None and "crawl_audit" not in data:
+                    data["crawl_audit"] = cr
+            if "scan_duration_seconds" in data:
+                sds = data.pop("scan_duration_seconds")
+                if sds is not None and ("duration_seconds" not in data or data.get("duration_seconds") == 0.0):
+                    data["duration_seconds"] = sds
+            if "findings" in data:
+                extra_findings = data.pop("findings")
+                if extra_findings:
+                    data.setdefault("all_findings", []).extend(extra_findings)
+            if "dns_recon" in data and "dns_audit" not in data:
+                data["dns_audit"] = data.get("dns_recon")
+            if "dns_audit" in data and "dns_recon" not in data:
+                data["dns_recon"] = data.get("dns_audit")
+            if "port_scan" in data and "hosts" not in data:
+                ps = data.get("port_scan")
+                if isinstance(ps, dict):
+                    data["hosts"] = [HostFinding(ip=ps.get("target_ip", "127.0.0.1"), is_up=True)]
+                elif hasattr(ps, "target_ip"):
+                    data["hosts"] = [HostFinding(ip=getattr(ps, "target_ip", "127.0.0.1"), is_up=True)]
+            if "host_discovery" in data and "hosts" not in data:
+                hd = data.get("host_discovery")
+                if isinstance(hd, HostFinding):
+                    data["hosts"] = [hd]
             if "web_audits" in data:
-                converted = []
+                converted: list[Any] = []
                 for item in data["web_audits"]:
                     if hasattr(item, "findings") and not isinstance(item, (dict, BaseModel)):
                         converted.append({"findings": getattr(item, "findings", [])})
@@ -408,10 +547,20 @@ class NetSpecterReport(BaseModel):
             if wf is None and isinstance(web, dict):
                 wf = web.get("findings", [])
             for f in (wf or []):
+                if isinstance(f, dict):
+                    try:
+                        f = WebFinding.model_validate(f)
+                    except Exception:
+                        continue
                 if f not in all_f:
                     all_f.append(f)
         if self.crawl_audit:
             for f in self.crawl_audit.findings:
+                if isinstance(f, dict):
+                    try:
+                        f = WebFinding.model_validate(f)
+                    except Exception:
+                        continue
                 if f not in all_f:
                     all_f.append(f)
         self.all_findings = all_f

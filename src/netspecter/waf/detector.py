@@ -88,7 +88,10 @@ def evaluate_all_wafs(
         )
 
         # Evaluate probe if available
-        p_score, p_headers, p_cookies, p_body = 0.0, [], [], []
+        p_score: float = 0.0
+        p_headers: list[str] = []
+        p_cookies: list[str] = []
+        p_body: list[str] = []
         block_code = None
         if probe_response:
             block_code = probe_response.status_code

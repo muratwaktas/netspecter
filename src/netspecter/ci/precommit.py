@@ -7,6 +7,7 @@ before changes are committed to source control.
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -80,7 +81,7 @@ def get_staged_git_files(repo_path: Path | str | None = None) -> list[Path]:
 
 
 def run_precommit_scan(
-    files: list[str | Path] | None = None,
+    files: Sequence[str | Path] | None = None,
     repo_path: Path | str | None = None,
     max_file_size_kb: int = 1024,
 ) -> PrecommitScanResult:
@@ -142,7 +143,7 @@ def run_precommit_scan(
             result.violations.append(
                 PrecommitViolation(
                     file_path=str(file_path),
-                    line_number=f.line_number,
+                    line_number=f.line_number or 1,
                     rule_name=f.rule_name,
                     severity=f.severity,
                     masked_secret=f.masked_secret,

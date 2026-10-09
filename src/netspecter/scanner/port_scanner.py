@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 
 from netspecter.core.config import settings
-from netspecter.core.models import HostFinding, PortFinding, PortStatus
+from netspecter.core.models import HostFinding, PortFinding, PortStatus, ServiceInfo
 from netspecter.scanner.banner import identify_service
 from netspecter.scanner.os_detect import guess_os_by_ports
 
@@ -78,7 +78,7 @@ async def scan_single_port(
             port=port,
             protocol="tcp",
             status=PortStatus.OPEN,
-            service=service if service else None,
+            service=service if service is not None else ServiceInfo(),
             response_time_ms=round(elapsed_ms, 2),
         )
     except (TimeoutError, ConnectionRefusedError, OSError):

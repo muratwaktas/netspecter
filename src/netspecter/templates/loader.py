@@ -136,9 +136,9 @@ class TemplateLoader:
         if custom_path:
             p = Path(custom_path).resolve()
             if p.is_file():
-                t = cls.load_from_file(p)
-                if t:
-                    template_map[t.id] = t
+                cust_t = cls.load_from_file(p)
+                if cust_t:
+                    template_map[cust_t.id] = cust_t
             elif p.is_dir():
                 for t in cls.load_from_directory(p, recursive=True):
                     template_map[t.id] = t

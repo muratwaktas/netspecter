@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import dsa, ec, rsa
+from cryptography.x509.oid import ExtensionOID
 
 from netspecter.core.models import RiskSeverity
 from netspecter.crypto.models import (
@@ -79,7 +80,7 @@ class TlsCertificateAuditor:
         sans: list[str] = []
         try:
             san_ext = cert.extensions.get_extension_for_oid(
-                x509.ExtensionOID.SUBJECT_ALTERNATIVE_NAME
+                ExtensionOID.SUBJECT_ALTERNATIVE_NAME
             )
             san_val = san_ext.value
             if isinstance(san_val, x509.SubjectAlternativeName):
@@ -136,10 +137,11 @@ class TlsCertificateAuditor:
         sct_count = 0
         try:
             sct_ext = cert.extensions.get_extension_for_oid(
-                x509.ExtensionOID.PRECERT_SIGNED_CERTIFICATE_TIMESTAMPS
+                ExtensionOID.PRECERT_SIGNED_CERTIFICATE_TIMESTAMPS
             )
-            sct_count = len(sct_ext.value)
-        except x509.ExtensionNotFound:
+            if hasattr(sct_ext.value, "__len__"):
+                sct_count = len(sct_ext.value)  # type: ignore[arg-type]
+        except (x509.ExtensionNotFound, Exception):
             pass
 
         details = TlsCertificateDetails(

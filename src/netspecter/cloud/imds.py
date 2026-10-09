@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import httpx
@@ -18,7 +19,7 @@ from netspecter.core.models import RiskSeverity
 logger = logging.getLogger("netspecter.cloud.imds")
 
 # Well-known Cloud Metadata Service (IMDS) endpoints and identification signatures
-IMDS_VECTORS = [
+IMDS_VECTORS: list[dict[str, Any]] = [
     {
         "provider": CloudProvider.AWS,
         "name": "AWS IMDSv1 Instance Metadata",

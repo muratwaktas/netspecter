@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 
 import dns.asyncresolver
+import dns.exception
 import dns.resolver
 
 from netspecter.core.models import DnsRecord, EmailSecurityAudit, RiskSeverity, WebFinding
@@ -31,7 +32,7 @@ async def query_dns_records(domain: str, timeout: float = 3.0) -> list[DnsRecord
                     DnsRecord(
                         record_type=rtype,
                         value=rdata.to_text().strip('"'),
-                        ttl=answers.ttl,
+                        ttl=answers.ttl if isinstance(answers.ttl, int) else 300,
                     )
                 )
         except (

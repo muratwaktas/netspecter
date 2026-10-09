@@ -209,8 +209,7 @@ def format_gitlab_sast_report(
             f = getattr(f_item, "__dict__", {})
 
         sev_val = f.get("severity") or f.get("risk_severity") or "Info"
-        if hasattr(sev_val, "value"):
-            sev_val = sev_val.value
+        sev_val = getattr(sev_val, "value", sev_val)
         sev_raw = str(sev_val).capitalize()
         vuln_id = f.get("id") or f"netspecter-vuln-{idx+1}"
         cwe_val = f.get("cwe_id")
@@ -348,6 +347,24 @@ class GitHubFormatter:
     ) -> bool:
         """Writes summary to GitHub Step Summary file."""
         return write_github_step_summary(evaluation, path, report)
+
+    @staticmethod
+    def apply_github_actions_integration(
+        evaluation: GateEvaluationResult,
+        write_step_summary: bool = True,
+        emit_annotations: bool = True,
+        report: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Applies full GitHub Actions integration (step summary + workflow annotations)."""
+        summary_ok = False
+        annotations: list[str] = []
+        if write_step_summary:
+            summary_ok = write_github_step_summary(evaluation, report=report)
+        if emit_annotations:
+            annotations = emit_github_workflow_commands(evaluation)
+            for cmd in annotations:
+                print(cmd)
+        return {"step_summary_written": summary_ok, "annotations_emitted": len(annotations)}
 
 
 class GitLabFormatter:

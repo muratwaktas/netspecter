@@ -127,7 +127,7 @@ class AsyncTlsAuditor:
         )
         all_findings.extend(proto_findings)
 
-        deprecated_protocols = [
+        deprecated_protocols: list[TlsProtocolVersion] = [
             p
             for p in supported_protocols
             if p in (TlsProtocolVersion.TLS1_0, TlsProtocolVersion.TLS1_1)

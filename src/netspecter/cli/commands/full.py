@@ -202,9 +202,8 @@ def run_full_pipeline_command(
     if not web_candidates and not target.replace(".", "").isdigit():
         web_candidates.append(f"https://{target}")
 
-    # 4. WAF & Perimeter Detection (if web candidates found)
-    if web_candidates:
-        primary_web = web_candidates[0]
+    primary_web = web_candidates[0] if web_candidates else None
+    if primary_web:
         console.print(
             f"\n[bold cyan]🛡️ Fingerprinting WAF & Perimeter Shields for {primary_web}...[/bold cyan]"
         )
@@ -354,6 +353,7 @@ def run_full_pipeline_command(
             report.web_audits.append(web_audit)
             report.all_findings.extend(web_audit.findings)
 
+    if primary_web:
         # 7. Execute Community Vulnerability Templates
         console.print(
             f"\n[bold cyan]🎯 Evaluating Security Audit Templates for {primary_web}...[/bold cyan]"

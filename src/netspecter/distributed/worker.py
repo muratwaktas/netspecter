@@ -195,55 +195,55 @@ class DistributedWorker:
             return {"host_finding": host.model_dump(mode="json")}
 
         elif task.task_type == TaskType.WEB_AUDIT:
-            report = await audit_web_target(
+            web_report = await audit_web_target(
                 target_url=web_url,
                 headers=params.get("headers"),
                 cookies=params.get("cookies"),
                 timeout=params.get("timeout", 8.0),
             )
-            return {"web_audit": report.model_dump(mode="json")}
+            return {"web_audit": web_report.model_dump(mode="json")}
 
         elif task.task_type == TaskType.CRYPTO_AUDIT:
-            auditor = AsyncTlsAuditor(
+            tls_auditor = AsyncTlsAuditor(
                 timeout=params.get("timeout", 5.0),
             )
             port = params.get("port", 443)
-            report = await auditor.audit(clean_host, port_override=port)
-            return {"tls_audit": report.model_dump(mode="json")}
+            tls_report = await tls_auditor.audit(clean_host, port_override=port)
+            return {"tls_audit": tls_report.model_dump(mode="json")}
 
         elif task.task_type == TaskType.SECRET_AUDIT:
             from pathlib import Path
 
             scanner_target = target if Path(target).is_file() else web_url
-            scanner = AsyncSecretScanner(
+            sec_scanner = AsyncSecretScanner(
                 target=scanner_target,
                 timeout=params.get("timeout", 8.0),
                 concurrency=params.get("concurrency", 10),
                 headers=params.get("headers"),
                 cookies=params.get("cookies"),
             )
-            report = await scanner.run()
-            return {"secret_scan": report.model_dump(mode="json")}
+            sec_report = await sec_scanner.run()
+            return {"secret_scan": sec_report.model_dump(mode="json")}
 
         elif task.task_type == TaskType.CLOUD_AUDIT:
-            auditor = AsyncCloudAuditor()
-            report = await auditor.audit(
+            cloud_auditor = AsyncCloudAuditor()
+            cloud_report = await cloud_auditor.audit(
                 target=clean_host,
                 check_buckets=params.get("check_buckets", True),
                 check_containers=params.get("check_containers", True),
                 check_imds=params.get("check_imds", True),
             )
-            return {"cloud_audit": report.model_dump(mode="json")}
+            return {"cloud_audit": cloud_report.model_dump(mode="json")}
 
         elif task.task_type == TaskType.FUZZ_AUDIT:
-            engine = AsyncFuzzEngine(
+            fuzz_engine = AsyncFuzzEngine(
                 target_url=web_url,
                 timeout=params.get("timeout", 8.0),
                 concurrency=params.get("concurrency", 5),
                 headers=params.get("headers"),
                 cookies=params.get("cookies"),
             )
-            fuzz_report = await engine.run()
+            fuzz_report = await fuzz_engine.run()
             return {"fuzz_findings": [f.model_dump(mode="json") for f in fuzz_report.findings]}
 
         elif task.task_type == TaskType.DNS_AUDIT:
@@ -286,14 +286,14 @@ class DistributedWorker:
 
             loader = TemplateLoader()
             templates = loader.load_builtin_templates()
-            engine = TemplateEngine(
+            tmpl_engine = TemplateEngine(
                 base_url=web_url,
                 templates=templates,
                 timeout=params.get("timeout", 8.0),
                 headers=params.get("headers"),
                 cookies=params.get("cookies"),
             )
-            template_rep = await engine.run()
+            template_rep = await tmpl_engine.run()
             findings_dump = [f.model_dump(mode="json") for f in template_rep.findings]
             return {
                 "template_report": template_rep.model_dump(mode="json"),
@@ -363,8 +363,8 @@ class DistributedWorker:
 
             # 5. TLS Crypto audit
             try:
-                auditor = AsyncTlsAuditor(timeout=params.get("timeout", 5.0))
-                tls_res = await auditor.audit(clean_host, port_override=443)
+                tls_auditor = AsyncTlsAuditor(timeout=params.get("timeout", 5.0))
+                tls_res = await tls_auditor.audit(clean_host, port_override=443)
                 results["tls_audit"] = tls_res.model_dump(mode="json")
             except Exception as e:
                 logger.debug(f"Full scan TLS probe skipped: {e}")

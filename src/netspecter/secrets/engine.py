@@ -105,8 +105,8 @@ class AsyncSecretScanner:
                 else:
                     line_to_scan = line
 
-                matches = rule.pattern.finditer(line_to_scan)
-                for m in matches:
+                line_matches = rule.pattern.finditer(line_to_scan)
+                for m in line_matches:
                     # If regex has capture groups, take the first group; otherwise take the full match
                     matched_token = m.group(1) if m.groups() else m.group(0)
                     clean_token = matched_token.strip().strip("'\"`")
@@ -267,3 +267,7 @@ class AsyncSecretScanner:
             findings=unique_findings,
             duration_seconds=round(elapsed, 2),
         )
+
+    async def scan(self) -> SecretScanReport:
+        """Alias for run() for compatibility across CLI commands."""
+        return await self.run()

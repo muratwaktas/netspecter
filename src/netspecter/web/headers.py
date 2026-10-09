@@ -91,9 +91,14 @@ def audit_security_headers(
 
     # Check for missing or weak security headers
     for spec in SECURITY_HEADER_SPECIFICATIONS:
-        header_key = spec["name"].lower()
+        header_key = str(spec["name"]).lower()
         val = resp_headers.get(header_key)
         present = val is not None
+        spec_sev: RiskSeverity = (
+            spec["severity"]
+            if isinstance(spec["severity"], RiskSeverity)
+            else RiskSeverity(str(spec["severity"]))
+        )
 
         header_audits.append(
             SecurityHeaderAudit(
@@ -101,7 +106,7 @@ def audit_security_headers(
                 expected=spec["expected"],
                 present=present,
                 actual_value=val,
-                severity=spec["severity"] if not present else RiskSeverity.INFO,
+                severity=spec_sev if not present else RiskSeverity.INFO,
                 description=spec["description"],
                 recommendation=spec["recommendation"],
             )
@@ -118,7 +123,7 @@ def audit_security_headers(
                 WebFinding(
                     category="Security Headers",
                     title=f"Missing Security Header: {spec['name']}",
-                    severity=spec["severity"],
+                    severity=spec_sev,
                     endpoint=endpoint,
                     description=spec["description"],
                     evidence=f"Header '{spec['name']}' was not present in the HTTP response.",

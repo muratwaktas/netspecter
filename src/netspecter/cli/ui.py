@@ -35,14 +35,24 @@ from netspecter.crypto.models import (
 from netspecter.distributed.models import DistributedJobReport, ScanTask, WorkerNode
 from netspecter.exploit.models import ExploitVerificationResult, VulnerabilityChain
 from netspecter.secrets.models import SecretFinding
+from netspecter.surface.models import (
+    AsnRecord,
+    AttackSurfaceGraph,
+    CertificateTransparencyRecord,
+    SurfaceDriftReport,
+    TakeoverFinding,
+    TakeoverStatus,
+)
 
 # Ensure UTF-8 output streams on Windows terminals to prevent CP1252/CP1254 charmap encode errors
 if sys.platform == "win32":
     try:
-        if sys.stdout and hasattr(sys.stdout, "reconfigure"):
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        if sys.stderr and hasattr(sys.stderr, "reconfigure"):
-            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+        reconf_out = getattr(sys.stdout, "reconfigure", None)
+        if callable(reconf_out):
+            reconf_out(encoding="utf-8", errors="replace")
+        reconf_err = getattr(sys.stderr, "reconfigure", None)
+        if callable(reconf_err):
+            reconf_err(encoding="utf-8", errors="replace")
     except Exception:
         pass
 
@@ -1205,4 +1215,191 @@ def render_vulnerability_chains_table(chains: list[VulnerabilityChain]) -> None:
                 border_style="dim",
             )
         )
+
+
+def render_takeover_findings_table(findings: list[TakeoverFinding]) -> None:
+    """Renders formatted table of subdomain takeover vulnerability checks."""
+    if not findings:
+        console.print("\n[bold green]✔ No subdomain takeover vulnerabilities detected.[/bold green]")
+        return
+
+    table = Table(
+        title=f"🚨 Subdomain Takeover Analysis ({len(findings)} audited)",
+        border_style="red",
+    )
+    table.add_column("Target Domain", style="bold white")
+    table.add_column("Status", justify="center")
+    table.add_column("CNAME Target", style="cyan")
+    table.add_column("Provider / Fingerprint", style="yellow")
+    table.add_column("Evidence / Error Match", style="dim white")
+
+    for f in findings:
+        if f.status == TakeoverStatus.VULNERABLE:
+            status_style = "bold red"
+        elif f.status == TakeoverStatus.POTENTIAL:
+            status_style = "bold yellow"
+        elif f.status in (TakeoverStatus.NXDOMAIN, TakeoverStatus.UNKNOWN):
+            status_style = "yellow"
+        else:
+            status_style = "green"
+
+        table.add_row(
+            f.domain,
+            f"[{status_style}]{f.status.value.upper()}[/{status_style}]",
+            f.cname or "-",
+            f.fingerprint.name if f.fingerprint else "-",
+            f.evidence[:60] if f.evidence else "-",
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_attack_surface_graph_summary(graph: AttackSurfaceGraph) -> None:
+    """Renders topology and critical path metrics for attack surface graph."""
+    table = Table(
+        title=f"🕸️ Attack Surface Topology Graph: {graph.root_asset}",
+        border_style="cyan",
+    )
+    table.add_column("Topology Metric", style="bold white")
+    table.add_column("Count / Status", style="cyan")
+
+    table.add_row("Root Target Asset", graph.root_asset)
+    table.add_row("Total Graph Nodes", str(len(graph.nodes)))
+    table.add_row("Directed Edges / Relations", str(len(graph.edges)))
+    table.add_row(
+        "Identified High Value Targets (HVTs)",
+        f"[bold red]{len(graph.high_value_targets)}[/bold red]"
+        if graph.high_value_targets
+        else "[green]0[/green]",
+    )
+    table.add_row(
+        "Critical Ingress Attack Paths",
+        f"[bold yellow]{len(graph.critical_paths)}[/bold yellow]"
+        if graph.critical_paths
+        else "[green]0[/green]",
+    )
+
+    console.print()
+    console.print(table)
+
+    if graph.critical_paths:
+        p_table = Table(
+            title=f"⚡ Critical Entry-to-Compromise Attack Paths ({len(graph.critical_paths)})",
+            border_style="red",
+        )
+        p_table.add_column("Path #", justify="center", style="bold white")
+        p_table.add_column("Length", justify="right")
+        p_table.add_column("Directed Traversal Chain", style="bold yellow")
+
+        for idx, path in enumerate(graph.critical_paths, start=1):
+            chain_str = " ➔ ".join(f"[{n}]" for n in path)
+            p_table.add_row(f"#{idx}", str(len(path)), chain_str)
+
+        console.print()
+        console.print(p_table)
+
+
+def render_surface_drift_table(drift: SurfaceDriftReport) -> None:
+    """Renders environmental drift and change detection metrics."""
+    table = Table(
+        title=f"📊 Attack Surface Drift: {drift.target}",
+        border_style="magenta",
+    )
+    table.add_column("Drift Dimension", style="bold white")
+    table.add_column("Baseline ➔ Current Change", style="cyan")
+
+    table.add_row("Net Risk Trend", f"[bold yellow]{drift.net_risk_summary}[/bold yellow]")
+    table.add_row(
+        "New Subdomains",
+        f"[bold green]+{len(drift.added_subdomains)}[/bold green]"
+        if drift.added_subdomains
+        else "[dim]0[/dim]",
+    )
+    table.add_row(
+        "Decommissioned Subdomains",
+        f"[dim]-{len(drift.removed_subdomains)}[/dim]"
+        if drift.removed_subdomains
+        else "[dim]0[/dim]",
+    )
+    table.add_row(
+        "Newly Exposed Ports",
+        f"[bold red]+{len(drift.added_ports)}[/bold red]"
+        if drift.added_ports
+        else "[dim]0[/dim]",
+    )
+    table.add_row(
+        "Closed Ports",
+        f"[dim]-{len(drift.closed_ports)}[/dim]"
+        if drift.closed_ports
+        else "[dim]0[/dim]",
+    )
+    table.add_row(
+        "New Vulnerabilities",
+        f"[bold red]+{len(drift.new_vulnerabilities)}[/bold red]"
+        if drift.new_vulnerabilities
+        else "[green]0[/green]",
+    )
+    table.add_row(
+        "Resolved Vulnerabilities",
+        f"[bold green]-{len(drift.resolved_vulnerabilities)}[/bold green]"
+        if drift.resolved_vulnerabilities
+        else "[dim]0[/dim]",
+    )
+
+    console.print()
+    console.print(table)
+
+
+def render_asn_summary(record: AsnRecord) -> None:
+    """Renders ASN, BGP prefix, and autonomous system network details."""
+    table = Table(
+        title=f"🌐 Autonomous System & BGP Network Profile: {record.ip}",
+        border_style="cyan",
+    )
+    table.add_column("BGP / Network Attribute", style="bold white")
+    table.add_column("Network Value", style="cyan")
+
+    table.add_row("IP Address", record.ip)
+    table.add_row("Autonomous System (ASN)", f"AS{record.asn}" if record.asn else "Unknown")
+    table.add_row("Network Owner / Org", record.org or "Unknown")
+    table.add_row("BGP Route / CIDR Prefix", record.cidr or "Unknown")
+    table.add_row("Country Code", record.country or "Unknown")
+    table.add_row("Regional Internet Registry (RIR)", record.rir or "Unknown")
+
+    console.print()
+    console.print(table)
+
+
+def render_ct_logs_table(records: list[CertificateTransparencyRecord]) -> None:
+    """Renders parsed Certificate Transparency log records and discovered subdomains."""
+    if not records:
+        console.print("\n[dim]No Certificate Transparency records identified.[/dim]")
+        return
+
+    table = Table(
+        title=f"📜 Certificate Transparency Discoveries ({len(records)} certs, showing top 20)",
+        border_style="cyan",
+    )
+    table.add_column("Common Name", style="bold white")
+    table.add_column("Issuer", style="dim")
+    table.add_column("Not Before", justify="center")
+    table.add_column("Not After", justify="center")
+    table.add_column("Subject Alt Names", style="cyan")
+
+    for r in records[:20]:
+        sans_str = ", ".join(r.san_names[:3])
+        if len(r.san_names) > 3:
+            sans_str += f" (+{len(r.san_names) - 3})"
+
+        table.add_row(
+            r.common_name,
+            r.issuer_name[:35] if r.issuer_name else "-",
+            r.not_before[:10] if r.not_before else "-",
+            r.not_after[:10] if r.not_after else "-",
+            sans_str or "-",
+        )
+
+    console.print()
+    console.print(table)
 

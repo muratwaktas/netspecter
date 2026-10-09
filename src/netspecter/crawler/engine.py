@@ -90,7 +90,7 @@ class AsyncCrawlerEngine:
 
     def __init__(
         self,
-        target_url: str,
+        target_url: str = "",
         max_depth: int = 2,
         max_urls: int = 50,
         concurrency: int = 10,
@@ -106,8 +106,10 @@ class AsyncCrawlerEngine:
         http2: bool = True,
         retries: int = 3,
         transport: httpx.AsyncBaseTransport | None = None,
+        target: str | None = None,
     ) -> None:
-        self.target_url = canonicalize_url(target_url)
+        raw_url = target_url or target or ""
+        self.target_url = canonicalize_url(raw_url)
         self.max_depth = max_depth
         self.max_urls = max_urls
         self.concurrency = concurrency

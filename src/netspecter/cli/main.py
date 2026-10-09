@@ -21,6 +21,7 @@ from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
 from netspecter.cli.commands.scan import run_scan_command
 from netspecter.cli.commands.secret import app as secret_app
+from netspecter.cli.commands.surface import app as surface_app
 from netspecter.cli.commands.template import app as template_app
 from netspecter.cli.commands.waf import run_waf_command
 from netspecter.cli.ui import console, print_banner
@@ -135,6 +136,16 @@ app.add_typer(
     exploit_app,
     name="poc",
     help="Weaponized PoC Generation, Active Exploit Verification & Attack Path Chaining (alias).",
+)
+app.add_typer(
+    surface_app,
+    name="surface",
+    help="External Attack Surface Management (EASM), Takeover Detection & Cyber Attack Graphs.",
+)
+app.add_typer(
+    surface_app,
+    name="easm",
+    help="External Attack Surface Management (EASM), Takeover Detection & Cyber Attack Graphs (alias).",
 )
 app.command(
     name="full",

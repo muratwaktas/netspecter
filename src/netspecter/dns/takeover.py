@@ -6,6 +6,8 @@ Detects dangling CNAME records pointing to decommissioned or unclaimed cloud ser
 
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
 
 from netspecter.core.models import RiskSeverity, WebFinding
@@ -64,11 +66,13 @@ async def audit_subdomain_takeover(
     """
     cname_lower = cname.lower().rstrip(".")
 
-    matched_provider = None
-    matched_spec = None
+    matched_provider: str | None = None
+    matched_spec: dict[str, Any] | None = None
     for spec in TAKEOVER_SIGNATURES:
-        if cname_lower.endswith(spec["cname_suffix"]):
-            matched_provider = spec["provider"]
+        suffix = spec.get("cname_suffix", "")
+        suffix_target = tuple(suffix) if isinstance(suffix, (list, tuple)) else str(suffix)
+        if cname_lower.endswith(suffix_target):
+            matched_provider = str(spec["provider"])
             matched_spec = spec
             break
 
@@ -81,8 +85,9 @@ async def audit_subdomain_takeover(
         try:
             resp = await client.get(url, timeout=4.0)
             text = resp.text
-            for sig in matched_spec["signatures"]:
-                if sig.lower() in text.lower():
+            sigs = matched_spec.get("signatures", [])
+            for sig in sigs:
+                if str(sig).lower() in text.lower():
                     finding = WebFinding(
                         category="Subdomain Takeover",
                         title=f"Critical Subdomain Takeover Vulnerability: {subdomain} ({matched_provider})",

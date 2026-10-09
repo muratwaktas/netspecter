@@ -435,28 +435,27 @@ def run_ci_scan_command(
     print_banner()
     console.print(f"[bold cyan]NetSpecter CI Auditor starting against target:[/bold cyan] [bold white]{target}[/bold white]\n")
 
-    from netspecter.auditor.engine import WebAuditorEngine
     from netspecter.crawler.engine import AsyncCrawlerEngine
     from netspecter.reporting.json_reporter import export_json_report
     from netspecter.secrets.engine import AsyncSecretScanner
+    from netspecter.web.engine import audit_web_target
 
     async def _execute_audit() -> NetSpecterReport:
         # 1. Crawl
-        crawler = AsyncCrawlerEngine(target=target, max_depth=1, max_urls=10)
+        crawler = AsyncCrawlerEngine(target_url=target, max_depth=1, max_urls=10)
         crawl_rep = await crawler.crawl()
 
         # 2. Web Audit
-        auditor = WebAuditorEngine(target=target, crawl_report=crawl_rep)
-        web_rep = await auditor.audit()
+        web_rep = await audit_web_target(target_url=target)
 
         # 3. Secret Audit
         sec_scanner = AsyncSecretScanner(target=target, crawl_report=crawl_rep)
-        sec_rep = await sec_scanner.scan()
+        sec_rep = await sec_scanner.run()
 
         rep = NetSpecterReport(
             target=target,
-            crawl_report=crawl_rep,
-            web_audit=web_rep,
+            crawl_audit=crawl_rep,
+            web_audits=[web_rep],
             secret_report=sec_rep,
         )
         return rep

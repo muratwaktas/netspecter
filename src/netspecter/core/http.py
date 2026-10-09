@@ -130,24 +130,23 @@ class ResilientAsyncClient(httpx.AsyncClient):
                 # Check for rate-limiting (429) or transient server outage (503)
                 if response.status_code in self.retry_status_codes and attempt <= self.max_retries:
                     retry_after = response.headers.get("Retry-After")
-                    delay: float | None = None
+                    retry_delay: float
                     if retry_after:
                         try:
-                            delay = float(retry_after)
+                            retry_delay = float(retry_after)
                         except (ValueError, TypeError):
-                            delay = None
-
-                    if delay is None:
-                        # Full jitter exponential backoff: base * 2^(attempt-1) + random_jitter
+                            jitter = random.uniform(0.1, 0.35)
+                            retry_delay = min(self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0)
+                    else:
                         jitter = random.uniform(0.1, 0.35)
-                        delay = min(self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0)
+                        retry_delay = min(self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0)
 
                     logger.debug(
                         f"Target returned HTTP {response.status_code} for {request.url}. "
-                        f"Backoff retrying in {delay:.2f}s (attempt {attempt}/{self.max_retries})..."
+                        f"Backoff retrying in {retry_delay:.2f}s (attempt {attempt}/{self.max_retries})..."
                     )
                     await response.aclose()
-                    await asyncio.sleep(delay)
+                    await asyncio.sleep(retry_delay)
                     continue
 
                 return response
@@ -162,12 +161,12 @@ class ResilientAsyncClient(httpx.AsyncClient):
             ) as exc:
                 if attempt <= self.max_retries:
                     jitter = random.uniform(0.1, 0.35)
-                    delay = min(self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0)
+                    exc_delay: float = min(self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0)
                     logger.debug(
                         f"Transient network glitch ({type(exc).__name__}) contacting {request.url}. "
-                        f"Retrying in {delay:.2f}s (attempt {attempt}/{self.max_retries})..."
+                        f"Retrying in {exc_delay:.2f}s (attempt {attempt}/{self.max_retries})..."
                     )
-                    await asyncio.sleep(delay)
+                    await asyncio.sleep(exc_delay)
                     continue
                 # All retry attempts exhausted, re-raise original error
                 raise

@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 
 from cryptography import x509
 from cryptography.hazmat.backends import default_backend
+from cryptography.x509.oid import ExtensionOID, NameOID
 
 from netspecter.core.models import RiskSeverity, TlsCertificateInfo, WebFinding
 
@@ -38,7 +39,7 @@ def extract_cert_info(cert_der: bytes, hostname: str) -> TlsCertificateInfo:
     # Issuer
     issuer = None
     for attr in cert.issuer:
-        if attr.oid == x509.NameOID.COMMON_NAME:
+        if attr.oid == NameOID.COMMON_NAME:
             issuer = str(attr.value)
             break
     if not issuer and cert.issuer:
@@ -47,7 +48,7 @@ def extract_cert_info(cert_der: bytes, hostname: str) -> TlsCertificateInfo:
     # Subject Alternative Names (SAN)
     san_list: list[str] = []
     try:
-        ext = cert.extensions.get_extension_for_oid(x509.ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
+        ext = cert.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
         for name in ext.value:  # type: ignore
             san_list.append(str(name.value))
     except Exception:
