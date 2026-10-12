@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlparse
 
 import typer
 
@@ -17,7 +18,7 @@ from netspecter.cli.ui import (
     render_proxy_session,
 )
 from netspecter.proxy.engine import ProxyEngine
-from netspecter.proxy.models import ProxyFlow
+from netspecter.proxy.models import ProxyFlow, ProxyRequest
 
 proxy_app = typer.Typer(
     name="proxy",
@@ -174,8 +175,10 @@ def repeat_request_cmd(
     engine = ProxyEngine()
 
     async def _send() -> None:
+        parsed_host = urlparse(url).hostname or "localhost"
+        base_req = ProxyRequest(url=url, host=parsed_host, method=method, headers=hdr_dict)
         resp = await engine.repeat_request(
-            flow_id_or_request=engine.tamper.rules and "" or "",  # type: ignore[arg-type]
+            flow_id_or_request=base_req,
             method=method,
             url=url,
             headers=hdr_dict,
