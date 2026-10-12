@@ -27,6 +27,7 @@ from netspecter.core.models import NetSpecterReport, WebFinding
 from netspecter.crawler.engine import AsyncCrawlerEngine
 from netspecter.crypto.engine import AsyncTlsAuditor
 from netspecter.dns.engine import audit_dns_target
+from netspecter.exploit.chaining import VulnerabilityChainingEngine
 from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
 from netspecter.scanner.probes.vuln_correlator import correlate_service_cves
 from netspecter.secrets.engine import AsyncSecretScanner
@@ -34,6 +35,7 @@ from netspecter.secrets.verifier.registry import get_default_registry
 from netspecter.templates.loader import TemplateLoader
 from netspecter.templates.runner import TemplateEngine
 from netspecter.waf.engine import audit_waf_target
+from netspecter.waf.mutator import WafPayloadMutator
 from netspecter.web.disclosure import audit_information_disclosure
 
 logger = logging.getLogger("netspecter.autonomous.orchestrator")
@@ -234,6 +236,14 @@ class AutonomousOrchestrator:
                 report.waf_audit = waf_rep
                 if waf_rep.detected:
                     context.detected_waf = waf_rep.primary_waf
+                    d_waf = context.add_decision(
+                        phase=AutonomousPhase.PERIMETER_WAF_TLS,
+                        trigger=f"WAF Shield Detected ({waf_rep.primary_waf or 'Generic'})",
+                        action="Engage WAF Evasion Mutator & Obfuscation Heuristics (Comment insertion, Header spoofing, Unicode normalization)",
+                        reason="Circumvents perimeter heuristic blocking to ensure true exploitability visibility",
+                        severity=DecisionSeverity.NOTICE,
+                    )
+                    self._notify_decision(d_waf)
                 for f in waf_findings:
                     context.all_findings.append(f)
                     self._notify_finding(f)
@@ -326,11 +336,16 @@ class AutonomousOrchestrator:
                 all_templates = TemplateLoader.load_builtin_templates()
                 filtered = TemplateLoader.filter_templates(all_templates, tags=tags)
                 if filtered:
+                    headers_override: dict[str, str] | None = None
+                    if context.detected_waf:
+                        headers_override = WafPayloadMutator.generate_bypass_headers(None, context.detected_waf)
+
                     engine = TemplateEngine(
                         base_url=context.primary_web_url,
                         templates=filtered,
                         concurrency=8,
                         timeout=timeout,
+                        headers=headers_override,
                     )
                     tpl_rep = await engine.run()
                     report.template_audit = tpl_rep
@@ -409,9 +424,25 @@ class AutonomousOrchestrator:
                     logger.debug("Cloud bucket audit error on %s: %s", brand_candidate, e)
 
         # -------------------------------------------------------------
-        # Phase 8: Consolidation & Executive Summary
+        # Phase 8: Consolidation, Attack Chaining & Executive Summary
         # -------------------------------------------------------------
-        self._notify_phase(AutonomousPhase.CONSOLIDATION, "Compiling multi-vector assessment matrix and scoring risks...")
+        self._notify_phase(
+            AutonomousPhase.CONSOLIDATION,
+            "Compiling multi-vector assessment matrix and correlating attack chains...",
+        )
+        # Synthesize multi-stage offensive attack paths
+        chains = VulnerabilityChainingEngine.correlate_findings(context.all_findings, report)
+        report.vulnerability_chains = chains
+        if chains:
+            d_chain = context.add_decision(
+                phase=AutonomousPhase.CONSOLIDATION,
+                trigger=f"Correlated {len(chains)} multi-stage attack chain(s) from disparate findings",
+                action=f"Synthesize Red-Team Exploit Narratives: {', '.join(c.title for c in chains[:2])}",
+                reason="Multi-finding synergy proves compounding systemic risk and executive blast radius",
+                severity=DecisionSeverity.CRITICAL,
+            )
+            self._notify_decision(d_chain)
+
         report.duration_seconds = round(time.perf_counter() - start_time, 2)
         report.calculate_summary()
 

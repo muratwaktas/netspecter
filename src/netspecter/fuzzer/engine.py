@@ -30,6 +30,7 @@ from netspecter.fuzzer.signatures import (
     SQLI_PAYLOADS,
     XSS_CANARY_PAYLOADS,
 )
+from netspecter.waf.mutator import WafPayloadMutator
 
 logger = logging.getLogger("netspecter.fuzzer.engine")
 
@@ -51,6 +52,8 @@ class AsyncFuzzEngine:
         http2: bool = True,
         retries: int = 2,
         transport: httpx.AsyncBaseTransport | None = None,
+        waf_evasion: bool = False,
+        waf_profile: str | None = None,
     ) -> None:
         self.target_url = target_url.strip()
         self.crawl_report = crawl_report
@@ -64,6 +67,8 @@ class AsyncFuzzEngine:
         self.http2 = http2
         self.retries = retries
         self.transport = transport
+        self.waf_evasion = waf_evasion
+        self.waf_profile = waf_profile
 
         self.requests_sent = 0
 
@@ -195,7 +200,12 @@ class AsyncFuzzEngine:
         self, client: httpx.AsyncClient, target: InjectionTarget
     ) -> VulnerabilityProof | None:
         """Perform non-destructive error-based SQL injection probing."""
-        for payload in SQLI_PAYLOADS:
+        payloads_to_test = list(SQLI_PAYLOADS)
+        if self.waf_evasion:
+            for p in SQLI_PAYLOADS[:3]:
+                payloads_to_test.extend(WafPayloadMutator.mutate_sqli(p, self.waf_profile))
+
+        for payload in payloads_to_test:
             method, url, _, data = self._build_fuzzed_request(target, payload)
             resp = await self._send_probe(client, method, url, data=data)
             if not resp:
@@ -227,7 +237,14 @@ class AsyncFuzzEngine:
         self, client: httpx.AsyncClient, target: InjectionTarget
     ) -> VulnerabilityProof | None:
         """Perform context-aware reflected XSS canary verification."""
-        for canary, pattern in XSS_CANARY_PAYLOADS:
+        canaries_to_test = list(XSS_CANARY_PAYLOADS)
+        if self.waf_evasion:
+            for canary, pattern in XSS_CANARY_PAYLOADS[:2]:
+                for mut in WafPayloadMutator.mutate_xss(canary, self.waf_profile):
+                    if mut != canary:
+                        canaries_to_test.append((mut, pattern))
+
+        for canary, pattern in canaries_to_test:
             method, url, _, data = self._build_fuzzed_request(target, canary)
             resp = await self._send_probe(client, method, url, data=data)
             if not resp:
@@ -265,7 +282,12 @@ class AsyncFuzzEngine:
         if not is_candidate:
             return None
 
-        for payload in LFI_PAYLOADS:
+        payloads_to_test = list(LFI_PAYLOADS)
+        if self.waf_evasion:
+            for p in LFI_PAYLOADS[:3]:
+                payloads_to_test.extend(WafPayloadMutator.mutate_lfi(p, self.waf_profile))
+
+        for payload in payloads_to_test:
             method, url, _, data = self._build_fuzzed_request(target, payload)
             resp = await self._send_probe(client, method, url, data=data)
             if not resp:
@@ -387,11 +409,16 @@ class AsyncFuzzEngine:
             )
 
         semaphore = asyncio.Semaphore(self.concurrency)
+        effective_headers = self.headers
+        if self.waf_evasion:
+            base_dict = self.headers if isinstance(self.headers, dict) else {}
+            effective_headers = WafPayloadMutator.generate_bypass_headers(base_dict, self.waf_profile)
+
         client = create_http_client(
             timeout=self.timeout,
             proxy=self.proxy,
             http2=self.http2,
-            headers=self.headers,
+            headers=effective_headers,
             cookies=self.cookies,
             max_retries=self.retries,
             transport=self.transport,

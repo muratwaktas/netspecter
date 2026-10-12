@@ -108,6 +108,20 @@ def run_fuzz_command(
             max=10,
         ),
     ] = 2,
+    waf_evasion: Annotated[
+        bool,
+        typer.Option(
+            "--waf-evasion",
+            help="Enable active WAF/IPS evasion mutations (inline comments, double encoding, header spoofing)",
+        ),
+    ] = False,
+    waf_profile: Annotated[
+        str | None,
+        typer.Option(
+            "--waf-profile",
+            help="Target WAF profile (cloudflare, aws, akamai, modsecurity, generic)",
+        ),
+    ] = None,
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save interactive HTML report")
     ] = None,
@@ -193,6 +207,8 @@ def run_fuzz_command(
         proxy=proxy,
         http2=http2,
         retries=retries,
+        waf_evasion=waf_evasion,
+        waf_profile=waf_profile,
     )
 
     targets = fuzz_engine.extract_injection_targets()

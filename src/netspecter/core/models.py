@@ -499,6 +499,7 @@ class NetSpecterReport(BaseModel):
     template_report: Any | None = None
     crypto_audit: Any | None = None
     all_findings: list[WebFinding] = Field(default_factory=list)
+    vulnerability_chains: list[Any] = Field(default_factory=list)
     web_audit: Any | None = Field(default=None, exclude=True)
     crawl_report: Any | None = Field(default=None, exclude=True)
     scan_duration_seconds: float | None = Field(default=None, exclude=True)

@@ -24,6 +24,7 @@ from netspecter.cli.ui import (
     print_target_header,
     render_findings_table,
     render_ports_table,
+    render_vulnerability_chains_table,
 )
 from netspecter.core.models import NetSpecterReport, WebFinding
 from netspecter.reporting.html_reporter import export_html_report
@@ -142,6 +143,12 @@ def run_auto_command(
     # Render Findings Table
     if report.all_findings:
         render_findings_table(report.all_findings)
+        console.print()
+
+    # Render Correlated Attack Chains & Multi-Stage Exploit Paths
+    vuln_chains = getattr(report, "vulnerability_chains", [])
+    if vuln_chains:
+        render_vulnerability_chains_table(vuln_chains)
         console.print()
 
     print_final_summary(report)

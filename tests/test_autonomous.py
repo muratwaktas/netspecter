@@ -1,11 +1,13 @@
 """
-Minimal unit tests for the Autonomous Security Reasoning Engine.
-Focuses on decision tree evaluation and target context serialization.
+Minimal unit tests for the Autonomous Security Reasoning Engine,
+WAF Evasion Mutator, and Attack Path Chaining.
 """
 
 from netspecter.autonomous.decision_engine import DecisionEngine
 from netspecter.autonomous.models import TargetContext
-from netspecter.core.models import PortFinding, PortStatus, ServiceInfo
+from netspecter.core.models import PortFinding, PortStatus, RiskSeverity, ServiceInfo, WebFinding
+from netspecter.exploit.chaining import VulnerabilityChainingEngine
+from netspecter.waf.mutator import WafPayloadMutator
 
 
 def test_decision_engine_evaluates_spring_boot_and_web():
@@ -25,3 +27,35 @@ def test_decision_engine_evaluates_spring_boot_and_web():
     # 2. Select targeted templates
     tags = engine.select_vulnerability_templates(ctx)
     assert "spring" in tags or "springboot" in tags or "cve" in tags
+
+
+def test_waf_payload_mutator_generates_evasions():
+    sqli_mutations = WafPayloadMutator.mutate_sqli("UNION SELECT 1,2", profile="cloudflare")
+    assert any("/**/" in m for m in sqli_mutations)
+
+    headers = WafPayloadMutator.generate_bypass_headers(profile="cloudflare")
+    assert "X-Forwarded-For" in headers
+    assert "CF-Connecting-IP" in headers
+
+
+def test_vulnerability_chaining_correlates_env_and_secrets():
+    findings = [
+        WebFinding(
+            id="f1",
+            category="Information Disclosure",
+            title="Exposed Environment File (.env)",
+            severity=RiskSeverity.CRITICAL,
+            endpoint="https://example.com/.env",
+        ),
+        WebFinding(
+            id="f2",
+            category="Secret Leak",
+            title="[VERIFIED LIVE] Exposed AWS Access Key",
+            severity=RiskSeverity.CRITICAL,
+            endpoint="https://example.com/app.js",
+        ),
+    ]
+
+    chains = VulnerabilityChainingEngine.correlate_findings(findings)
+    assert len(chains) >= 1
+    assert any("Infrastructure Takeover" in c.title or "Secrets" in c.title for c in chains)
