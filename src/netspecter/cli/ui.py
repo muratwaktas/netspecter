@@ -37,6 +37,7 @@ from netspecter.distributed.models import DistributedJobReport, ScanTask, Worker
 from netspecter.exploit.metasploit.models import MsfModule, MsfSession
 from netspecter.exploit.models import ExploitVerificationResult, VulnerabilityChain
 from netspecter.oob.models import OobFinding, OobInteraction, OobSession
+from netspecter.proxy.models import ProxyFlow, ProxySessionStats
 from netspecter.secrets.models import SecretFinding
 from netspecter.secrets.verifier.models import VerificationStatus
 from netspecter.surface.models import (
@@ -1790,5 +1791,87 @@ def render_oob_findings(findings: list[OobFinding]) -> None:
 
     console.print()
     console.print(table)
+
+
+def render_proxy_session(
+    host: str,
+    port: int,
+    ca_path: str,
+    stats: ProxySessionStats | None = None,
+) -> None:
+    """Renders the NetSpecter MITM Proxy status panel."""
+    lines = [
+        f"[bold white]Proxy Listener:[/bold white]       http://{host}:{port}",
+        "[bold white]Target Protocols:[/bold white]     HTTP/1.1, HTTPS (RFC 7231 CONNECT Tunneling)",
+        f"[bold white]Root CA Certificate:[/bold white]  [cyan]{ca_path}[/cyan]",
+        "[bold white]Dynamic SAN Signing:[/bold white] [bold green]ACTIVE (On-The-Fly Per-Host Leaf Certs)[/bold green]",
+    ]
+    if stats:
+        lines.append(
+            f"[bold white]Traffic Metrics:[/bold white]      "
+            f"[green]{stats.requests_total}[/green] reqs, "
+            f"[yellow]{stats.tampered_flows}[/yellow] tampered, "
+            f"[cyan]{stats.bytes_received + stats.bytes_sent}[/cyan] bytes"
+        )
+    content = "\n".join(lines)
+    panel = Panel(
+        content,
+        title="[bold magenta]🕸️ NetSpecter MITM Proxy & Interceptor[/bold magenta]",
+        border_style="magenta",
+        padding=(1, 2),
+    )
+    console.print()
+    console.print(panel)
+
+
+def render_proxy_flows_table(flows: list[ProxyFlow], title: str = "Captured HTTP/HTTPS Flows") -> None:
+    """Renders tabular overview of captured proxy flows."""
+    if not flows:
+        console.print("\n[dim]No proxy traffic recorded yet.[/dim]")
+        return
+
+    table = Table(title=f"🕸️ {title} ({len(flows)})", border_style="magenta")
+    table.add_column("Flow ID", style="dim cyan", width=12)
+    table.add_column("Method", justify="center", width=8)
+    table.add_column("Status", justify="center", width=8)
+    table.add_column("Host & Path", style="bold white", overflow="fold")
+    table.add_column("Time (ms)", justify="right", width=10)
+    table.add_column("Tampered", justify="center", width=10)
+
+    for flow in flows:
+        method_style = (
+            "bold green"
+            if flow.method == "GET"
+            else "bold blue"
+            if flow.method == "POST"
+            else "bold yellow"
+            if flow.method in ("PUT", "PATCH")
+            else "bold red"
+        )
+        status = flow.status_code
+        status_style = (
+            "bold green"
+            if status and 200 <= status < 300
+            else "bold yellow"
+            if status and 300 <= status < 400
+            else "bold red"
+            if status and status >= 400
+            else "dim white"
+        )
+        status_text = Text(str(status) if status else "-", style=status_style)
+        tampered_text = Text("YES", style="bold red") if flow.is_tampered else Text("NO", style="dim green")
+
+        table.add_row(
+            flow.id,
+            Text(flow.method, style=method_style),
+            status_text,
+            flow.url,
+            f"{flow.duration_ms:.1f}",
+            tampered_text,
+        )
+
+    console.print()
+    console.print(table)
+
 
 

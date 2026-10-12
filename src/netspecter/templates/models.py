@@ -149,6 +149,8 @@ class Extractor(BaseModel):
     group: int = 1
     json_path: str | None = None
     dsl: list[str] = Field(default_factory=list)
+    internal: bool = False
+    export_as: str | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -160,6 +162,8 @@ class Extractor(BaseModel):
             d["regex"] = [d["regex"]]
         if "json-path" in d and "json_path" not in d:
             d["json_path"] = d.pop("json-path")
+        if "export-as" in d and "export_as" not in d:
+            d["export_as"] = d.pop("export-as")
         return d
 
 
@@ -178,6 +182,9 @@ class HttpRequestStep(BaseModel):
     follow_redirects: bool = True
     max_redirects: int = 5
     cookie_reuse: bool = False
+    internal: bool = False
+    payloads: dict[str, list[str]] = Field(default_factory=dict)
+    attack: str = "sniper"
 
     @model_validator(mode="before")
     @classmethod
@@ -300,6 +307,7 @@ class SecurityTemplate(BaseModel):
     id: str
     info: TemplateInfo
     http: list[HttpRequestStep] = Field(default_factory=list)
+    flow: str | None = None
     file_path: str | None = None
 
     @model_validator(mode="before")

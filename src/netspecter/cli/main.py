@@ -23,6 +23,7 @@ from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
 from netspecter.cli.commands.network_audit import network_audit_app
 from netspecter.cli.commands.oob import oob_app
+from netspecter.cli.commands.proxy import proxy_app
 from netspecter.cli.commands.scan import run_scan_command
 from netspecter.cli.commands.secret import app as secret_app
 from netspecter.cli.commands.surface import app as surface_app
@@ -180,6 +181,11 @@ app.add_typer(
     oob_app,
     name="interactsh",
     help="Interactsh Out-of-Band Callback Engine (alias).",
+)
+app.add_typer(
+    proxy_app,
+    name="proxy",
+    help="Embedded HTTP/HTTPS MITM Proxy, Traffic Interceptor, and Repeater Suite.",
 )
 app.command(
     name="full",
