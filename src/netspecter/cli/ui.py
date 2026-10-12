@@ -33,6 +33,7 @@ from netspecter.crypto.models import (
     TlsCipherFinding,
 )
 from netspecter.distributed.models import DistributedJobReport, ScanTask, WorkerNode
+from netspecter.exploit.metasploit.models import MsfModule, MsfSession
 from netspecter.exploit.models import ExploitVerificationResult, VulnerabilityChain
 from netspecter.secrets.models import SecretFinding
 from netspecter.secrets.verifier.models import VerificationStatus
@@ -1503,6 +1504,70 @@ def render_ct_logs_table(records: list[CertificateTransparencyRecord]) -> None:
             r.not_before[:10] if r.not_before else "-",
             r.not_after[:10] if r.not_after else "-",
             sans_str or "-",
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_msf_modules_table(modules: list[MsfModule]) -> None:
+    """Renders correlated or searched Metasploit modules table."""
+    if not modules:
+        console.print("\n[dim]No matching Metasploit modules found.[/dim]")
+        return
+
+    table = Table(
+        title=f"💣 Correlated Metasploit Framework Modules ({len(modules)})",
+        border_style="red",
+    )
+    table.add_column("Type", style="bold yellow", width=11)
+    table.add_column("Module Full Name", style="bold white", overflow="fold")
+    table.add_column("Rank", style="green", justify="center", width=11)
+    table.add_column("Service/Port", style="cyan", width=14)
+    table.add_column("Matched CVEs", style="magenta", overflow="fold")
+
+    for m in modules:
+        cve_str = ", ".join(m.cves[:3]) if m.cves else "-"
+        if len(m.cves) > 3:
+            cve_str += f" (+{len(m.cves) - 3})"
+        port_str = f"{m.service}:{m.port}" if m.port else m.service or "-"
+        table.add_row(
+            m.module_type.value.upper(),
+            m.fullname,
+            m.rank.upper(),
+            port_str,
+            cve_str,
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_msf_sessions_table(sessions: list[MsfSession]) -> None:
+    """Renders active Meterpreter and shell sessions from MSF-RPC."""
+    if not sessions:
+        console.print("\n[bold yellow]No active Meterpreter or shell sessions open on Metasploit daemon.[/bold yellow]")
+        return
+
+    table = Table(
+        title=f"👑 Active Metasploit Sessions ({len(sessions)})",
+        border_style="green",
+    )
+    table.add_column("ID", style="bold green", justify="center", width=6)
+    table.add_column("Type", style="bold white", width=13)
+    table.add_column("Target Host", style="cyan", width=18)
+    table.add_column("Tunnel Peer", style="dim", width=22)
+    table.add_column("Exploit Source", style="yellow", overflow="ellipsis")
+    table.add_column("Session Info", style="white", overflow="ellipsis")
+
+    for s in sessions:
+        table.add_row(
+            str(s.session_id),
+            s.session_type.upper(),
+            s.target_host or "-",
+            s.tunnel_peer or "-",
+            s.via_exploit or "-",
+            s.info or "-",
         )
 
     console.print()
