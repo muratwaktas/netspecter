@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetSpecter | Advanced Cyber Threat & Attack Surface Operations Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/dashboard.css">
+</head>
+<body class="cyber-theme">
+  <!-- Main Grid Layout -->
+  <div class="app-layout">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">NetSpecter</span>
+          <span class="brand-badge">SOC v0.1</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-view="overview">
+          <span class="nav-icon">📊</span>
+          <span class="nav-label">Executive Overview</span>
+        </button>
+        <button class="nav-item" data-view="studio">
+          <span class="nav-icon">🎯</span>
+          <span class="nav-label">Scan Launchpad</span>
+        </button>
+        <button class="nav-item" data-view="monitor">
+          <span class="nav-icon">⚡</span>
+          <span class="nav-label">Live Monitor</span>
+          <span class="live-dot" id="sidebar-live-dot" style="display: none;"></span>
+        </button>
+        <button class="nav-item" data-view="topology">
+          <span class="nav-icon">🕸️</span>
+          <span class="nav-label">Surface Topology</span>
+        </button>
+        <button class="nav-item" data-view="findings">
+          <span class="nav-icon">🛡️</span>
+          <span class="nav-label">Vulnerabilities Matrix</span>
+          <span class="badge-counter" id="sidebar-vuln-count">0</span>
+        </button>
+        <button class="nav-item" data-view="templates">
+          <span class="nav-icon">📜</span>
+          <span class="nav-label">Nuclei Templates</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-indicator">
+          <span class="pulse-indicator"></span>
+          <span class="status-text" id="ws-connection-status">Connecting...</span>
+        </div>
+        <div class="telemetry-info" id="system-uptime-text">Uptime: 0m</div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-search">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="global-search-input" placeholder="Search hosts, ports, CVEs, or findings...">
+        </div>
+        <div class="topbar-actions">
+          <div class="quick-target-bar">
+            <input type="text" id="quick-target-input" placeholder="e.g. https://target.corp.local">
+            <button class="btn btn-primary btn-sm" id="quick-launch-btn">
+              <span>🚀 Quick Scan</span>
+            </button>
+          </div>
+          <button class="btn btn-secondary btn-icon" id="theme-toggle" title="Toggle Visual Mode">🌙</button>
+        </div>
+      </header>
+
+      <!-- View 1: Executive Overview -->
+      <section class="view-panel active" id="view-overview">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Executive Threat & Intelligence Overview</h1>
+            <p class="view-subtitle">Aggregated threat telemetry across all network discoveries and vulnerability audits</p>
+          </div>
+          <button class="btn btn-primary" onclick="switchView('studio')">+ New Audit Task</button>
+        </div>
+
+        <!-- Metric KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card glass-panel border-glow">
+            <div class="kpi-icon icon-critical">🚨</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Critical & High Vulnerabilities</span>
+              <div class="kpi-value text-critical" id="kpi-crit-high">0</div>
+              <span class="kpi-trend text-muted">Immediate action required</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-hosts">🌐</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Total Discovered Hosts</span>
+              <div class="kpi-value text-cyan" id="kpi-hosts">0</div>
+              <span class="kpi-trend">Active network endpoints</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-ports">🔌</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Open Ports & Services</span>
+              <div class="kpi-value text-warning" id="kpi-open-ports">0</div>
+              <span class="kpi-trend">TCP services listening</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-score">📈</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Posture Threat Score</span>
+              <div class="kpi-value text-purple" id="kpi-threat-score">0.0</div>
+              <span class="kpi-trend">Composite CVSS risk index</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Charts and Activity Grid -->
+        <div class="grid-2col">
+          <div class="glass-panel card-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">Vulnerability Severity Distribution</h3>
+              <span class="panel-badge">Real-Time</span>
+            </div>
+            <div class="chart-container">
+              <canvas id="severity-donut-chart" width="300" height="220"></canvas>
+              <div class="chart-legend" id="severity-legend"></div>
+            </div>
+          </div>
+
+          <div class="glass-panel card-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">Top Exposure Categories</h3>
+              <span class="panel-badge">Attack Vectors</span>
+            </div>
+            <div class="chart-container">
+              <canvas id="category-bar-chart" width="400" height="220"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Audit Runs Table -->
+        <div class="glass-panel card-panel mt-4">
+          <div class="panel-header">
+            <h3 class="panel-title">Historical & Active Audit Runs</h3>
+            <span class="panel-badge" id="scans-count-badge">0 Runs</span>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table" id="scans-table">
+              <thead>
+                <tr>
+                  <th>Scan ID</th>
+                  <th>Target</th>
+                  <th>Profile</th>
+                  <th>Status</th>
+                  <th>Progress</th>
+                  <th>Findings</th>
+                  <th>Risk Score</th>
+                  <th>Duration</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="scans-tbody">
+                <tr><td colspan="9" class="text-center py-4 text-muted">No scan tasks recorded yet. Launch your first audit above!</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 2: Scan Studio / Launchpad -->
+      <section class="view-panel" id="view-studio">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Scan Studio & Audit Launchpad</h1>
+            <p class="view-subtitle">Configure multi-layered network and web vulnerability scanning parameters</p>
+          </div>
+        </div>
+
+        <div class="studio-layout">
+          <div class="glass-panel studio-card">
+            <form id="scan-form">
+              <div class="form-group">
+                <label class="form-label" for="scan-target">Target URL, Domain, or IP Address *</label>
+                <input type="text" class="form-control form-control-lg" id="scan-target" required placeholder="https://example.com or 192.168.1.100">
+                <span class="form-hint">Supports full URLs (with scheme & port) or raw hostnames/IPs</span>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Scanning Scope & Depth Profile</label>
+                <div class="profile-grid">
+                  <label class="profile-option">
+                    <input type="radio" name="scan-profile" value="full" checked>
+                    <div class="profile-card">
+                      <span class="profile-icon">🔥</span>
+                      <strong class="profile-title">Full Enterprise Audit</strong>
+                      <span class="profile-desc">Port scan, SSL audit, web crawler, Nuclei CVE evaluation, and secret leaks</span>
+                    </div>
+                  </label>
+                  <label class="profile-option">
+                    <input type="radio" name="scan-profile" value="templates_cve">
+                    <div class="profile-card">
+                      <span class="profile-icon">⚡</span>
+                      <strong class="profile-title">Nuclei CVE Audit</strong>
+                      <span class="profile-desc">Focused declarative YAML execution (Log4j, Spring4Shell, TeamCity, OGNL)</span>
+                    </div>
+                  </label>
+                  <label class="profile-option">
+                    <input type="radio" name="scan-profile" value="port_only">
+                    <div class="profile-card">
+                      <span class="profile-icon">🔌</span>
+                      <strong class="profile-title">Port & Service Audit</strong>
+                      <span class="profile-desc">Fast TCP connect probe with banner grabbing & OS heuristic analysis</span>
+                    </div>
+                  </label>
+                  <label class="profile-option">
+                    <input type="radio" name="scan-profile" value="secrets_only">
+                    <div class="profile-card">
+                      <span class="profile-icon">🔑</span>
+                      <strong class="profile-title">Secrets & Credential Hunt</strong>
+                      <span class="profile-desc">Shannon entropy & regex analysis for AWS, GitHub, Stripe, and private keys</span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div class="grid-2col">
+                <div class="form-group">
+                  <label class="form-label" for="scan-ports">Port Specification</label>
+                  <input type="text" class="form-control" id="scan-ports" value="top20" placeholder="top20, top100, 80,443,8080, 1-1024">
+                  <span class="form-hint">Use 'top20', 'top100', 'all', or custom list like '80,443,8000-8500'</span>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="scan-concurrency">Concurrency & Worker Threads: <span id="concurrency-val">10</span></label>
+                  <input type="range" class="form-range" id="scan-concurrency" min="1" max="40" value="10">
+                  <span class="form-hint">Adjust throughput based on network bandwidth and target rate-limits</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="scan-template-tags">Filter Nuclei Template Tags (Optional)</label>
+                <input type="text" class="form-control" id="scan-template-tags" placeholder="cve, rce, spring, log4j, exposure">
+                <span class="form-hint">Comma-separated tags to limit template execution</span>
+              </div>
+
+              <div class="form-checkboxes">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="scan-inc-secrets" checked>
+                  <span>Include Leaked Secrets Discovery</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="scan-inc-surface" checked>
+                  <span>Generate Attack Surface Graph</span>
+                </label>
+              </div>
+
+              <div class="form-actions mt-4">
+                <button type="submit" class="btn btn-primary btn-lg" id="submit-scan-btn">
+                  <span>🚀 Launch Security Audit</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 3: Live Scan Monitor -->
+      <section class="view-panel" id="view-monitor">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Live Real-Time Scan Monitor</h1>
+            <p class="view-subtitle" id="monitor-target-subtitle">Target: None selected</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-danger btn-sm" id="cancel-scan-btn" style="display: none;">Cancel Audit</button>
+            <div class="dropdown">
+              <button class="btn btn-secondary btn-sm" id="export-btn" style="display: none;">📥 Export Report</button>
+              <div class="dropdown-content" id="export-dropdown">
+                <a href="#" onclick="exportReport('html')">Export as Interactive HTML</a>
+                <a href="#" onclick="exportReport('json')">Export as Raw JSON</a>
+                <a href="#" onclick="exportReport('sarif')">Export as GitHub SARIF</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="monitor-grid">
+          <!-- Progress Card -->
+          <div class="glass-panel card-panel monitor-progress-card">
+            <div class="radial-progress-wrapper">
+              <svg class="radial-progress" width="160" height="160">
+                <circle class="radial-bg" cx="80" cy="80" r="70"></circle>
+                <circle class="radial-bar" id="radial-bar" cx="80" cy="80" r="70"></circle>
+              </svg>
+              <div class="radial-content">
+                <span class="radial-percent" id="monitor-percent">0%</span>
+                <span class="radial-status" id="monitor-status">IDLE</span>
+              </div>
+            </div>
+            <div class="phase-badge mt-3" id="monitor-phase">Waiting for task...</div>
+          </div>
+
+          <!-- Live Findings Counter -->
+          <div class="glass-panel card-panel monitor-stats-card">
+            <h3 class="panel-title">Real-Time Finding Counter</h3>
+            <div class="mini-counter-grid mt-3">
+              <div class="counter-box border-critical">
+                <span class="counter-num text-critical" id="live-crit-count">0</span>
+                <span class="counter-lbl">CRITICAL</span>
+              </div>
+              <div class="counter-box border-high">
+                <span class="counter-num text-high" id="live-high-count">0</span>
+                <span class="counter-lbl">HIGH</span>
+              </div>
+              <div class="counter-box border-med">
+                <span class="counter-num text-warning" id="live-med-count">0</span>
+                <span class="counter-lbl">MEDIUM</span>
+              </div>
+              <div class="counter-box border-low">
+                <span class="counter-num text-cyan" id="live-low-count">0</span>
+                <span class="counter-lbl">LOW/INFO</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Terminal Log Console -->
+        <div class="glass-panel terminal-panel mt-4">
+          <div class="terminal-header">
+            <div class="terminal-dots">
+              <span class="dot dot-red"></span>
+              <span class="dot dot-yellow"></span>
+              <span class="dot dot-green"></span>
+            </div>
+            <span class="terminal-title">NetSpecter Execution Log Console (WebSocket Stream)</span>
+            <div class="terminal-actions">
+              <label class="terminal-checkbox">
+                <input type="checkbox" id="autoscroll-toggle" checked>
+                <span>Auto-Scroll</span>
+              </label>
+              <button class="btn btn-xs btn-secondary" onclick="clearTerminal()">Clear</button>
+            </div>
+          </div>
+          <div class="terminal-body" id="terminal-body">
+            <div class="log-line log-info"><span class="log-time">[00:00:00]</span> NetSpecter Telemetry Engine ready. Select or launch an audit task to stream real-time logs.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 4: Attack Surface Topology (Interactive Canvas Graph) -->
+      <section class="view-panel" id="view-topology">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Attack Surface Network Topology Graph</h1>
+            <p class="view-subtitle">Interactive entity-relationship graph mapping domains, IP addresses, ports, and exposures</p>
+          </div>
+          <div class="topology-controls">
+            <button class="btn btn-secondary btn-sm" onclick="resetGraphView()">🎯 Center Graph</button>
+            <button class="btn btn-secondary btn-sm" onclick="togglePhysics()">⚛️ Pause Physics</button>
+          </div>
+        </div>
+
+        <div class="glass-panel graph-canvas-panel">
+          <canvas id="topology-canvas" width="1100" height="600"></canvas>
+          <div class="graph-legend">
+            <div class="legend-item"><span class="legend-dot dot-domain"></span> Target/Domain</div>
+            <div class="legend-item"><span class="legend-dot dot-ip"></span> IP Address</div>
+            <div class="legend-item"><span class="legend-dot dot-service"></span> Port / Service</div>
+            <div class="legend-item"><span class="legend-dot dot-vuln"></span> Confirmed Vulnerability</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 5: Vulnerabilities & Findings Matrix -->
+      <section class="view-panel" id="view-findings">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Vulnerabilities & Security Findings Matrix</h1>
+            <p class="view-subtitle">Triaged vulnerabilities, exposures, and configuration flaws</p>
+          </div>
+          <div class="filter-bar">
+            <select class="form-select form-select-sm" id="severity-filter">
+              <option value="all">All Severities</option>
+              <option value="CRITICAL">Critical Only</option>
+              <option value="HIGH">High Only</option>
+              <option value="MEDIUM">Medium Only</option>
+              <option value="LOW">Low & Info</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="glass-panel card-panel">
+          <div class="table-responsive">
+            <table class="data-table" id="findings-table">
+              <thead>
+                <tr>
+                  <th>Severity</th>
+                  <th>Finding Title</th>
+                  <th>Category</th>
+                  <th>Affected Endpoint</th>
+                  <th>CWE / OWASP</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="findings-tbody">
+                <tr><td colspan="6" class="text-center py-4 text-muted">No findings registered yet. Run an audit to populate this matrix.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 6: Nuclei Templates Library -->
+      <section class="view-panel" id="view-templates">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Nuclei & Community Templates Repository</h1>
+            <p class="view-subtitle">Browse all 18+ built-in declarative YAML vulnerability and CVE audit rules</p>
+          </div>
+          <div class="topbar-search" style="max-width: 320px;">
+            <input type="text" id="template-search-input" placeholder="Search templates by CVE, name, or tag...">
+          </div>
+        </div>
+
+        <div class="templates-grid" id="templates-grid">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Slide-Out Details Drawer (For Findings & Graph Nodes) -->
+  <div class="drawer-overlay" id="drawer-overlay" onclick="closeDrawer()"></div>
+  <div class="drawer" id="details-drawer">
+    <div class="drawer-header">
+      <h3 class="drawer-title" id="drawer-title">Finding Details</h3>
+      <button class="drawer-close" onclick="closeDrawer()">&times;</button>
+    </div>
+    <div class="drawer-body" id="drawer-body">
+      <!-- Dynamic Content -->
+    </div>
+  </div>
+
+  <script src="/static/dashboard.js"></script>
+</body>
+</html>

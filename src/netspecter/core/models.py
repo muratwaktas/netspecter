@@ -474,6 +474,9 @@ class NetSpecterReport(BaseModel):
     cloud_audit: Any | None = None
     tls_audit: Any | None = None
     secret_report: Any | None = None
+    secret_audit: Any | None = None
+    template_audit: Any | None = None
+    template_report: Any | None = None
     crypto_audit: Any | None = None
     all_findings: list[WebFinding] = Field(default_factory=list)
     web_audit: Any | None = Field(default=None, exclude=True)

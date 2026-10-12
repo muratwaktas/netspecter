@@ -13,6 +13,7 @@ from netspecter.cli.commands.ci import app as ci_app
 from netspecter.cli.commands.cloud import app as cloud_app
 from netspecter.cli.commands.crawl import run_crawl_command
 from netspecter.cli.commands.crypto import app as crypto_app
+from netspecter.cli.commands.dashboard import app as dashboard_app
 from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.distributed import app as cluster_app
 from netspecter.cli.commands.dns import run_dns_command
@@ -146,6 +147,16 @@ app.add_typer(
     surface_app,
     name="easm",
     help="External Attack Surface Management (EASM), Takeover Detection & Cyber Attack Graphs (alias).",
+)
+app.add_typer(
+    dashboard_app,
+    name="dashboard",
+    help="Launch interactive Web SOC Dashboard & Real-Time Telemetry Control Center.",
+)
+app.add_typer(
+    dashboard_app,
+    name="ui",
+    help="Launch interactive Web SOC Dashboard & Real-Time Telemetry Control Center (alias).",
 )
 app.command(
     name="full",

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from netspecter.core.models import NetSpecterReport, RiskSeverity
 
@@ -24,11 +25,8 @@ def severity_to_sarif_level(severity: RiskSeverity) -> str:
     return mapping.get(severity, "note")
 
 
-def export_sarif_report(report: NetSpecterReport, output_path: str | Path) -> str:
-    """Exports findings to a SARIF v2.1.0 JSON document."""
-    path = Path(output_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-
+def generate_sarif_dict(report: NetSpecterReport) -> dict[str, Any]:
+    """Generates the SARIF v2.1.0 JSON-compatible dictionary."""
     rules = []
     results = []
     seen_rules = set()
@@ -72,7 +70,7 @@ def export_sarif_report(report: NetSpecterReport, output_path: str | Path) -> st
             }
         )
 
-    sarif_doc = {
+    return {
         "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
         "version": "2.1.0",
         "runs": [
@@ -90,5 +88,21 @@ def export_sarif_report(report: NetSpecterReport, output_path: str | Path) -> st
         ],
     }
 
-    path.write_text(json.dumps(sarif_doc, indent=2), encoding="utf-8")
+
+def render_sarif_report(report: NetSpecterReport) -> str:
+    """Renders findings to a SARIF v2.1.0 formatted JSON string."""
+    sarif_doc = generate_sarif_dict(report)
+    return json.dumps(sarif_doc, indent=2)
+
+
+generate_sarif_report = render_sarif_report
+
+
+def export_sarif_report(report: NetSpecterReport, output_path: str | Path) -> str:
+    """Exports findings to a SARIF v2.1.0 JSON document on disk."""
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    sarif_str = render_sarif_report(report)
+    path.write_text(sarif_str, encoding="utf-8")
     return str(path.resolve())
