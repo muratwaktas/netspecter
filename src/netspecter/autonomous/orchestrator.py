@@ -1,0 +1,418 @@
+"""
+NetSpecter Autonomous Adaptive Security Orchestrator Kernel.
+Drives end-to-end autonomous penetration testing and threat modeling workflows,
+dynamically coordinating network probes, web security scanners, templates, and secret verifiers.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import socket
+import time
+from collections.abc import Callable
+from urllib.parse import urlparse
+
+import httpx
+
+from netspecter.autonomous.decision_engine import DecisionEngine
+from netspecter.autonomous.models import (
+    AutonomousDecision,
+    AutonomousPhase,
+    DecisionSeverity,
+    TargetContext,
+)
+from netspecter.cloud.engine import AsyncCloudAuditor
+from netspecter.core.models import NetSpecterReport, WebFinding
+from netspecter.crawler.engine import AsyncCrawlerEngine
+from netspecter.crypto.engine import AsyncTlsAuditor
+from netspecter.dns.engine import audit_dns_target
+from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
+from netspecter.scanner.probes.vuln_correlator import correlate_service_cves
+from netspecter.secrets.engine import AsyncSecretScanner
+from netspecter.secrets.verifier.registry import get_default_registry
+from netspecter.templates.loader import TemplateLoader
+from netspecter.templates.runner import TemplateEngine
+from netspecter.waf.engine import audit_waf_target
+from netspecter.web.disclosure import audit_information_disclosure
+
+logger = logging.getLogger("netspecter.autonomous.orchestrator")
+
+
+class AutonomousOrchestrator:
+    """Master autonomous security orchestrator coordinating all NetSpecter intelligence systems."""
+
+    def __init__(
+        self,
+        decision_engine: DecisionEngine | None = None,
+        on_decision: Callable[[AutonomousDecision], None] | None = None,
+        on_phase: Callable[[AutonomousPhase, str], None] | None = None,
+        on_finding: Callable[[WebFinding], None] | None = None,
+    ) -> None:
+        self.decision_engine = decision_engine or DecisionEngine()
+        self.on_decision = on_decision
+        self.on_phase = on_phase
+        self.on_finding = on_finding
+
+    def _notify_decision(self, decision: AutonomousDecision) -> None:
+        if self.on_decision:
+            try:
+                self.on_decision(decision)
+            except Exception:
+                pass
+
+    def _notify_phase(self, phase: AutonomousPhase, desc: str) -> None:
+        if self.on_phase:
+            try:
+                self.on_phase(phase, desc)
+            except Exception:
+                pass
+
+    def _notify_finding(self, finding: WebFinding) -> None:
+        if self.on_finding:
+            try:
+                self.on_finding(finding)
+            except Exception:
+                pass
+
+    async def execute(
+        self,
+        target: str,
+        concurrency: int = 150,
+        timeout: float = 3.0,
+        active_cloud_audit: bool = True,
+        active_templates: bool = True,
+    ) -> tuple[TargetContext, NetSpecterReport]:
+        """
+        Executes autonomous multi-phase security evaluation against target.
+        Returns the finalized TargetContext and consolidated NetSpecterReport.
+        """
+        start_time = time.perf_counter()
+        clean_target = target.strip()
+        if clean_target.startswith(("http://", "https://")):
+            parsed_u = urlparse(clean_target)
+            clean_target = parsed_u.netloc.split(":")[0]
+
+        context = TargetContext(raw_target=clean_target)
+        report = NetSpecterReport(target=clean_target, scan_type="autonomous")
+
+        # -------------------------------------------------------------
+        # Phase 1: Target Profiling & DNS / Reverse IP Resolution
+        # -------------------------------------------------------------
+        self._notify_phase(
+            AutonomousPhase.RECON_IP_DISCOVERY,
+            f"Analyzing target '{clean_target}' and resolving network routing identity...",
+        )
+        init_decisions = self.decision_engine.evaluate_initial_target(clean_target, context)
+        for d in init_decisions:
+            self._notify_decision(d)
+
+        # Resolve IP Address
+        resolved_ip = ""
+        try:
+            resolved_ip = socket.gethostbyname(clean_target)
+            context.resolved_ip = resolved_ip
+        except Exception as e:
+            logger.warning("DNS resolution failed for %s: %s", clean_target, e)
+            context.resolved_ip = clean_target if context.is_ip_input else ""
+
+        # If IP input, attempt Reverse DNS PTR lookup
+        if context.is_ip_input and context.resolved_ip:
+            try:
+                host_info = socket.gethostbyaddr(context.resolved_ip)
+                if host_info and host_info[0]:
+                    ptr_hostname = host_info[0]
+                    context.resolved_hostname = ptr_hostname
+                    context.discovered_domains.append(ptr_hostname)
+                    d_ptr = context.add_decision(
+                        phase=AutonomousPhase.RECON_IP_DISCOVERY,
+                        trigger=f"Reverse DNS (PTR) mapped {context.resolved_ip} to '{ptr_hostname}'",
+                        action="Incorporate PTR hostname into target scope & web candidates",
+                        reason="Reverse lookup identifies virtual hosts and organizational domain infrastructure",
+                        severity=DecisionSeverity.NOTICE,
+                    )
+                    self._notify_decision(d_ptr)
+            except Exception:
+                pass
+        else:
+            context.discovered_domains.append(clean_target)
+
+        # DNS Zone Transfer and Recon if domain is available
+        primary_domain = context.discovered_domains[0] if context.discovered_domains else None
+        if primary_domain and not re.match(r"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$", primary_domain):
+            try:
+                dns_rep, dns_findings = await audit_dns_target(
+                    primary_domain,
+                    enumerate_subdomains=False,
+                    check_zone_transfer=True,
+                    timeout=timeout,
+                )
+                report.dns_audit = dns_rep
+                for f in dns_findings:
+                    context.all_findings.append(f)
+                    self._notify_finding(f)
+            except Exception as e:
+                logger.debug("DNS recon error on %s: %s", primary_domain, e)
+
+        # -------------------------------------------------------------
+        # Phase 2: Adaptive Port Scan & Deep Protocol Fingerprinting
+        # -------------------------------------------------------------
+        self._notify_phase(
+            AutonomousPhase.PORT_SERVICE_ENUM,
+            f"Probing open ports on {context.resolved_ip} with deep ZGrab2/NSE handshakes...",
+        )
+        target_scan_ip = context.resolved_ip or clean_target
+        ports_to_probe = parse_port_range("top100")
+
+        host_finding = await scan_host_ports(
+            ip=target_scan_ip,
+            ports=ports_to_probe,
+            concurrency=concurrency,
+            timeout=timeout,
+            grab_banner=True,
+            deep_probe=True,
+        )
+        context.host_finding = host_finding
+        context.open_ports = host_finding.open_ports
+        report.hosts = [host_finding]
+
+        for p in host_finding.open_ports:
+            context.services[p.port] = p.service
+            if p.service and p.service.cves:
+                _, srv_findings = correlate_service_cves(
+                    service_name=p.service.name,
+                    product=p.service.product,
+                    version=p.service.version,
+                    target_ip=target_scan_ip,
+                    port=p.port,
+                    metadata=p.service.metadata,
+                )
+                for f in srv_findings:
+                    context.all_findings.append(f)
+                    self._notify_finding(f)
+
+        # Evaluate open ports and deduce next targeted steps
+        port_decisions = self.decision_engine.evaluate_open_services(context)
+        for d in port_decisions:
+            self._notify_decision(d)
+
+        # -------------------------------------------------------------
+        # Phase 3: Perimeter WAF, TLS & SAN Harvesting
+        # -------------------------------------------------------------
+        if context.primary_web_url:
+            self._notify_phase(
+                AutonomousPhase.PERIMETER_WAF_TLS,
+                f"Auditing perimeter shields and TLS certificates on {context.primary_web_url}...",
+            )
+
+            # Audit TLS & Extract SANs if HTTPS
+            if context.primary_web_url.startswith("https://"):
+                try:
+                    tls_auditor = AsyncTlsAuditor(timeout=timeout)
+                    parsed_w = urlparse(context.primary_web_url)
+                    host_for_tls = parsed_w.hostname or clean_target
+                    tls_port = parsed_w.port or 443
+
+                    tls_rep = await tls_auditor.audit(host_for_tls, port_override=tls_port)
+                    report.tls_audit = tls_rep
+                    if tls_rep and tls_rep.certificate and tls_rep.certificate.subject_alt_names:
+                        san_decisions = self.decision_engine.evaluate_tls_sans(
+                            tls_rep.certificate.subject_alt_names, context
+                        )
+                        for d in san_decisions:
+                            self._notify_decision(d)
+                except Exception as e:
+                    logger.debug("TLS audit error on %s: %s", context.primary_web_url, e)
+
+            # Audit WAF / Perimeter Shields
+            try:
+                waf_rep, waf_findings = await audit_waf_target(
+                    context.primary_web_url,
+                    active_probes=True,
+                    timeout=timeout,
+                )
+                report.waf_audit = waf_rep
+                if waf_rep.detected:
+                    context.detected_waf = waf_rep.primary_waf
+                for f in waf_findings:
+                    context.all_findings.append(f)
+                    self._notify_finding(f)
+            except Exception as e:
+                logger.debug("WAF audit error on %s: %s", context.primary_web_url, e)
+
+        # -------------------------------------------------------------
+        # Phase 4: Attack Surface Crawling & Tech Fingerprinting
+        # -------------------------------------------------------------
+        if context.primary_web_url:
+            self._notify_phase(
+                AutonomousPhase.ATTACK_SURFACE_CRAWL,
+                f"Spidering endpoints and sensitive disclosures on {context.primary_web_url}...",
+            )
+
+            crawled_headers: dict[str, str] = {}
+            body_sample = ""
+            try:
+                async with httpx.AsyncClient(verify=False, timeout=timeout) as client:
+                    resp = await client.get(context.primary_web_url, follow_redirects=True)
+                    crawled_headers = dict(resp.headers)
+                    body_sample = resp.text[:4000]
+            except Exception as e:
+                logger.debug("Initial probe error on %s: %s", context.primary_web_url, e)
+
+            try:
+                crawler = AsyncCrawlerEngine(
+                    target_url=context.primary_web_url,
+                    max_depth=2,
+                    max_urls=15,
+                    concurrency=6,
+                    timeout=timeout,
+                    probe_apis=True,
+                )
+                crawl_rep = await crawler.crawl()
+                report.crawl_audit = crawl_rep
+                context.crawled_urls = [ep.url for ep in crawl_rep.endpoints]
+                for f in crawl_rep.findings:
+                    context.all_findings.append(f)
+                    self._notify_finding(f)
+            except Exception as e:
+                logger.debug("Crawl error on %s: %s", context.primary_web_url, e)
+
+            # Audit sensitive paths & disclosure files (.env, .git, robots.txt, etc.)
+            disclosed_paths: list[str] = []
+            try:
+                async with httpx.AsyncClient(verify=False, timeout=timeout) as client:
+                    disclosure_findings = await audit_information_disclosure(
+                        client,
+                        context.primary_web_url,
+                    )
+                for f in disclosure_findings:
+                    context.all_findings.append(f)
+                    self._notify_finding(f)
+                    if f.endpoint:
+                        disclosed_paths.append(f.endpoint)
+                context.disclosed_files = disclosed_paths
+            except Exception as e:
+                logger.debug("Disclosure audit error on %s: %s", context.primary_web_url, e)
+
+            # Technology Stack Evaluation
+            tech_decisions = self.decision_engine.evaluate_tech_stack_and_crawl(
+                headers=crawled_headers,
+                disclosed_paths=disclosed_paths,
+                body_sample=body_sample,
+                context=context,
+            )
+            for d in tech_decisions:
+                self._notify_decision(d)
+
+        # -------------------------------------------------------------
+        # Phase 5: Context-Aware Targeted Vulnerability Probing (Nuclei Templates)
+        # -------------------------------------------------------------
+        if context.primary_web_url and active_templates:
+            self._notify_phase(
+                AutonomousPhase.TARGETED_VULN_AUDIT,
+                "Selecting & firing targeted security templates matching identified technology stack...",
+            )
+            tags = self.decision_engine.select_vulnerability_templates(context)
+            d_tpl = context.add_decision(
+                phase=AutonomousPhase.TARGETED_VULN_AUDIT,
+                trigger=f"Technology Profile: {', '.join(context.detected_technologies) or 'Standard Web'}",
+                action=f"Filter and execute security templates matching tags: [{', '.join(tags)}]",
+                reason="Targeted template execution prevents blind brute-forcing and focuses high-impact exploits",
+                severity=DecisionSeverity.TRIGGER,
+            )
+            self._notify_decision(d_tpl)
+
+            try:
+                all_templates = TemplateLoader.load_builtin_templates()
+                filtered = TemplateLoader.filter_templates(all_templates, tags=tags)
+                if filtered:
+                    engine = TemplateEngine(
+                        base_url=context.primary_web_url,
+                        templates=filtered,
+                        concurrency=8,
+                        timeout=timeout,
+                    )
+                    tpl_rep = await engine.run()
+                    report.template_audit = tpl_rep
+                    for f in tpl_rep.findings:
+                        context.all_findings.append(f)
+                        self._notify_finding(f)
+            except Exception as e:
+                logger.debug("Template engine error on %s: %s", context.primary_web_url, e)
+
+        # -------------------------------------------------------------
+        # Phase 6: Hunt & Live Verify Exposed Credentials
+        # -------------------------------------------------------------
+        self._notify_phase(
+            AutonomousPhase.SECRET_LIVE_VERIFY,
+            "Scanning attack surface artifacts for exposed API keys and verifying against live APIs...",
+        )
+        try:
+            if context.primary_web_url:
+                secret_scanner = AsyncSecretScanner(
+                    target=context.primary_web_url,
+                    crawl_report=report.crawl_audit,
+                    concurrency=8,
+                    timeout=timeout,
+                )
+                sec_rep = await secret_scanner.run()
+                report.secret_report = sec_rep
+                raw_findings = sec_rep.findings
+
+                if raw_findings:
+                    context.discovered_secrets = raw_findings
+                    d_sec = context.add_decision(
+                        phase=AutonomousPhase.SECRET_LIVE_VERIFY,
+                        trigger=f"Identified {len(raw_findings)} potential secret token(s) across web responses",
+                        action="Submit tokens to SecretVerifierRegistry for non-destructive live API validation",
+                        reason="Live validation confirms real-world exploitation impact and eliminates false positives",
+                        severity=DecisionSeverity.CRITICAL,
+                    )
+                    self._notify_decision(d_sec)
+
+                    verifier_registry = get_default_registry()
+                    verified = await verifier_registry.verify_findings_batch(raw_findings)
+                    context.verified_secrets = verified
+
+                    for s in verified:
+                        f = s.to_web_finding()
+                        context.all_findings.append(f)
+                        self._notify_finding(f)
+        except Exception as e:
+            logger.debug("Secret hunting error on %s: %s", clean_target, e)
+
+        # -------------------------------------------------------------
+        # Phase 7: Multi-Cloud Bucket Exposure
+        # -------------------------------------------------------------
+        if active_cloud_audit:
+            self._notify_phase(
+                AutonomousPhase.CLOUD_BUCKET_AUDIT,
+                "Testing public cloud storage buckets (S3/GCS/Azure) matching organizational identity...",
+            )
+            brand_candidate = clean_target.split(".")[0] if "." in clean_target else clean_target
+            if len(brand_candidate) >= 3 and not brand_candidate.isdigit():
+                try:
+                    cloud_auditor = AsyncCloudAuditor()
+                    cloud_rep = await cloud_auditor.audit(
+                        target=brand_candidate,
+                        check_buckets=True,
+                        check_containers=False,
+                        check_imds=False,
+                    )
+                    report.cloud_audit = cloud_rep
+                    context.bucket_findings = cloud_rep.public_buckets
+                    for cf in cloud_rep.all_findings:
+                        wf = cf.to_web_finding()
+                        context.all_findings.append(wf)
+                        self._notify_finding(wf)
+                except Exception as e:
+                    logger.debug("Cloud bucket audit error on %s: %s", brand_candidate, e)
+
+        # -------------------------------------------------------------
+        # Phase 8: Consolidation & Executive Summary
+        # -------------------------------------------------------------
+        self._notify_phase(AutonomousPhase.CONSOLIDATION, "Compiling multi-vector assessment matrix and scoring risks...")
+        report.duration_seconds = round(time.perf_counter() - start_time, 2)
+        report.calculate_summary()
+
+        return context, report

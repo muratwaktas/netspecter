@@ -9,6 +9,7 @@ import typer
 
 from netspecter.cli.commands.api import app as api_app
 from netspecter.cli.commands.audit import run_audit_command
+from netspecter.cli.commands.auto import run_auto_command
 from netspecter.cli.commands.ci import app as ci_app
 from netspecter.cli.commands.cloud import app as cloud_app
 from netspecter.cli.commands.crawl import run_crawl_command
@@ -162,6 +163,10 @@ app.command(
     name="full",
     help="Execute complete automated workflow: DNS -> WAF -> Crawl -> Host -> Ports -> Web Audits -> Report.",
 )(run_full_pipeline_command)
+app.command(
+    name="auto",
+    help="Autonomous security scanner: adaptive profiling, heuristic attack paths, and targeted exploits.",
+)(run_auto_command)
 
 
 if __name__ == "__main__":
