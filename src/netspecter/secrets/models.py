@@ -12,6 +12,7 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 
 from netspecter.core.models import RiskSeverity, WebFinding
+from netspecter.secrets.verifier.models import VerificationResult, VerificationStatus
 
 
 class SecretCategory(StrEnum):
@@ -46,16 +47,44 @@ class SecretFinding(BaseModel):
     remediation: str = "Revoke exposed credentials immediately and purge from git history."
     cwe_id: str = "CWE-798"
 
+    # Active Live Verification attributes
+    is_verified: bool = False
+    verification_status: VerificationStatus | None = None
+    verification_details: VerificationResult | None = None
+
+    @property
+    def is_live_valid(self) -> bool:
+        """Whether this secret has been actively tested and confirmed operational."""
+        return self.is_verified and self.verification_status == VerificationStatus.VALID
+
     def to_web_finding(self) -> WebFinding:
-        """Convert secret finding to standard NetSpecter WebFinding."""
+        """Convert secret finding to standard NetSpecter WebFinding with live verification badges."""
+        filename = self.source_url.split("/")[-1] or self.source_url
+        effective_severity = RiskSeverity.CRITICAL if self.is_live_valid else self.severity
+
+        if self.is_live_valid:
+            title = f"[VERIFIED LIVE] Exposed {self.rule_name} in {filename}"
+        elif self.is_verified and self.verification_status:
+            title = f"[{self.verification_status.badge}] Exposed {self.rule_name} in {filename}"
+        else:
+            title = f"Exposed {self.rule_name} in {filename}"
+
+        evidence_lines = [
+            f"Masked Match: {self.masked_secret} | Shannon Entropy: {self.entropy:.2f}",
+        ]
+        if self.verification_details:
+            evidence_lines.append(f"Live Verification: {self.verification_details.summary_line()}")
+        if self.context_snippet:
+            evidence_lines.append(f"Snippet: {self.context_snippet}")
+
         return WebFinding(
             id=self.id,
             category=f"Secret Leak - {self.category.value}",
-            title=f"Exposed {self.rule_name} in {self.source_url.split('/')[-1] or self.source_url}",
-            severity=self.severity,
+            title=title,
+            severity=effective_severity,
             endpoint=self.source_url,
             description=self.description,
-            evidence=f"Masked Match: {self.masked_secret} | Shannon Entropy: {self.entropy:.2f}\nSnippet: {self.context_snippet}",
+            evidence="\n".join(evidence_lines),
             remediation=self.remediation,
             owasp_tag="A05:2021-Security Misconfiguration",
             cwe_id=self.cwe_id,

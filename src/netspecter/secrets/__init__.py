@@ -17,15 +17,27 @@ from netspecter.secrets.models import (
     SecretScanReport,
 )
 from netspecter.secrets.signatures import SECRET_RULES, SecretRule
+from netspecter.secrets.verifier import (
+    BaseSecretVerifier,
+    SecretVerifierRegistry,
+    VerificationResult,
+    VerificationStatus,
+    get_default_registry,
+)
 
 __all__ = [
     "AsyncSecretScanner",
+    "BaseSecretVerifier",
     "SECRET_RULES",
     "SecretCategory",
     "SecretFinding",
     "SecretRule",
     "SecretScanReport",
+    "SecretVerifierRegistry",
+    "VerificationResult",
+    "VerificationStatus",
     "calculate_shannon_entropy",
+    "get_default_registry",
     "is_high_entropy",
     "luhn_checksum",
     "mask_secret",

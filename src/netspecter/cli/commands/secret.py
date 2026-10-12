@@ -95,6 +95,13 @@ def scan_secrets_command(
             max=10,
         ),
     ] = 2,
+    verify: Annotated[
+        bool,
+        typer.Option(
+            "--verify/--no-verify",
+            help="Perform active, non-destructive live API verification of discovered secrets against provider endpoints",
+        ),
+    ] = False,
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save interactive HTML report")
     ] = None,
@@ -135,15 +142,23 @@ def scan_secrets_command(
             )
 
     # 2. Secret Scanning Engine Execution
-    console.print(
-        "\n[cyan][*] Auditing assets for exposed cloud credentials, private keys, and SaaS tokens...[/cyan]"
+    audit_label = (
+        "Auditing assets & actively verifying live credentials against cloud APIs..."
+        if verify
+        else "Auditing assets for exposed cloud credentials, private keys, and SaaS tokens..."
     )
+    console.print(f"\n[cyan][*] {audit_label}[/cyan]")
     with Progress(
         SpinnerColumn(spinner_name="dots"),
         TextColumn("[progress.description]{task.description}"),
         console=console,
     ) as progress:
-        task = progress.add_task("Evaluating high-precision regex & Shannon entropy...", total=None)
+        task_msg = (
+            "Evaluating signatures, Shannon entropy & live canary verifiers..."
+            if verify
+            else "Evaluating high-precision regex & Shannon entropy..."
+        )
+        task = progress.add_task(task_msg, total=None)
         scanner = AsyncSecretScanner(
             target=target,
             crawl_report=crawl_report,
@@ -153,6 +168,7 @@ def scan_secrets_command(
             proxy=proxy,
             http2=http2,
             retries=retries,
+            verify=verify,
         )
         report = asyncio.run(scanner.run())
         progress.update(task, completed=True)
@@ -188,3 +204,9 @@ def scan_secrets_command(
     if output_sarif:
         export_sarif_report(netspecter_report, output_sarif)
         console.print(f"[green][+] GitHub SARIF report saved to:[/green] {output_sarif}")
+
+
+# Register hunt command as alias for scan
+app.command("hunt", help="Hunt for exposed secrets with optional active live verification.")(
+    scan_secrets_command
+)

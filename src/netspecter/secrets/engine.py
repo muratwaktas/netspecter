@@ -18,12 +18,13 @@ from netspecter.core.models import CrawlAuditReport
 from netspecter.secrets.entropy import calculate_shannon_entropy, mask_secret
 from netspecter.secrets.models import SecretCategory, SecretFinding, SecretScanReport
 from netspecter.secrets.signatures import DUMMY_SECRET_BLOCKLIST, SECRET_RULES
+from netspecter.secrets.verifier.registry import SecretVerifierRegistry, get_default_registry
 
 logger = logging.getLogger("netspecter.secrets.engine")
 
 
 class AsyncSecretScanner:
-    """High-concurrency secret and credential detection engine."""
+    """High-concurrency secret and credential detection engine with active verification support."""
 
     def __init__(
         self,
@@ -37,6 +38,8 @@ class AsyncSecretScanner:
         http2: bool = True,
         retries: int = 2,
         transport: httpx.AsyncBaseTransport | None = None,
+        verify: bool = False,
+        verifier_registry: SecretVerifierRegistry | None = None,
     ) -> None:
         self.target = target
         self.crawl_report = crawl_report
@@ -48,6 +51,8 @@ class AsyncSecretScanner:
         self.http2 = http2
         self.retries = retries
         self.transport = transport
+        self.verify = verify
+        self.verifier_registry = verifier_registry
 
     def scan_text(self, content: str, source_url: str) -> list[SecretFinding]:
         """
@@ -210,6 +215,22 @@ class AsyncSecretScanner:
                 content = p.read_text(encoding="utf-8", errors="ignore")
                 findings = self.scan_text(content, str(p.resolve()))
                 total_scanned = 1
+
+                # Optional Live Verification for local file findings
+                if self.verify and findings:
+                    registry = self.verifier_registry or get_default_registry()
+                    verify_client = create_http_client(
+                        timeout=self.timeout,
+                        proxy=self.proxy,
+                        http2=self.http2,
+                        transport=self.transport,
+                    )
+                    async with verify_client:
+                        findings = await registry.verify_findings_batch(
+                            findings,
+                            concurrency=self.concurrency,
+                            client=verify_client,
+                        )
             except Exception as e:
                 logger.error("Error reading local file %s: %s", p, e)
             elapsed = time.perf_counter() - start_time
@@ -259,6 +280,22 @@ class AsyncSecretScanner:
             if key not in seen:
                 seen.add(key)
                 unique_findings.append(f)
+
+        # Optional Live Verification for discovered remote findings
+        if self.verify and unique_findings:
+            registry = self.verifier_registry or get_default_registry()
+            verify_client = create_http_client(
+                timeout=self.timeout,
+                proxy=self.proxy,
+                http2=self.http2,
+                transport=self.transport,
+            )
+            async with verify_client:
+                unique_findings = await registry.verify_findings_batch(
+                    unique_findings,
+                    concurrency=self.concurrency,
+                    client=verify_client,
+                )
 
         elapsed = time.perf_counter() - start_time
         return SecretScanReport(

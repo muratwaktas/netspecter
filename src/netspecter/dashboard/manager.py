@@ -287,21 +287,34 @@ class ScanManager:
                         target=base_url,
                         crawl_report=crawl_report,
                         concurrency=request.concurrency,
+                        verify=True,
                     )
                     secret_report = await secret_scanner.scan()
                     report.secret_audit = secret_report
 
                     for sec in secret_report.findings:
+                        web_f = sec.to_web_finding()
+                        report.all_findings.append(web_f)
+
+                        log_msg = f"⚠️ LEAKED CREDENTIAL: {sec.rule_name} ({sec.category.value})"
+                        if sec.is_live_valid and sec.verification_details:
+                            log_msg = f"🚨 [LIVE VERIFIED] {sec.rule_name}: {sec.verification_details.summary_line()}"
+
                         await self.emit_log(
                             scan_id,
-                            f"⚠️ LEAKED CREDENTIAL: {sec.rule_name} ({sec.category.value})",
+                            log_msg,
                             "ERROR" if sec.severity in (RiskSeverity.CRITICAL, RiskSeverity.HIGH) else "WARNING",
                             "Secrets",
+                        )
+                        await self.broadcast_event(
+                            scan_id,
+                            "finding",
+                            {"id": sec.id, "title": web_f.title, "severity": sec.severity.value},
                         )
 
                     await self.emit_log(
                         scan_id,
-                        f"Secret audit finished. Discovered {len(secret_report.findings)} potential credential leaks.",
+                        f"Secret audit finished. Discovered {len(secret_report.findings)} credential leaks.",
                         "SUCCESS",
                         "Secrets",
                     )

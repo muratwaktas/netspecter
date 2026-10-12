@@ -35,6 +35,7 @@ from netspecter.crypto.models import (
 from netspecter.distributed.models import DistributedJobReport, ScanTask, WorkerNode
 from netspecter.exploit.models import ExploitVerificationResult, VulnerabilityChain
 from netspecter.secrets.models import SecretFinding
+from netspecter.secrets.verifier.models import VerificationStatus
 from netspecter.surface.models import (
     AsnRecord,
     AttackSurfaceGraph,
@@ -620,13 +621,16 @@ def render_api_audit_summary_table(report: ApiAuditReport) -> None:
 
 
 def render_secrets_table(findings: list[SecretFinding]) -> None:
-    """Renders a styled table detailing all discovered leaked credentials and secrets."""
+    """Renders a styled table detailing all discovered leaked credentials and secrets with live verification telemetry."""
     if not findings:
         console.print("[bold green]✔ No leaked secrets or credentials discovered.[/bold green]")
         return
 
+    has_verification = any(f.is_verified for f in findings)
+    title_suffix = " (Active Live Verification)" if has_verification else ""
+
     table = Table(
-        title=f"🔑 Exposed Secrets & Credentials ({len(findings)} discovered)",
+        title=f"🔑 Exposed Secrets & Credentials ({len(findings)} discovered){title_suffix}",
         border_style="red",
     )
     table.add_column("Severity", justify="center")
@@ -634,6 +638,8 @@ def render_secrets_table(findings: list[SecretFinding]) -> None:
     table.add_column("Category", style="yellow")
     table.add_column("Masked Match", style="bold red")
     table.add_column("Entropy", style="cyan", justify="right")
+    if has_verification:
+        table.add_column("Live Verification", justify="center")
     table.add_column("Source Location / Line", style="dim white")
 
     for f in findings:
@@ -645,17 +651,63 @@ def render_secrets_table(findings: list[SecretFinding]) -> None:
             else "yellow"
         )
         source_desc = f"{f.source_url.split('/')[-1] or f.source_url}:{f.line_number or 1}"
-        table.add_row(
+
+        row_items: list[str | Text] = [
             Text(f.severity.value, style=sev_style),
             f.rule_name,
             f.category.value if hasattr(f.category, "value") else str(f.category),
             f.masked_secret,
             f"{f.entropy:.2f}",
-            source_desc,
-        )
+        ]
+
+        if has_verification:
+            if f.is_live_valid:
+                status_text = "[bold green]✔ VALID (LIVE)[/bold green]"
+            elif f.verification_status == VerificationStatus.REVOKED:
+                status_text = "[red]✘ REVOKED[/red]"
+            elif f.verification_status == VerificationStatus.INVALID:
+                status_text = "[dim red]✘ INVALID[/dim red]"
+            elif f.verification_status == VerificationStatus.RATE_LIMITED:
+                status_text = "[yellow]⏳ RATE LIMITED[/yellow]"
+            elif f.verification_status == VerificationStatus.UNVERIFIABLE:
+                status_text = "[dim cyan]UNVERIFIABLE[/dim cyan]"
+            else:
+                status_text = "[dim]-[/dim]"
+            row_items.append(status_text)
+
+        row_items.append(source_desc)
+        table.add_row(*row_items)
 
     console.print()
     console.print(table)
+
+    # If any credentials are confirmed live and operational, render dedicated alert panel
+    live_findings = [f for f in findings if f.is_live_valid and f.verification_details]
+    if live_findings:
+        live_table = Table(
+            title=f"🚨 [bold red]CRITICAL: {len(live_findings)} Confirmed Operational Live Credential(s)![/bold red]",
+            border_style="bold red",
+        )
+        live_table.add_column("Provider", style="bold white")
+        live_table.add_column("Attributed Identity / ARN", style="bold green")
+        live_table.add_column("Account / Team", style="cyan")
+        live_table.add_column("Granted Scopes", style="yellow")
+        live_table.add_column("Latency", justify="right", style="dim")
+
+        for lf in live_findings:
+            det = lf.verification_details
+            if det:
+                scopes_str = ", ".join(det.scopes) if det.scopes else "Full Access / Default"
+                live_table.add_row(
+                    det.provider,
+                    det.identity or "Authenticated Principal",
+                    det.account_id or det.organization or "-",
+                    scopes_str,
+                    f"{det.response_time_ms:.1f}ms",
+                )
+
+        console.print()
+        console.print(live_table)
 
 
 def render_bucket_findings_table(buckets: list[BucketFinding]) -> None:
