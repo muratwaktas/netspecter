@@ -199,6 +199,24 @@ class AutonomousOrchestrator:
         for d in port_decisions:
             self._notify_decision(d)
 
+        # Deep Enterprise Network & Active Directory Audit (SMB, LDAP, Kerberos, RDP, SNMP)
+        enterprise_ports = {445, 139, 389, 636, 88, 3389, 161}
+        if any(p in context.open_ports for p in enterprise_ports):
+            self._notify_phase(
+                AutonomousPhase.PORT_SERVICE_ENUM,
+                f"Engaging Deep Enterprise Network & Active Directory Auditor against {clean_target}...",
+            )
+            try:
+                from netspecter.audit.network.engine import AsyncNetworkAuditor
+
+                net_auditor = AsyncNetworkAuditor(timeout=timeout)
+                net_rep = await net_auditor.audit_host(clean_target)
+                for f in net_rep.to_web_findings():
+                    context.all_findings.append(f)
+                    self._notify_finding(f)
+            except Exception as e:
+                logger.debug("Network audit error: %s", e)
+
         # -------------------------------------------------------------
         # Phase 3: Perimeter WAF, TLS & SAN Harvesting
         # -------------------------------------------------------------

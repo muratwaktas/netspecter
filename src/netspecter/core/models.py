@@ -228,6 +228,7 @@ class WebFinding(BaseModel):
     title: str
     severity: RiskSeverity
     endpoint: str = "/"
+    parameter: str | None = None
     description: str = ""
     evidence: str | None = None
     remediation: str = "Review and remediate finding."

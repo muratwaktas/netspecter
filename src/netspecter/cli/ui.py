@@ -14,6 +14,7 @@ from rich.table import Table
 from rich.text import Text
 
 from netspecter.api.models import ApiAuditReport
+from netspecter.audit.network.models import NetworkAuditReport
 from netspecter.ci.models import GateEvaluationResult
 from netspecter.ci.precommit import PrecommitScanResult
 from netspecter.cloud.models import BucketFinding, CloudAuditReport, CloudFinding
@@ -35,6 +36,7 @@ from netspecter.crypto.models import (
 from netspecter.distributed.models import DistributedJobReport, ScanTask, WorkerNode
 from netspecter.exploit.metasploit.models import MsfModule, MsfSession
 from netspecter.exploit.models import ExploitVerificationResult, VulnerabilityChain
+from netspecter.oob.models import OobFinding, OobInteraction, OobSession
 from netspecter.secrets.models import SecretFinding
 from netspecter.secrets.verifier.models import VerificationStatus
 from netspecter.surface.models import (
@@ -1572,4 +1574,221 @@ def render_msf_sessions_table(sessions: list[MsfSession]) -> None:
 
     console.print()
     console.print(table)
+
+
+def render_network_audit_report(report: NetworkAuditReport) -> None:
+    """Renders consolidated enterprise network and Active Directory audit results."""
+    # Summary Header Panel
+    vuln_color = "red" if report.total_vulnerabilities > 0 else "green"
+    summary_text = Text()
+    summary_text.append(f"TARGET HOST:       {report.target}\n", style="bold cyan")
+    summary_text.append(f"AUDIT DURATION:    {report.duration_seconds}s\n", style="white")
+    summary_text.append(
+        f"VULNERABILITIES:   {report.total_vulnerabilities}\n",
+        style=f"bold {vuln_color}",
+    )
+
+    console.print(
+        Panel(
+            summary_text,
+            title="🏢 [bold cyan]ENTERPRISE NETWORK & ACTIVE DIRECTORY AUDIT[/bold cyan]",
+            border_style=vuln_color,
+            expand=False,
+        )
+    )
+
+    # 1. SMB Table
+    if report.smb_findings:
+        table = Table(title="📁 SMB / Samba Protocol Posture (Port 445)", border_style="cyan")
+        table.add_column("Host", style="cyan")
+        table.add_column("SMBv1", justify="center")
+        table.add_column("Signing Required", justify="center")
+        table.add_column("NTLM Relay", justify="center")
+        table.add_column("MS17-010", justify="center")
+        table.add_column("SMBGhost", justify="center")
+        table.add_column("Null Session", justify="center")
+        table.add_column("Accessible Shares", style="yellow")
+
+        for s in report.smb_findings:
+            table.add_row(
+                f"{s.host}:{s.port}",
+                "[bold red]YES[/bold red]" if s.smb_v1_enabled else "[green]NO[/green]",
+                "[green]ENFORCED[/green]" if s.signing_required else "[bold red]DISABLED[/bold red]",
+                "[bold red]VULNERABLE[/bold red]" if s.ntlm_relay_vulnerable else "[green]SAFE[/green]",
+                "[bold red]VULNERABLE[/bold red]" if s.ms17_010_vulnerable else "[green]CLEAN[/green]",
+                "[bold red]VULNERABLE[/bold red]" if s.smbghost_vulnerable else "[green]CLEAN[/green]",
+                "[bold red]ALLOWED[/bold red]" if s.null_session_allowed else "[green]DENIED[/green]",
+                ", ".join(s.accessible_shares) if s.accessible_shares else "-",
+            )
+        console.print()
+        console.print(table)
+
+    # 2. LDAP Table
+    if report.ldap_findings:
+        table = Table(title="🌳 Active Directory LDAP Directory Service (Port 389/636)", border_style="blue")
+        table.add_column("Host", style="cyan")
+        table.add_column("SSL", justify="center")
+        table.add_column("Anon Bind", justify="center")
+        table.add_column("Default Naming Context", style="bold white")
+        table.add_column("Domain / Forest Level", style="yellow")
+        table.add_column("SASL Mechs", style="dim")
+
+        for ld in report.ldap_findings:
+            table.add_row(
+                f"{ld.host}:{ld.port}",
+                "[green]YES[/green]" if ld.ssl else "[yellow]NO[/yellow]",
+                "[bold red]ALLOWED[/bold red]" if ld.anonymous_bind_allowed else "[green]DENIED[/green]",
+                ld.default_naming_context or "-",
+                f"{ld.domain_functionality} / {ld.forest_functionality}" if ld.domain_functionality else "-",
+                ", ".join(ld.supported_sasl_mechanisms[:3]) if ld.supported_sasl_mechanisms else "-",
+            )
+        console.print()
+        console.print(table)
+
+    # 3. Kerberos Table
+    if report.kerberos_findings:
+        table = Table(title="🛡️ Active Directory Kerberos KDC (Port 88)", border_style="magenta")
+        table.add_column("Host", style="cyan")
+        table.add_column("Realm", style="bold yellow")
+        table.add_column("AS-REP Roastable Users", style="bold red")
+        table.add_column("Pre-Auth Enforced Users", style="green")
+        table.add_column("User Enum Signal", justify="center")
+
+        for k in report.kerberos_findings:
+            table.add_row(
+                f"{k.host}:{k.port}",
+                k.realm or "-",
+                ", ".join(k.asrep_roastable_accounts) if k.asrep_roastable_accounts else "[dim]None[/dim]",
+                ", ".join(k.preauth_required_accounts[:5]) if k.preauth_required_accounts else "-",
+                "[bold red]POSSIBLE[/bold red]" if k.user_enumeration_possible else "[dim]No[/dim]",
+            )
+        console.print()
+        console.print(table)
+
+    # 4. RDP Table
+    if report.rdp_findings:
+        table = Table(title="🖥️ Remote Desktop Protocol (RDP Port 3389)", border_style="bright_blue")
+        table.add_column("Host", style="cyan")
+        table.add_column("NLA Required", justify="center")
+        table.add_column("Weak Encryption", justify="center")
+        table.add_column("BlueKeep CVE-2019-0708", justify="center")
+        table.add_column("Certificate CN / Subject", style="white")
+
+        for r in report.rdp_findings:
+            table.add_row(
+                f"{r.host}:{r.port}",
+                "[green]YES[/green]" if r.nla_required else "[bold red]NO (CredSSP Optional)[/bold red]",
+                "[bold red]ALLOWED[/bold red]" if r.weak_encryption_allowed else "[green]BLOCKED[/green]",
+                "[bold red]VULNERABLE[/bold red]" if r.bluekeep_vulnerable else "[green]CLEAN[/green]",
+                r.certificate_subject or "-",
+            )
+        console.print()
+        console.print(table)
+
+    # 5. SNMP Table
+    if report.snmp_findings:
+        table = Table(title="📡 SNMP Management Service (UDP Port 161)", border_style="yellow")
+        table.add_column("Host", style="cyan")
+        table.add_column("Community Found", style="bold red")
+        table.add_column("System Description (sysDescr)", style="white", overflow="fold")
+        table.add_column("System Hostname (sysName)", style="yellow")
+
+        for sn in report.snmp_findings:
+            table.add_row(
+                f"{sn.host}:{sn.port}",
+                f"[bold red]{sn.community_string_found}[/bold red]" if sn.community_string_found else "[dim]Protected[/dim]",
+                sn.system_description or "-",
+                sn.system_name or "-",
+            )
+        console.print()
+        console.print(table)
+
+
+def render_oob_session(session: OobSession) -> None:
+    """Renders active Out-of-Band listener session information."""
+    content = Text()
+    content.append("SESSION ID:      ", style="bold white")
+    content.append(f"{session.session_id}\n", style="bold cyan")
+    content.append("LISTENER URL:    ", style="bold white")
+    content.append(f"{session.server_url}\n", style="yellow")
+    content.append("WILDCARD DOMAIN: ", style="bold white")
+    content.append(f"*.{session.domain}\n", style="bold green")
+    content.append("CORRELATION ID:  ", style="bold white")
+    content.append(f"{session.correlation_id}\n", style="magenta")
+    content.append("MODE:            ", style="bold white")
+    content.append("EMBEDDED LOCAL" if session.is_local else "INTERACTSH CLOUD", style="bold cyan")
+
+    console.print(
+        Panel(
+            content,
+            title="📡 [bold cyan]OUT-OF-BAND (OOB) CALLBACK SESSION ACTIVE[/bold cyan]",
+            border_style="cyan",
+            expand=False,
+        )
+    )
+
+
+def render_oob_interactions(interactions: list[OobInteraction]) -> None:
+    """Renders captured Out-of-Band interactions (DNS, HTTP, etc.)."""
+    if not interactions:
+        console.print("\n[dim]No incoming Out-of-Band interactions recorded yet.[/dim]")
+        return
+
+    table = Table(
+        title=f"📥 Captured Out-of-Band Interactions ({len(interactions)})",
+        border_style="green",
+    )
+    table.add_column("Time (UTC)", style="dim", width=12)
+    table.add_column("Proto", style="bold yellow", justify="center", width=7)
+    table.add_column("Source IP", style="bold white", width=16)
+    table.add_column("Token", style="bold cyan", width=14)
+    table.add_column("Query / Path", style="bright_white", overflow="fold")
+    table.add_column("Detail", style="magenta", width=12)
+
+    for i in interactions:
+        time_str = i.timestamp.strftime("%H:%M:%S")
+        detail = i.q_type if i.q_type else (i.http_method or "-")
+        table.add_row(
+            time_str,
+            i.protocol,
+            f"{i.client_ip}:{i.client_port}" if i.client_port else i.client_ip,
+            i.token,
+            i.query,
+            detail,
+        )
+
+    console.print()
+    console.print(table)
+
+
+def render_oob_findings(findings: list[OobFinding]) -> None:
+    """Renders confirmed blind vulnerabilities verified via OOB callbacks."""
+    if not findings:
+        console.print("\n[bold green]Zero blind out-of-band vulnerabilities confirmed.[/bold green]")
+        return
+
+    table = Table(
+        title=f"🚨 Confirmed Blind Vulnerabilities ({len(findings)})",
+        border_style="red",
+    )
+    table.add_column("Vulnerability Class", style="bold red", width=16)
+    table.add_column("Target Endpoint", style="bold white", overflow="fold")
+    table.add_column("Parameter", style="bold yellow", width=14)
+    table.add_column("Correlation Token", style="cyan", width=14)
+    table.add_column("Callback IP", style="magenta", width=15)
+    table.add_column("Callback Type", style="green", justify="center", width=11)
+
+    for f in findings:
+        table.add_row(
+            f.vuln_type.upper().replace("_", " "),
+            f.target_endpoint,
+            f.parameter_name,
+            f.token,
+            f.interaction.client_ip,
+            f.interaction.protocol,
+        )
+
+    console.print()
+    console.print(table)
+
 

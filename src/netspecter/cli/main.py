@@ -21,6 +21,8 @@ from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.exploit import app as exploit_app
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
+from netspecter.cli.commands.network_audit import network_audit_app
+from netspecter.cli.commands.oob import oob_app
 from netspecter.cli.commands.scan import run_scan_command
 from netspecter.cli.commands.secret import app as secret_app
 from netspecter.cli.commands.surface import app as surface_app
@@ -158,6 +160,26 @@ app.add_typer(
     dashboard_app,
     name="ui",
     help="Launch interactive Web SOC Dashboard & Real-Time Telemetry Control Center (alias).",
+)
+app.add_typer(
+    network_audit_app,
+    name="network",
+    help="Enterprise Network & Active Directory Security Audit (SMB, LDAP, Kerberos, RDP, SNMP).",
+)
+app.add_typer(
+    network_audit_app,
+    name="ad",
+    help="Active Directory & Domain Controller Security Audit (alias).",
+)
+app.add_typer(
+    oob_app,
+    name="oob",
+    help="Out-of-Band (OOB) Vulnerability Engine (Interactsh & Local DNS/HTTP Callback Listener).",
+)
+app.add_typer(
+    oob_app,
+    name="interactsh",
+    help="Interactsh Out-of-Band Callback Engine (alias).",
 )
 app.command(
     name="full",
