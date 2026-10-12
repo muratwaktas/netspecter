@@ -28,6 +28,7 @@ from netspecter.crawler.engine import AsyncCrawlerEngine
 from netspecter.crypto.engine import AsyncTlsAuditor
 from netspecter.dns.engine import audit_dns_target
 from netspecter.exploit.chaining import VulnerabilityChainingEngine
+from netspecter.exploit.verifier import ExploitVerifier
 from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
 from netspecter.scanner.probes.vuln_correlator import correlate_service_cves
 from netspecter.secrets.engine import AsyncSecretScanner
@@ -442,6 +443,29 @@ class AutonomousOrchestrator:
                 severity=DecisionSeverity.CRITICAL,
             )
             self._notify_decision(d_chain)
+
+        # Empirical Non-Destructive Exploit Verification
+        confirmed_count = 0
+        try:
+            async with httpx.AsyncClient(verify=False, timeout=min(timeout, 6.0)) as v_client:
+                for f in context.all_findings:
+                    f_sev = getattr(f, "severity", None)
+                    sev_str = getattr(f_sev, "value", str(f_sev)).lower()
+                    if sev_str in ("critical", "high"):
+                        v_res = await ExploitVerifier.verify_finding(f, client=v_client, timeout=4.0)
+                        if v_res.verified:
+                            confirmed_count += 1
+            if confirmed_count > 0:
+                d_ver = context.add_decision(
+                    phase=AutonomousPhase.CONSOLIDATION,
+                    trigger=f"Empirically validated {confirmed_count} high/critical finding(s) with benign non-destructive probes",
+                    action="Attach reproducible Proof-of-Concepts (cURL, Python, Nuclei) and eliminate false-positive flags",
+                    reason="Penetration testing standards require zero false-positive empirical verification",
+                    severity=DecisionSeverity.CRITICAL,
+                )
+                self._notify_decision(d_ver)
+        except Exception as e:
+            logger.debug("Autonomous verification step error: %s", e)
 
         report.duration_seconds = round(time.perf_counter() - start_time, 2)
         report.calculate_summary()

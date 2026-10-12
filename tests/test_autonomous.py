@@ -59,3 +59,24 @@ def test_vulnerability_chaining_correlates_env_and_secrets():
     chains = VulnerabilityChainingEngine.correlate_findings(findings)
     assert len(chains) >= 1
     assert any("Infrastructure Takeover" in c.title or "Secrets" in c.title for c in chains)
+
+
+def test_poc_generator_and_verifier_dispatch():
+    from netspecter.exploit.poc_generator import PocGenerator
+
+    dummy_finding = {
+        "title": "Remote Code Execution (Command Injection)",
+        "endpoint": "https://target.corp/api/exec",
+        "parameter": "cmd",
+        "category": "rce",
+    }
+    poc = PocGenerator.generate_from_finding(dummy_finding, proxy="http://127.0.0.1:8080")
+
+    assert "curl" in poc.curl_command
+    assert "-x http://127.0.0.1:8080" in poc.curl_command
+    assert "httpx" in poc.python_code
+    assert "echo" in poc.payload_used or "NETSPECTER" in poc.payload_used
+    assert poc.bash_script != ""
+    assert "id: netspecter-" in poc.nuclei_template
+    assert "### Vulnerability Reproduction Guide" in poc.markdown_reproduction
+

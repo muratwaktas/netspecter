@@ -1230,6 +1230,37 @@ def render_exploit_verification_table(result: ExploitVerificationResult) -> None
         console.print(ev_panel)
 
 
+def render_batch_verification_table(results: list[ExploitVerificationResult]) -> None:
+    """Renders a batch summary table of empirical exploit verification results."""
+    confirmed_count = sum(1 for r in results if r.verified)
+
+    table = Table(
+        title=f"🎯 Empirical Exploit Verification Summary ({confirmed_count} Confirmed / {len(results)} Probed)",
+        border_style="cyan",
+    )
+    table.add_column("Status", style="bold", width=14)
+    table.add_column("Vulnerability", style="bold white", width=28)
+    table.add_column("Target Endpoint", style="cyan", overflow="fold")
+    table.add_column("Confidence", justify="right", width=12)
+    table.add_column("Latency", justify="right", width=10)
+    table.add_column("Evidence Preview", style="dim white", overflow="ellipsis")
+
+    for r in results:
+        status_badge = "[bold green]CONFIRMED[/bold green]" if r.verified else "[bold yellow]UNVERIFIED[/bold yellow]"
+        evidence_snippet = r.extracted_evidence[:50] + ("..." if len(r.extracted_evidence) > 50 else "")
+        table.add_row(
+            status_badge,
+            r.vuln_type or "Vulnerability",
+            r.target_url,
+            f"{r.confidence:.0%}",
+            f"{r.round_trip_ms:.0f} ms",
+            evidence_snippet or "-",
+        )
+
+    console.print()
+    console.print(table)
+
+
 def render_vulnerability_chains_table(chains: list[VulnerabilityChain]) -> None:
     """Renders correlated vulnerability exploit chains and attack paths."""
     if not chains:
