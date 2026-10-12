@@ -134,8 +134,11 @@ class SnmpAsn1Builder:
           }
         }
         """
-        if request_id is None:
-            request_id = struct.unpack(">I", os.urandom(4))[0] & 0x7FFFFFFF
+        req_id: int = (
+            request_id
+            if request_id is not None
+            else int(struct.unpack(">I", os.urandom(4))[0] & 0x7FFFFFFF)
+        )
 
         # VarBindList: SEQUENCE OF VarBind (VarBind = SEQUENCE { OID, NULL 0x05 0x00 })
         var_binds = []
@@ -149,7 +152,7 @@ class SnmpAsn1Builder:
 
         # GetRequest PDU (Context-specific constructed [0] = 0xA0)
         pdu_body = (
-            cls.encode_integer(request_id)
+            cls.encode_integer(req_id)
             + cls.encode_integer(0)  # error-status
             + cls.encode_integer(0)  # error-index
             + var_bind_list
