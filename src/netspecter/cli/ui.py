@@ -121,27 +121,49 @@ def render_hosts_table(hosts: list[HostFinding]) -> None:
 def render_ports_table(host: HostFinding) -> None:
     """Renders detailed port findings for a single target."""
     table = Table(
-        title=f"[*] Port Scan Breakdown: [bold cyan]{host.ip}[/bold cyan]", border_style="cyan"
+        title=f"[*] Port Scan & Deep Fingerprint Breakdown: [bold cyan]{host.ip}[/bold cyan]",
+        border_style="cyan",
     )
     table.add_column("Port", style="bold cyan", justify="right")
     table.add_column("Proto", style="white")
     table.add_column("State", style="bold green")
     table.add_column("Service", style="bold yellow")
-    table.add_column("Version / Product Banner", style="bright_white")
+    table.add_column("Product / Version", style="bright_white")
+    table.add_column("CPE 2.3", style="dim cyan")
+    table.add_column("CVEs / Alerts", style="bold red")
     table.add_column("Latency", style="dim green", justify="right")
 
     for p in host.ports:
         srv_name = p.service.name if p.service else "unknown"
-        banner = p.service.product or p.service.banner or "-" if p.service else "-"
-        # Truncate long banners for terminal
-        banner_disp = banner[:55] + "..." if len(banner) > 55 else banner
+        prod_ver: list[str] = []
+        if p.service and p.service.product:
+            prod_ver.append(p.service.product)
+        if p.service and p.service.version:
+            prod_ver.append(f"v{p.service.version}")
+        if not prod_ver and p.service and p.service.banner:
+            prod_ver.append(p.service.banner[:40])
+        prod_str = " ".join(prod_ver) if prod_ver else "-"
+        if len(prod_str) > 40:
+            prod_str = prod_str[:37] + "..."
+
+        cpe_str = p.service.cpe if p.service and p.service.cpe else "-"
+        if len(cpe_str) > 35:
+            cpe_str = cpe_str[:32] + "..."
+
+        cve_str = "-"
+        if p.service and p.service.cves:
+            cve_str = f"[bold red]{', '.join(p.service.cves[:2])}[/bold red]"
+            if len(p.service.cves) > 2:
+                cve_str += f" [dim](+{len(p.service.cves) - 2})[/dim]"
 
         table.add_row(
             str(p.port),
             p.protocol.upper(),
             p.status.value.upper(),
             srv_name,
-            banner_disp,
+            prod_str,
+            cpe_str,
+            cve_str,
             f"{p.response_time_ms} ms",
         )
 

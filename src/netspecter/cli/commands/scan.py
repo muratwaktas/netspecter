@@ -25,12 +25,14 @@ from netspecter.cli.ui import (
     print_banner,
     print_final_summary,
     print_target_header,
+    render_findings_table,
     render_ports_table,
 )
 from netspecter.core.models import NetSpecterReport
 from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
+from netspecter.scanner.probes.vuln_correlator import correlate_service_cves
 
 
 def run_scan_command(
@@ -49,6 +51,9 @@ def run_scan_command(
     no_banner: Annotated[
         bool, typer.Option("--no-banner", help="Disable service banner grabbing")
     ] = False,
+    deep_probe: Annotated[
+        bool, typer.Option("--deep-probe/--no-deep-probe", help="Perform deep protocol handshake and CVE correlation")
+    ] = True,
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save HTML report")
     ] = None,
@@ -98,6 +103,7 @@ def run_scan_command(
                 concurrency=concurrency,
                 timeout=timeout,
                 grab_banner=not no_banner,
+                deep_probe=deep_probe,
                 progress_callback=_on_progress,
             )
 
@@ -106,12 +112,26 @@ def run_scan_command(
     if host_finding:
         host_finding.hostname = target if target != target_ip else None
         report.hosts = [host_finding]
+        for p in host_finding.open_ports:
+            if p.service and p.service.cves:
+                _, srv_findings = correlate_service_cves(
+                    service_name=p.service.name,
+                    product=p.service.product,
+                    version=p.service.version,
+                    target_ip=target_ip,
+                    port=p.port,
+                    metadata=p.service.metadata,
+                )
+                report.all_findings.extend(srv_findings)
 
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 
     if host_finding:
         render_ports_table(host_finding)
+
+    if report.all_findings:
+        render_findings_table(report.all_findings)
 
     print_final_summary(report)
 

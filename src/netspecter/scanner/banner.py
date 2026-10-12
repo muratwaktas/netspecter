@@ -10,7 +10,8 @@ import asyncio
 import re
 import ssl
 
-from netspecter.core.models import ServiceInfo
+from netspecter.core.models import ServiceInfo, WebFinding
+from netspecter.scanner.probes.registry import get_default_probe_registry
 from netspecter.scanner.signatures import get_default_service
 
 
@@ -93,11 +94,36 @@ async def grab_http_banner(
     return info
 
 
-async def identify_service(ip: str, port: int, timeout: float = 2.0) -> ServiceInfo:
+async def identify_service(
+    ip: str,
+    port: int,
+    timeout: float = 2.0,
+    deep_probe: bool = True,
+) -> ServiceInfo:
     """
-    Identifies the service running on an open port by combining well-known
-    signatures, protocol-specific handshakes, and raw banner grabbing.
+    Identifies the service running on an open port by combining deep protocol
+    probing, well-known signatures, and raw banner grabbing.
     """
+    info, _ = await identify_service_with_findings(
+        ip=ip, port=port, timeout=timeout, deep_probe=deep_probe
+    )
+    return info
+
+
+async def identify_service_with_findings(
+    ip: str,
+    port: int,
+    timeout: float = 2.0,
+    deep_probe: bool = True,
+) -> tuple[ServiceInfo, list[WebFinding]]:
+    """
+    Identifies the service running on an open port and extracts any high-confidence
+    vulnerabilities or CVE correlations.
+    """
+    if deep_probe:
+        registry = get_default_probe_registry()
+        return await registry.probe_service(ip, port, timeout=timeout)
+
     default_name, is_tls_default = get_default_service(port)
     info = ServiceInfo(name=default_name, ssl_enabled=is_tls_default)
 
@@ -105,16 +131,16 @@ async def identify_service(ip: str, port: int, timeout: float = 2.0) -> ServiceI
     if port in (80, 8080, 8000, 8888, 3000, 5000):
         http_info = await grab_http_banner(ip, port, use_tls=False, timeout=timeout)
         if http_info.banner:
-            return http_info
+            return http_info, []
     elif port in (443, 8443):
         https_info = await grab_http_banner(ip, port, use_tls=True, timeout=timeout)
         if https_info.banner:
-            return https_info
+            return https_info, []
 
     # Generic or protocol banner grabbing (SSH, FTP, SMTP, Redis, MySQL, etc.)
     banner = await grab_generic_banner(ip, port, timeout=timeout)
     if not banner:
-        return info
+        return info, []
 
     info.banner = banner[:300]
 
@@ -122,7 +148,6 @@ async def identify_service(ip: str, port: int, timeout: float = 2.0) -> ServiceI
     if banner.startswith("SSH-"):
         info.name = "SSH"
         info.product = banner.split()[0]
-        # Example: SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5
         match = re.match(r"SSH-[\d.]+-([^\s]+)", banner)
         if match:
             info.version = match.group(1)
@@ -143,4 +168,4 @@ async def identify_service(ip: str, port: int, timeout: float = 2.0) -> ServiceI
         info.name = "Redis"
         info.product = "Redis In-Memory Datastore"
 
-    return info
+    return info, []

@@ -59,6 +59,7 @@ from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.reporting.sarif_reporter import export_sarif_report
 from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
+from netspecter.scanner.probes.vuln_correlator import correlate_service_cves
 from netspecter.secrets.engine import AsyncSecretScanner
 from netspecter.templates.loader import TemplateLoader
 from netspecter.templates.runner import TemplateEngine
@@ -187,6 +188,17 @@ def run_full_pipeline_command(
     if host_finding:
         host_finding.hostname = target if target != target_ip else None
         report.hosts = [host_finding]
+        for p in host_finding.open_ports:
+            if p.service and p.service.cves:
+                _, srv_findings = correlate_service_cves(
+                    service_name=p.service.name,
+                    product=p.service.product,
+                    version=p.service.version,
+                    target_ip=target_ip,
+                    port=p.port,
+                    metadata=p.service.metadata,
+                )
+                report.all_findings.extend(srv_findings)
         render_ports_table(host_finding)
 
     # 3. Detect Web Services for Web Auditing

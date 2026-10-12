@@ -58,10 +58,11 @@ async def scan_single_port(
     port: int,
     timeout: float = 1.5,
     grab_banner: bool = True,
+    deep_probe: bool = True,
 ) -> PortFinding | None:
     """
     Probes a single TCP port using asyncio.open_connection.
-    If open, grabs banner and returns PortFinding; otherwise None.
+    If open, grabs banner and runs deep protocol probes returning PortFinding; otherwise None.
     """
     start_time = time.perf_counter()
     try:
@@ -72,7 +73,11 @@ async def scan_single_port(
         writer.close()
         await writer.wait_closed()
 
-        service = await identify_service(ip, port, timeout=timeout) if grab_banner else None
+        service = (
+            await identify_service(ip, port, timeout=timeout, deep_probe=deep_probe)
+            if grab_banner
+            else None
+        )
 
         return PortFinding(
             port=port,
@@ -91,6 +96,7 @@ async def scan_host_ports(
     concurrency: int = 200,
     timeout: float = 1.5,
     grab_banner: bool = True,
+    deep_probe: bool = True,
     progress_callback: Callable[[int, int], None] | None = None,
 ) -> HostFinding:
     """
@@ -104,7 +110,9 @@ async def scan_host_ports(
     async def _worker(p: int) -> PortFinding | None:
         nonlocal completed_count
         async with sem:
-            res = await scan_single_port(ip, p, timeout=timeout, grab_banner=grab_banner)
+            res = await scan_single_port(
+                ip, p, timeout=timeout, grab_banner=grab_banner, deep_probe=deep_probe
+            )
             completed_count += 1
             if progress_callback:
                 progress_callback(completed_count, total_ports)
@@ -117,7 +125,12 @@ async def scan_host_ports(
     open_ports.sort(key=lambda x: x.port)
     host.ports = open_ports
 
-    # Infer OS if ports match distinctive fingerprints
-    host.os_match = guess_os_by_ports([p.port for p in open_ports])
+    # Infer OS from deep probes if identified, otherwise fallback to port heuristics
+    detected_os = None
+    for p in open_ports:
+        if p.service and p.service.os_family:
+            detected_os = p.service.os_family
+            break
+    host.os_match = detected_os or guess_os_by_ports([p.port for p in open_ports])
 
     return host

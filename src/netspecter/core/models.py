@@ -59,7 +59,7 @@ class PortStatus(StrEnum):
 
 
 class ServiceInfo(BaseModel):
-    """Identified service and banner information."""
+    """Identified service, banner, and protocol fingerprint information."""
 
     name: str = "unknown"
     banner: str | None = None
@@ -67,6 +67,26 @@ class ServiceInfo(BaseModel):
     version: str | None = None
     extra_info: str | None = None
     ssl_enabled: bool = False
+    cpe: str | None = None
+    os_family: str | None = None
+    device_type: str | None = None
+    tls_cert_subject: str | None = None
+    tls_cert_issuer: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    cves: list[str] = Field(default_factory=list)
+
+    def summary(self) -> str:
+        """Formatted human-readable service summary."""
+        parts = [self.name]
+        if self.product:
+            parts.append(self.product)
+        if self.version:
+            parts.append(f"v{self.version}")
+        if self.ssl_enabled:
+            parts.append("(TLS/SSL)")
+        if self.cves:
+            parts.append(f"[{len(self.cves)} CVEs]")
+        return " ".join(parts)
 
 
 class PortFinding(BaseModel):
