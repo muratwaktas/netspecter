@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from netspecter.autonomous.attack_simulator import AttackSimulator
 from netspecter.core.models import NetSpecterReport
 from netspecter.dashboard.ad_routes import ad_router
+from netspecter.dashboard.c2_routes import c2_router
 from netspecter.dashboard.intruder_routes import intruder_router
 from netspecter.dashboard.manager import scan_manager
 from netspecter.dashboard.models import (
@@ -65,10 +66,11 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    # Mount Proxy, Active Directory & Intruder Routers
+    # Mount Proxy, Active Directory, Intruder & C2 Routers
     app.include_router(proxy_router)
     app.include_router(ad_router)
     app.include_router(intruder_router)
+    app.include_router(c2_router)
 
     # -------------------------------------------------------------------------
     # REST API Endpoints

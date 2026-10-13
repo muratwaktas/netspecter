@@ -11,6 +11,7 @@ from netspecter.cli.commands.ad import ad_app
 from netspecter.cli.commands.api import app as api_app
 from netspecter.cli.commands.audit import run_audit_command
 from netspecter.cli.commands.auto import run_auto_command
+from netspecter.cli.commands.c2 import app as c2_app
 from netspecter.cli.commands.ci import app as ci_app
 from netspecter.cli.commands.cloud import app as cloud_app
 from netspecter.cli.commands.crawl import run_crawl_command
@@ -204,6 +205,11 @@ app.add_typer(
     intruder_app,
     name="intruder",
     help="Advanced Web Intruder, Fuzzing Workbench & Anomaly Detector.",
+)
+app.add_typer(
+    c2_app,
+    name="c2",
+    help="C2 Beaconing, Adversary Emulation & Lateral Movement Simulation.",
 )
 app.command(
     name="full",
