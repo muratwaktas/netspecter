@@ -66,6 +66,19 @@
           <span class="nav-icon">🏰</span>
           <span class="nav-label">AD Attack Graph</span>
         </button>
+        <button class="nav-item" data-view="attackgraph">
+          <span class="nav-icon">⛓️</span>
+          <span class="nav-label">Attack Chains & Choke</span>
+        </button>
+        <button class="nav-item" data-view="intruder">
+          <span class="nav-icon">🎯</span>
+          <span class="nav-label">Web Intruder & Fuzzer</span>
+          <span class="badge-counter badge-danger" id="sidebar-intruder-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="c2">
+          <span class="nav-icon">📡</span>
+          <span class="nav-label">C2 & Lateral Simulator</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -103,7 +116,10 @@
             <h1 class="view-title">Executive Threat & Intelligence Overview</h1>
             <p class="view-subtitle">Aggregated threat telemetry across all network discoveries and vulnerability audits</p>
           </div>
-          <button class="btn btn-primary" onclick="switchView('studio')">+ New Audit Task</button>
+          <div class="header-actions">
+            <button class="btn btn-secondary" id="btn-overview-export-exec" onclick="exportLatestExecutiveReport()">📊 Export Executive Report</button>
+            <button class="btn btn-primary" onclick="switchView('studio')">+ New Audit Task</button>
+          </div>
         </div>
 
         <!-- Metric KPI Cards -->
@@ -739,6 +755,394 @@
               </thead>
               <tbody id="ad-choke-tbody">
                 <tr><td colspan="5" class="text-center py-4 text-muted">Loading domain analysis...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Autonomous Attack Graph & Dynamic Choke Point Engine -->
+      <section class="view-panel" id="view-attackgraph">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Autonomous Attack Graph & Choke Point Engine</h1>
+            <p class="view-subtitle">Multi-hop Dijkstra shortest attack pathing, betweenness centrality choke points, and Time-to-Compromise (TTC) noise profiling</p>
+          </div>
+          <div class="header-actions">
+            <div class="control-group" style="min-width: 200px;">
+              <select id="attackgraph-scan-select" class="form-select form-select-sm">
+                <option value="">Select Audit Task...</option>
+              </select>
+            </div>
+            <button class="btn btn-primary btn-sm" id="btn-recompute-attackgraph">⚡ Recompute Attack Graph</button>
+          </div>
+        </div>
+
+        <!-- Attack Graph KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card glass-panel border-glow">
+            <div class="kpi-icon icon-hosts">🕸️</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Graph Topology Nodes</span>
+              <div class="kpi-value text-cyan" id="ag-kpi-nodes">0</div>
+              <span class="kpi-trend text-muted">Perimeter, Pivots & Targets</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-critical">⛓️</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Exploitable Attack Chains</span>
+              <div class="kpi-value text-critical" id="ag-kpi-paths">0</div>
+              <span class="kpi-trend">Discovered escalation paths</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-score">⏱️</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Time-to-Compromise (TTC)</span>
+              <div class="kpi-value text-warning" id="ag-kpi-ttc">0.0m</div>
+              <span class="kpi-trend">Optimal adversary velocity</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-ports">📡</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Noise & OPSEC Rating</span>
+              <div class="kpi-value text-purple" id="ag-kpi-noise">0.0/10</div>
+              <span class="kpi-trend">Telemetry stealth index</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Grid 2-Col: Shortest Attack Chain vs High Leverage Choke Points -->
+        <div class="grid-2col mt-4">
+          <!-- Shortest Path Stepper -->
+          <div class="glass-panel card-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">🎯 Optimal Multi-Hop Attack Path (Dijkstra)</h3>
+              <span class="panel-badge badge-warning" id="ag-path-badge">Direct Route</span>
+            </div>
+            <div id="ag-path-container" class="attack-chain-box">
+              <div class="text-muted text-center py-5">Select a completed audit task or click 'Recompute Attack Graph' to trace attack vectors.</div>
+            </div>
+          </div>
+
+          <!-- Dynamic Choke Points Remediation -->
+          <div class="glass-panel card-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">🛡️ Strategic Remediation Choke Points</h3>
+              <span class="panel-badge badge-clean">High Leverage</span>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table" id="ag-choke-table">
+                <thead>
+                  <tr>
+                    <th>Critical Pivot Node</th>
+                    <th>Centrality</th>
+                    <th>Impact / Paths Severed</th>
+                    <th>Actionable Hardening Directive</th>
+                  </tr>
+                </thead>
+                <tbody id="ag-choke-tbody">
+                  <tr><td colspan="4" class="text-center py-4 text-muted">Awaiting attack graph computation...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mermaid Visual Spec Panel -->
+        <div class="glass-panel card-panel mt-4">
+          <div class="panel-header">
+            <h3 class="panel-title">📐 Mermaid Graph Architecture Specification</h3>
+            <button class="btn btn-xs btn-secondary" id="btn-copy-ag-mermaid">📋 Copy Mermaid Code</button>
+          </div>
+          <pre class="code-block font-mono" id="ag-mermaid-code" style="max-height: 240px; overflow-y: auto;">flowchart TD
+    %% Attack graph not yet loaded</pre>
+        </div>
+      </section>
+
+      <!-- View: Web Intruder & Fuzzing Workbench -->
+      <section class="view-panel" id="view-intruder">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Advanced Web Intruder & Differential Fuzzer</h1>
+            <p class="view-subtitle">High-throughput HTTP fuzzing workbench with Sniper, Battering Ram, Pitchfork, and Cluster Bomb attacks, differential anomaly detection, and timing delay analysis</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary btn-sm" id="btn-intruder-clear">Clear Table</button>
+            <button class="btn btn-danger btn-sm" id="btn-intruder-stop" disabled>⏹️ Stop Attack</button>
+            <button class="btn btn-primary btn-sm" id="btn-intruder-start">🚀 Start Intruder Attack</button>
+          </div>
+        </div>
+
+        <!-- Intruder Workspace Grid (Config Left, Template Editor Right) -->
+        <div class="grid-2col">
+          <!-- Configuration Panel -->
+          <div class="glass-panel card-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">⚙️ Attack & Payload Parameters</h3>
+              <span class="panel-badge">Config</span>
+            </div>
+            <div class="form-group mb-3">
+              <label class="form-label" for="intruder-target-url">Target URL</label>
+              <input type="text" class="form-control" id="intruder-target-url" value="https://target.corp.local/api/v1/login" placeholder="https://target.corp.local/api/v1/auth">
+            </div>
+
+            <div class="grid-2col mb-3">
+              <div class="form-group">
+                <label class="form-label" for="intruder-attack-mode">Attack Mode</label>
+                <select class="form-select" id="intruder-attack-mode">
+                  <option value="sniper">Sniper (1 Set, 1-by-1 sequentially)</option>
+                  <option value="battering_ram">Battering Ram (1 Set, identical in all §)</option>
+                  <option value="pitchfork">Pitchfork (Parallel lock-step 1:1)</option>
+                  <option value="cluster_bomb">Cluster Bomb (Cartesian product permutations)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="intruder-payload-source">Payload Source</label>
+                <select class="form-select" id="intruder-payload-source">
+                  <option value="preset">Built-in Red Team Wordlist</option>
+                  <option value="custom">Custom Textarea Payloads</option>
+                  <option value="numbers">Numeric Range (Brute-force)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Preset Wordlist Selection -->
+            <div class="form-group mb-3" id="intruder-group-preset">
+              <label class="form-label" for="intruder-wordlist-select">Offensive Wordlist Preset</label>
+              <select class="form-select" id="intruder-wordlist-select">
+                <option value="sqli_auth_bypass">SQLi Authentication Bypass (20 payloads)</option>
+                <option value="xss_polyglots">Cross-Site Scripting Polyglots (16 payloads)</option>
+                <option value="traversal_lfi">Path Traversal & LFI Patterns (16 payloads)</option>
+                <option value="ssti_jinja">Server-Side Template Injection / SSTI (12 payloads)</option>
+                <option value="api_idor_uuids">IDOR & Sensitive Parameter Brute (15 payloads)</option>
+              </select>
+            </div>
+
+            <!-- Custom Payloads Input (Hidden by default) -->
+            <div class="form-group mb-3" id="intruder-group-custom" style="display: none;">
+              <label class="form-label" for="intruder-custom-payloads">Custom Payloads (One per line)</label>
+              <textarea class="form-control font-mono" id="intruder-custom-payloads" rows="4" placeholder="admin&#10;' OR 1=1--&#10;&quot; OR &quot;&quot;=&quot;&#10;guest"></textarea>
+            </div>
+
+            <!-- Numbers Range Input (Hidden by default) -->
+            <div class="grid-3col mb-3" id="intruder-group-numbers" style="display: none;">
+              <div class="form-group">
+                <label class="form-label">Min</label>
+                <input type="number" class="form-control" id="intruder-range-min" value="1000">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max</label>
+                <input type="number" class="form-control" id="intruder-range-max" value="1050">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Step</label>
+                <input type="number" class="form-control" id="intruder-range-step" value="1">
+              </div>
+            </div>
+
+            <!-- Concurrency & Jitter -->
+            <div class="grid-2col">
+              <div class="form-group">
+                <label class="form-label">Concurrency: <span id="intruder-concurrency-val">10</span></label>
+                <input type="range" class="form-range" id="intruder-concurrency" min="1" max="50" value="10">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Jitter Delay: <span id="intruder-jitter-val">0</span>ms</label>
+                <input type="range" class="form-range" id="intruder-jitter" min="0" max="500" value="0">
+              </div>
+            </div>
+          </div>
+
+          <!-- HTTP Request Template Editor -->
+          <div class="glass-panel card-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">📝 HTTP Request Template (<span style="color: var(--color-cyan);">§markers§</span>)</h3>
+              <div class="template-tools">
+                <button class="btn btn-xs btn-primary" id="btn-intruder-add-marker">§ Add Marker §</button>
+                <button class="btn btn-xs btn-secondary" id="btn-intruder-clear-markers">Clear All §</button>
+              </div>
+            </div>
+            <textarea class="form-control font-mono intruder-template-textarea" id="intruder-template-raw" rows="12">POST /api/v1/login HTTP/1.1
+Host: target.corp.local
+User-Agent: NetSpecter-Intruder/1.0
+Content-Type: application/json
+Accept: application/json
+
+{
+  "username": "§admin§",
+  "password": "§test1234§"
+}</textarea>
+            <div class="form-hint mt-2">Highlight any text and click '§ Add Marker §' to designate dynamic payload injection positions.</div>
+          </div>
+        </div>
+
+        <!-- Real-Time Intruder Results & Telemetry -->
+        <div class="glass-panel card-panel mt-4">
+          <div class="panel-header">
+            <div class="d-flex align-items-center gap-3">
+              <h3 class="panel-title">📊 Live Fuzzing Telemetry & Differential Anomalies</h3>
+              <div class="kpi-mini-group">
+                <span class="badge badge-secondary">Sent: <strong id="intruder-kpi-sent">0</strong></span>
+                <span class="badge badge-info">Speed: <strong id="intruder-kpi-rps">0</strong> rps</span>
+                <span class="badge badge-critical">Anomalies: <strong id="intruder-kpi-anomalies">0</strong></span>
+                <span class="badge badge-warning">Errors: <strong id="intruder-kpi-errors">0</strong></span>
+              </div>
+            </div>
+            <div class="filter-actions d-flex gap-2 align-items-center">
+              <label class="checkbox-label" style="font-size: 0.85rem;">
+                <input type="checkbox" id="intruder-filter-anomalies">
+                <span>Filter Anomalies Only</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table" id="intruder-results-table">
+              <thead>
+                <tr>
+                  <th style="width: 60px;">#</th>
+                  <th>Payload(s) Injected</th>
+                  <th style="width: 100px;">Status</th>
+                  <th style="width: 110px;">Length (bytes)</th>
+                  <th style="width: 90px;">Delta</th>
+                  <th style="width: 120px;">Time (ms)</th>
+                  <th>Differential Anomaly Flags</th>
+                  <th style="width: 130px;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="intruder-results-tbody">
+                <tr><td colspan="8" class="text-center py-4 text-muted">Ready. Configure parameters and launch an intruder session above.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: C2 Beaconing & Lateral Movement Simulator -->
+      <section class="view-panel" id="view-c2">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Malleable C2 Beaconing & Lateral Movement Simulator</h1>
+            <p class="view-subtitle">Adversary emulation profiles (APT28, APT29, Cobalt Strike, BlackCat), multi-tier lateral movement pivoting, and Windows / Sysmon EDR footprint telemetry</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary btn-sm" id="btn-c2-beacon-test">💓 Test Beacon Heartbeat</button>
+            <button class="btn btn-primary btn-sm" id="btn-c2-simulate">⚔️ Simulate Lateral Movement</button>
+          </div>
+        </div>
+
+        <!-- Adversary Profile Emulation Cards -->
+        <h3 class="section-title mb-3" style="font-size: 1.05rem; color: var(--color-cyan);">🎭 Malleable C2 Adversary Emulation Profiles</h3>
+        <div class="grid-4col mb-4" id="c2-profiles-grid">
+          <div class="c2-profile-card active glass-panel" data-profile="apt29_cozy_bear" onclick="selectC2Profile('apt29_cozy_bear')">
+            <div class="c2-profile-header">
+              <span class="badge badge-purple">APT29</span>
+              <span class="badge badge-clean">HTTPS</span>
+            </div>
+            <h4 class="c2-profile-title">Cozy Bear (OneDrive)</h4>
+            <div class="c2-profile-specs">
+              <div>Sleep: <strong>60s ± 20%</strong></div>
+              <div>Mask: <strong>graph.microsoft.com</strong></div>
+            </div>
+          </div>
+          <div class="c2-profile-card glass-panel" data-profile="apt28_fancy_bear" onclick="selectC2Profile('apt28_fancy_bear')">
+            <div class="c2-profile-header">
+              <span class="badge badge-critical">APT28</span>
+              <span class="badge badge-info">DNS TXT</span>
+            </div>
+            <h4 class="c2-profile-title">Fancy Bear (DNS Tunnel)</h4>
+            <div class="c2-profile-specs">
+              <div>Sleep: <strong>30s ± 15%</strong></div>
+              <div>Mask: <strong>ns1.spoofed-cdn.org</strong></div>
+            </div>
+          </div>
+          <div class="c2-profile-card glass-panel" data-profile="cobalt_strike_jquery" onclick="selectC2Profile('cobalt_strike_jquery')">
+            <div class="c2-profile-header">
+              <span class="badge badge-warning">Cobalt Strike</span>
+              <span class="badge badge-clean">HTTPS</span>
+            </div>
+            <h4 class="c2-profile-title">jQuery 3.6 Malleable</h4>
+            <div class="c2-profile-specs">
+              <div>Sleep: <strong>45s ± 30%</strong></div>
+              <div>Mask: <strong>code.jquery.com/cookie</strong></div>
+            </div>
+          </div>
+          <div class="c2-profile-card glass-panel" data-profile="blackcat_alphv" onclick="selectC2Profile('blackcat_alphv')">
+            <div class="c2-profile-header">
+              <span class="badge badge-danger">BlackCat</span>
+              <span class="badge badge-warning">HTTP REST</span>
+            </div>
+            <h4 class="c2-profile-title">ALPHV Ransomware C2</h4>
+            <div class="c2-profile-specs">
+              <div>Sleep: <strong>10s ± 5%</strong></div>
+              <div>Mask: <strong>/api/v1/sync (JSON POST)</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Beacon Check-in Sandbox -->
+        <div class="glass-panel card-panel mb-4">
+          <div class="panel-header">
+            <h3 class="panel-title">💓 Live Synthetic Beacon Check-In Telemetry</h3>
+            <span class="panel-badge badge-info" id="c2-beacon-profile-badge">APT29 Cozy Bear</span>
+          </div>
+          <div id="c2-beacon-display">
+            <div class="text-muted text-center py-4">Click 'Test Beacon Heartbeat' above to synthesize a randomized adversary check-in packet.</div>
+          </div>
+        </div>
+
+        <!-- Lateral Movement Simulation Setup & Results -->
+        <div class="glass-panel card-panel mb-4">
+          <div class="panel-header">
+            <h3 class="panel-title">🛡️ Multi-Tier Lateral Movement Progression & Compromise Chain</h3>
+            <span class="panel-badge badge-warning" id="c2-lat-status-badge">Ready</span>
+          </div>
+          
+          <div class="grid-3col mb-3">
+            <div class="form-group">
+              <label class="form-label">Target Organization</label>
+              <input type="text" class="form-control" id="c2-target-org" value="Enterprise Target Corp">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Initial Foothold IP</label>
+              <input type="text" class="form-control" id="c2-entry-ip" value="10.100.4.15">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Crown Jewel Objective</label>
+              <input type="text" class="form-control" id="c2-objective" value="Active Directory Domain Controller (DC01)">
+            </div>
+          </div>
+
+          <!-- Lateral Movement Stepper Results -->
+          <div id="c2-lateral-results">
+            <div class="text-muted text-center py-4">Click 'Simulate Lateral Movement' to model adversary pivot from Perimeter DMZ to Domain Controller.</div>
+          </div>
+        </div>
+
+        <!-- EDR Telemetry & Defensive Footprint Matrix -->
+        <div class="glass-panel card-panel">
+          <div class="panel-header">
+            <h3 class="panel-title">🕵️ MITRE ATT&CK Lateral Techniques & EDR Footprint Matrix</h3>
+            <span class="panel-badge badge-purple">Blue Team Detection Rules</span>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table" id="c2-ttps-table">
+              <thead>
+                <tr>
+                  <th>Technique</th>
+                  <th>MITRE ID</th>
+                  <th>Execution Process</th>
+                  <th>Network Signature</th>
+                  <th>Sysmon Event IDs</th>
+                  <th>Windows Security IDs</th>
+                  <th>Detection Risk</th>
+                </tr>
+              </thead>
+              <tbody id="c2-ttps-tbody">
+                <tr><td colspan="7" class="text-center py-4 text-muted">Loading defensive footprint catalog...</td></tr>
               </tbody>
             </table>
           </div>

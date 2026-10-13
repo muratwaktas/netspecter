@@ -73,6 +73,9 @@
     initProxySuite();
     initRepeaterSuite();
     initActiveDirectorySuite();
+    initAttackGraphSuite();
+    initIntruderSuite();
+    initC2Suite();
 
     // Connect WebSocket and fetch initial data
     connectDashboardWebSocket();
@@ -121,6 +124,13 @@
       renderFindingsTable();
     } else if (viewName === 'templates' && !state.templates.length) {
       fetchTemplates();
+    } else if (viewName === 'attackgraph') {
+      refreshAttackGraphScansList();
+    } else if (viewName === 'intruder') {
+      fetchIntruderWordlists();
+    } else if (viewName === 'c2') {
+      fetchC2Profiles();
+      fetchC2Ttps();
     }
   };
 
@@ -624,6 +634,7 @@
             <div class="table-actions">
               <button class="btn btn-xs btn-secondary" onclick="inspectScan('${s.scan_id}')">Inspect</button>
               <button class="btn btn-xs btn-primary" onclick="inspectScanLive('${s.scan_id}')">Monitor</button>
+              <button class="btn btn-xs btn-secondary" title="Export Executive Pentest Report" onclick="window.open('/api/scans/${s.scan_id}/export/executive', '_blank')">📊 Exec</button>
             </div>
           </td>
         </tr>
@@ -2106,6 +2117,816 @@
       `;
       tbody.appendChild(tr);
     });
+  }
+
+  // ==========================================
+  // Executive Pentest Report Fast Export
+  // ==========================================
+  window.exportLatestExecutiveReport = function () {
+    let targetScanId = state.currentScanId;
+    if (!targetScanId && state.scans && state.scans.length > 0) {
+      const completed = state.scans.find(s => s.status === 'COMPLETED');
+      if (completed) targetScanId = completed.scan_id;
+      else targetScanId = state.scans[0].scan_id;
+    }
+
+    if (!targetScanId) {
+      alert('No recorded scans found. Please launch or complete an audit task first.');
+      return;
+    }
+
+    window.open(`/api/scans/${targetScanId}/export/executive`, '_blank');
+  };
+
+  // ==========================================
+  // Autonomous Attack Graph & Choke Point Suite
+  // ==========================================
+  function initAttackGraphSuite() {
+    const scanSelect = document.getElementById('attackgraph-scan-select');
+    const recomputeBtn = document.getElementById('btn-recompute-attackgraph');
+    const copyMermaidBtn = document.getElementById('btn-copy-ag-mermaid');
+
+    if (scanSelect) {
+      scanSelect.addEventListener('change', () => {
+        const val = scanSelect.value;
+        if (val) loadAttackGraphData(val);
+      });
+    }
+
+    if (recomputeBtn) {
+      recomputeBtn.addEventListener('click', () => {
+        let scanId = scanSelect ? scanSelect.value : null;
+        if (!scanId && state.currentScanId) scanId = state.currentScanId;
+        if (!scanId && state.scans && state.scans.length > 0) scanId = state.scans[0].scan_id;
+
+        if (!scanId) {
+          alert('Please select or launch an audit task first to compute attack graph.');
+          return;
+        }
+        loadAttackGraphData(scanId);
+      });
+    }
+
+    if (copyMermaidBtn) {
+      copyMermaidBtn.addEventListener('click', () => {
+        const pre = document.getElementById('ag-mermaid-code');
+        if (pre && pre.textContent) {
+          navigator.clipboard.writeText(pre.textContent).then(() => {
+            const originalText = copyMermaidBtn.textContent;
+            copyMermaidBtn.textContent = '✅ Copied!';
+            setTimeout(() => { copyMermaidBtn.textContent = originalText; }, 2000);
+          }).catch(() => {
+            alert('Could not copy to clipboard.');
+          });
+        }
+      });
+    }
+  }
+
+  function refreshAttackGraphScansList() {
+    const select = document.getElementById('attackgraph-scan-select');
+    if (!select) return;
+
+    const currentVal = select.value;
+    select.innerHTML = '<option value="">Select Audit Task...</option>';
+    (state.scans || []).forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.scan_id;
+      opt.textContent = `${s.target} (${s.scan_id.substring(0, 8)}) - ${s.status}`;
+      if (s.scan_id === state.currentScanId || s.scan_id === currentVal) {
+        opt.selected = true;
+      }
+      select.appendChild(opt);
+    });
+
+    let selectedScan = select.value;
+    if (!selectedScan && state.currentScanId) {
+      select.value = state.currentScanId;
+      selectedScan = state.currentScanId;
+    }
+    if (selectedScan) {
+      loadAttackGraphData(selectedScan);
+    }
+  }
+
+  async function loadAttackGraphData(scanId) {
+    const container = document.getElementById('ag-path-container');
+    const chokeTbody = document.getElementById('ag-choke-tbody');
+    const mermaidCode = document.getElementById('ag-mermaid-code');
+    const kpiNodes = document.getElementById('ag-kpi-nodes');
+    const kpiPaths = document.getElementById('ag-kpi-paths');
+    const kpiTtc = document.getElementById('ag-kpi-ttc');
+    const kpiNoise = document.getElementById('ag-kpi-noise');
+
+    if (container) container.innerHTML = '<div class="text-center py-4 text-muted">Computing multi-hop attack paths and Dijkstra optimal route...</div>';
+
+    try {
+      const res = await fetch(`/api/scans/${scanId}/attack-graph`);
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.detail || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      const graph = data.graph || { nodes: [], edges: [], choke_points: [] };
+      const sim = data.simulation || {};
+      const optimal = sim.optimal_path || null;
+
+      // Update KPIs
+      if (kpiNodes) kpiNodes.textContent = graph.nodes ? graph.nodes.length : 0;
+      if (kpiPaths) kpiPaths.textContent = sim.paths_evaluated !== undefined ? sim.paths_evaluated : (graph.paths ? graph.paths.length : 0);
+      if (kpiTtc) kpiTtc.textContent = optimal ? `${optimal.total_ttc_minutes.toFixed(1)}m` : '0.0m';
+      if (kpiNoise) kpiNoise.textContent = optimal ? `${optimal.cumulative_noise_score.toFixed(1)}/10` : '0.0/10';
+
+      // Update Mermaid code box
+      if (mermaidCode) {
+        mermaidCode.textContent = data.mermaid || 'flowchart TD\n    %% No attack graph edges available';
+      }
+
+      // Render Optimal Path Steps
+      if (container) {
+        if (!optimal || !optimal.steps || optimal.steps.length === 0) {
+          container.innerHTML = '<div class="text-center py-4 text-muted">No exploitable multi-hop paths found from perimeter to crown jewels.</div>';
+        } else {
+          let html = `
+            <div style="margin-bottom: 14px;">
+              <strong style="color: var(--color-warning);">Path Summary:</strong>
+              <span style="color: var(--text-muted); font-size: 0.85rem;">
+                Hops: <strong>${optimal.steps.length}</strong> | 
+                Time-to-Compromise: <strong style="color: var(--color-cyan);">${optimal.total_ttc_minutes.toFixed(1)} min</strong> | 
+                Noise Score: <strong style="color: var(--color-critical);">${optimal.cumulative_noise_score.toFixed(1)}/10</strong>
+              </span>
+            </div>
+          `;
+
+          optimal.steps.forEach((step, idx) => {
+            const edge = step.edge || {};
+            const action = edge.action || edge.label || 'Pivot / Lateral Hop';
+            const ttc = step.step_ttc_minutes !== undefined ? `${step.step_ttc_minutes.toFixed(1)}m` : '';
+            const noise = step.step_noise_score !== undefined ? `${step.step_noise_score.toFixed(1)} noise` : '';
+
+            html += `
+              <div class="attack-chain-step">
+                <span class="badge badge-warning">Hop ${idx + 1}</span>
+                <span class="attack-chain-node-badge">${escapeHtml(step.from_node)}</span>
+                <span class="attack-chain-arrow">➔</span>
+                <span class="attack-chain-node-badge" style="color: var(--color-critical); border-color: rgba(239, 68, 68, 0.4);">${escapeHtml(step.to_node)}</span>
+                <div style="flex: 1; margin-left: 10px; font-size: 0.85rem;">
+                  <strong>${escapeHtml(action)}</strong>
+                  <span style="color: var(--text-muted); font-size: 0.75rem; margin-left: 8px;">(${ttc} | ${noise})</span>
+                </div>
+              </div>
+            `;
+          });
+
+          container.innerHTML = html;
+        }
+      }
+
+      // Render Choke Points Table
+      if (chokeTbody) {
+        const chokePoints = graph.choke_points || [];
+        if (chokePoints.length === 0) {
+          chokeTbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">No high-centrality choke points detected.</td></tr>';
+        } else {
+          chokeTbody.innerHTML = chokePoints.map(cp => `
+            <tr>
+              <td><strong style="color: var(--color-cyan);">${escapeHtml(cp.node_id || cp.node_name)}</strong></td>
+              <td><span class="badge badge-purple">${(cp.betweenness_centrality || cp.centrality || 0).toFixed(3)}</span></td>
+              <td><strong style="color: var(--color-clean);">${cp.paths_broken !== undefined ? cp.paths_broken : (cp.paths_intersected || 1)} paths severed</strong></td>
+              <td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(cp.recommendation || cp.remediation || 'Harden credential hygiene and restrict lateral ingress routes.')}</td>
+            </tr>
+          `).join('');
+        }
+      }
+    } catch (err) {
+      if (container) container.innerHTML = `<div class="text-danger py-4 text-center">Failed to load attack graph: ${escapeHtml(err.message)}</div>`;
+      if (chokeTbody) chokeTbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-danger">Error loading choke points.</td></tr>';
+    }
+  }
+
+  // ==========================================
+  // Web Intruder & Fuzzing Workbench Suite
+  // ==========================================
+  const intruderState = {
+    activeJobId: null,
+    pollTimer: null,
+    results: [],
+    anomaliesCount: 0,
+    wordlists: [],
+  };
+
+  function initIntruderSuite() {
+    const payloadSourceSelect = document.getElementById('intruder-payload-source');
+    const groupPreset = document.getElementById('intruder-group-preset');
+    const groupCustom = document.getElementById('intruder-group-custom');
+    const groupNumbers = document.getElementById('intruder-group-numbers');
+    const concurrencySlider = document.getElementById('intruder-concurrency');
+    const concurrencyVal = document.getElementById('intruder-concurrency-val');
+    const jitterSlider = document.getElementById('intruder-jitter');
+    const jitterVal = document.getElementById('intruder-jitter-val');
+    const addMarkerBtn = document.getElementById('btn-intruder-add-marker');
+    const clearMarkersBtn = document.getElementById('btn-intruder-clear-markers');
+    const startBtn = document.getElementById('btn-intruder-start');
+    const stopBtn = document.getElementById('btn-intruder-stop');
+    const clearBtn = document.getElementById('btn-intruder-clear');
+    const filterAnomalies = document.getElementById('intruder-filter-anomalies');
+
+    if (payloadSourceSelect) {
+      payloadSourceSelect.addEventListener('change', () => {
+        const val = payloadSourceSelect.value;
+        if (groupPreset) groupPreset.style.display = val === 'preset' ? 'block' : 'none';
+        if (groupCustom) groupCustom.style.display = val === 'custom' ? 'block' : 'none';
+        if (groupNumbers) groupNumbers.style.display = val === 'numbers' ? 'grid' : 'none';
+      });
+    }
+
+    if (concurrencySlider && concurrencyVal) {
+      concurrencySlider.addEventListener('input', (e) => {
+        concurrencyVal.textContent = e.target.value;
+      });
+    }
+
+    if (jitterSlider && jitterVal) {
+      jitterSlider.addEventListener('input', (e) => {
+        jitterVal.textContent = e.target.value;
+      });
+    }
+
+    if (addMarkerBtn) {
+      addMarkerBtn.addEventListener('click', () => {
+        const textarea = document.getElementById('intruder-template-raw');
+        if (!textarea) return;
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        const text = textarea.value;
+
+        if (start !== end) {
+          const selected = text.substring(start, end);
+          textarea.value = text.substring(0, start) + `§${selected}§` + text.substring(end);
+          textarea.selectionStart = start;
+          textarea.selectionEnd = end + 2;
+        } else {
+          textarea.value = text.substring(0, start) + '§§' + text.substring(end);
+          textarea.selectionStart = start + 1;
+          textarea.selectionEnd = start + 1;
+        }
+        textarea.focus();
+      });
+    }
+
+    if (clearMarkersBtn) {
+      clearMarkersBtn.addEventListener('click', () => {
+        const textarea = document.getElementById('intruder-template-raw');
+        if (!textarea) return;
+        textarea.value = textarea.value.replace(/§/g, '');
+        textarea.focus();
+      });
+    }
+
+    if (startBtn) {
+      startBtn.addEventListener('click', launchIntruderAttack);
+    }
+
+    if (stopBtn) {
+      stopBtn.addEventListener('click', stopIntruderAttack);
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        intruderState.results = [];
+        renderIntruderResultsTable();
+      });
+    }
+
+    if (filterAnomalies) {
+      filterAnomalies.addEventListener('change', () => {
+        renderIntruderResultsTable();
+      });
+    }
+  }
+
+  async function fetchIntruderWordlists() {
+    try {
+      const res = await fetch('/api/intruder/wordlists');
+      if (res.ok) {
+        const data = await res.json();
+        intruderState.wordlists = data.wordlists || [];
+        const select = document.getElementById('intruder-wordlist-select');
+        if (select && intruderState.wordlists.length > 0) {
+          select.innerHTML = intruderState.wordlists.map(w => `
+            <option value="${w.id}">${w.id} (${w.count} payloads)</option>
+          `).join('');
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load intruder wordlists:', err);
+    }
+  }
+
+  async function launchIntruderAttack() {
+    const targetUrl = (document.getElementById('intruder-target-url')?.value || '').trim();
+    const attackMode = document.getElementById('intruder-attack-mode')?.value || 'sniper';
+    const payloadSource = document.getElementById('intruder-payload-source')?.value || 'preset';
+    const templateRaw = document.getElementById('intruder-template-raw')?.value || '';
+    const concurrency = parseInt(document.getElementById('intruder-concurrency')?.value || '10');
+    const jitter = parseInt(document.getElementById('intruder-jitter')?.value || '0');
+
+    if (!templateRaw.includes('§')) {
+      alert('Your template has no payload positions defined. Highlight a parameter and click "§ Add Marker §" first.');
+      return;
+    }
+
+    const payload = {
+      template_raw: templateRaw,
+      target_url: targetUrl,
+      attack_mode: attackMode,
+      concurrency: concurrency,
+      jitter_ms: jitter,
+    };
+
+    if (payloadSource === 'preset') {
+      payload.wordlist_id = document.getElementById('intruder-wordlist-select')?.value || 'sqli_auth_bypass';
+    } else if (payloadSource === 'custom') {
+      const rawCustom = document.getElementById('intruder-custom-payloads')?.value || '';
+      payload.payloads = rawCustom.split('\n').map(l => l.trim()).filter(Boolean);
+      if (payload.payloads.length === 0) {
+        alert('Please provide at least one custom payload in the textarea.');
+        return;
+      }
+    } else if (payloadSource === 'numbers') {
+      payload.range_min = parseInt(document.getElementById('intruder-range-min')?.value || '1');
+      payload.range_max = parseInt(document.getElementById('intruder-range-max')?.value || '20');
+      payload.range_step = parseInt(document.getElementById('intruder-range-step')?.value || '1');
+    }
+
+    const startBtn = document.getElementById('btn-intruder-start');
+    const stopBtn = document.getElementById('btn-intruder-stop');
+    if (startBtn) startBtn.disabled = true;
+    if (stopBtn) stopBtn.disabled = false;
+
+    try {
+      const res = await fetch('/api/intruder/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.detail || `HTTP ${res.status}`);
+      }
+
+      const jobData = await res.json();
+      intruderState.activeJobId = jobData.job_id;
+      intruderState.results = [];
+
+      // Start live polling of results
+      if (intruderState.pollTimer) clearInterval(intruderState.pollTimer);
+      intruderState.pollTimer = setInterval(pollIntruderJob, 1000);
+      pollIntruderJob();
+    } catch (err) {
+      alert(`Intruder attack launch failed: ${err.message}`);
+      if (startBtn) startBtn.disabled = false;
+      if (stopBtn) stopBtn.disabled = true;
+    }
+  }
+
+  async function pollIntruderJob() {
+    if (!intruderState.activeJobId) return;
+
+    try {
+      const [statusRes, resultsRes] = await Promise.all([
+        fetch(`/api/intruder/jobs/${intruderState.activeJobId}`),
+        fetch(`/api/intruder/jobs/${intruderState.activeJobId}/results?limit=500`),
+      ]);
+
+      if (!statusRes.ok || !resultsRes.ok) return;
+
+      const statusData = await statusRes.json();
+      const resultsData = await resultsRes.json();
+
+      const summary = statusData.summary || {};
+      intruderState.results = resultsData.results || [];
+      intruderState.anomaliesCount = statusData.anomalies_count || 0;
+
+      // Update KPIs
+      const sentEl = document.getElementById('intruder-kpi-sent');
+      const rpsEl = document.getElementById('intruder-kpi-rps');
+      const anomaliesEl = document.getElementById('intruder-kpi-anomalies');
+      const errorsEl = document.getElementById('intruder-kpi-errors');
+      const badgeEl = document.getElementById('sidebar-intruder-badge');
+
+      if (sentEl) sentEl.textContent = summary.requests_sent || intruderState.results.length;
+      if (rpsEl) rpsEl.textContent = (summary.requests_per_sec || 0).toFixed(1);
+      if (anomaliesEl) anomaliesEl.textContent = intruderState.anomaliesCount;
+      if (errorsEl) errorsEl.textContent = summary.errors_count || 0;
+
+      if (badgeEl) {
+        if (intruderState.anomaliesCount > 0) {
+          badgeEl.style.display = 'inline-block';
+          badgeEl.textContent = intruderState.anomaliesCount;
+        } else {
+          badgeEl.style.display = 'none';
+        }
+      }
+
+      renderIntruderResultsTable();
+
+      // Check if job completed
+      if (summary.status === 'COMPLETED' || summary.status === 'CANCELLED' || summary.status === 'FAILED') {
+        if (intruderState.pollTimer) clearInterval(intruderState.pollTimer);
+        intruderState.pollTimer = null;
+        const startBtn = document.getElementById('btn-intruder-start');
+        const stopBtn = document.getElementById('btn-intruder-stop');
+        if (startBtn) startBtn.disabled = false;
+        if (stopBtn) stopBtn.disabled = true;
+      }
+    } catch (err) {
+      console.warn('Error polling intruder job:', err);
+    }
+  }
+
+  async function stopIntruderAttack() {
+    if (!intruderState.activeJobId) return;
+    try {
+      await fetch(`/api/intruder/jobs/${intruderState.activeJobId}/stop`, { method: 'POST' });
+    } catch (err) {
+      console.warn('Failed to stop intruder job:', err);
+    }
+  }
+
+  function renderIntruderResultsTable() {
+    const tbody = document.getElementById('intruder-results-tbody');
+    if (!tbody) return;
+
+    let items = intruderState.results;
+    const filterAnomalies = document.getElementById('intruder-filter-anomalies')?.checked;
+    if (filterAnomalies) {
+      items = items.filter(r => r.is_anomaly);
+    }
+
+    if (items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No fuzzing results to display yet.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = items.map((r, i) => {
+      const statusCode = r.response_status || 0;
+      let statusBadge = `<span class="badge badge-info">${statusCode}</span>`;
+      if (statusCode >= 200 && statusCode < 300) statusBadge = `<span class="badge badge-clean">${statusCode}</span>`;
+      else if (statusCode >= 300 && statusCode < 400) statusBadge = `<span class="badge badge-warning">${statusCode}</span>`;
+      else if (statusCode >= 400 && statusCode < 500) statusBadge = `<span class="badge badge-purple">${statusCode}</span>`;
+      else if (statusCode >= 500) statusBadge = `<span class="badge badge-critical">${statusCode}</span>`;
+
+      // Anomaly badges
+      const flags = r.anomaly_reasons || [];
+      const flagsHtml = flags.map(flag => {
+        let cls = 'pill-anomaly';
+        if (flag.includes('TIMING')) cls += ' anomaly-timing';
+        else if (flag.includes('STATUS')) cls += ' anomaly-status';
+        return `<span class="${cls}">${escapeHtml(flag)}</span>`;
+      }).join(' ');
+
+      const payloadStr = Array.isArray(r.payload_values) ? r.payload_values.join(', ') : (r.payload_values || '');
+      const deltaSign = r.length_delta > 0 ? `+${r.length_delta}` : `${r.length_delta || 0}`;
+
+      return `
+        <tr>
+          <td><code class="code-pill">${r.request_id || i + 1}</code></td>
+          <td><strong style="color: var(--color-cyan);">${escapeHtml(payloadStr)}</strong></td>
+          <td>${statusBadge}</td>
+          <td>${r.response_length} B</td>
+          <td><strong style="color: ${r.length_delta !== 0 ? 'var(--color-warning)' : 'var(--text-muted)'};">${deltaSign}</strong></td>
+          <td>${(r.response_time_ms || 0).toFixed(1)} ms</td>
+          <td>${flagsHtml || '<span style="color: var(--text-dim); font-size: 0.75rem;">None</span>'}</td>
+          <td>
+            <button class="btn btn-xs btn-secondary" onclick="inspectIntruderResult(${i})">Inspect</button>
+            <button class="btn btn-xs btn-primary" onclick="sendIntruderToRepeater(${i})">Repeater</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  window.inspectIntruderResult = function(index) {
+    const item = intruderState.results[index];
+    if (!item) return;
+
+    const drawer = document.getElementById('details-drawer');
+    const overlay = document.getElementById('drawer-overlay');
+    const title = document.getElementById('drawer-title');
+    const body = document.getElementById('drawer-body');
+    if (!drawer || !body) return;
+
+    if (title) title.textContent = `Intruder Request #${item.request_id || index + 1}`;
+
+    body.innerHTML = `
+      <div class="drawer-section">
+        <span class="drawer-section-label">PAYLOAD VALUES</span>
+        <code class="code-pill text-cyan">${escapeHtml(JSON.stringify(item.payload_values))}</code>
+      </div>
+
+      <div class="drawer-section">
+        <span class="drawer-section-label">RESPONSE METRICS</span>
+        <div class="kpi-mini-group mt-2">
+          <span class="badge badge-clean">Status: ${item.response_status}</span>
+          <span class="badge badge-info">Length: ${item.response_length} bytes</span>
+          <span class="badge badge-warning">Delta: ${item.length_delta} bytes</span>
+          <span class="badge badge-purple">Time: ${(item.response_time_ms || 0).toFixed(2)} ms</span>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <span class="drawer-section-label">DIFFERENTIAL ANOMALY FLAGS</span>
+        <div class="mt-2">
+          ${(item.anomaly_reasons || []).map(r => `<span class="pill-anomaly">${escapeHtml(r)}</span>`).join(' ') || '<span class="text-muted">No anomalies detected.</span>'}
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <span class="drawer-section-label">RAW GENERATED REQUEST</span>
+        <pre class="code-block font-mono" style="max-height: 200px; overflow-y: auto;">${escapeHtml(item.rendered_request || 'N/A')}</pre>
+      </div>
+
+      <div class="drawer-section">
+        <span class="drawer-section-label">RESPONSE BODY SNIPPET</span>
+        <pre class="code-block font-mono" style="max-height: 200px; overflow-y: auto;">${escapeHtml(item.response_body_snippet || 'N/A')}</pre>
+      </div>
+    `;
+
+    drawer.classList.add('open');
+    if (overlay) overlay.classList.add('open');
+  };
+
+  window.sendIntruderToRepeater = function(index) {
+    const item = intruderState.results[index];
+    if (!item) return;
+
+    const targetUrl = document.getElementById('intruder-target-url')?.value || '';
+    const repUrl = document.getElementById('repeater-url');
+    if (repUrl && targetUrl) repUrl.value = targetUrl;
+
+    const repBody = document.getElementById('repeater-body');
+    if (repBody && item.rendered_request) {
+      const parts = item.rendered_request.split('\r\n\r\n');
+      if (parts.length > 1) {
+        repBody.value = parts.slice(1).join('\r\n\r\n');
+      } else {
+        const lfParts = item.rendered_request.split('\n\n');
+        if (lfParts.length > 1) repBody.value = lfParts.slice(1).join('\n\n');
+      }
+    }
+
+    switchView('repeater');
+  };
+
+  // ==========================================
+  // Malleable C2 & Lateral Simulator Suite
+  // ==========================================
+  const c2State = {
+    selectedProfile: 'apt29_cozy_bear',
+    profiles: [],
+    ttps: [],
+  };
+
+  function initC2Suite() {
+    const beaconTestBtn = document.getElementById('btn-c2-beacon-test');
+    const simulateBtn = document.getElementById('btn-c2-simulate');
+
+    if (beaconTestBtn) {
+      beaconTestBtn.addEventListener('click', runBeaconHeartbeatTest);
+    }
+
+    if (simulateBtn) {
+      simulateBtn.addEventListener('click', runLateralSimulation);
+    }
+  }
+
+  window.selectC2Profile = function(profileName) {
+    c2State.selectedProfile = profileName;
+    document.querySelectorAll('.c2-profile-card').forEach(card => {
+      if (card.getAttribute('data-profile') === profileName) {
+        card.classList.add('active');
+      } else {
+        card.classList.remove('active');
+      }
+    });
+
+    const badge = document.getElementById('c2-beacon-profile-badge');
+    if (badge) badge.textContent = profileName.toUpperCase().replace(/_/g, ' ');
+  };
+
+  async function fetchC2Profiles() {
+    try {
+      const res = await fetch('/api/c2/profiles');
+      if (res.ok) {
+        const data = await res.json();
+        c2State.profiles = data.profiles || [];
+      }
+    } catch (err) {
+      console.warn('Failed to load C2 profiles:', err);
+    }
+  }
+
+  async function fetchC2Ttps() {
+    try {
+      const res = await fetch('/api/c2/ttps');
+      if (res.ok) {
+        const data = await res.json();
+        c2State.ttps = data.techniques || [];
+        renderC2TtpsTable(c2State.ttps);
+      }
+    } catch (err) {
+      console.warn('Failed to load C2 TTPs catalog:', err);
+    }
+  }
+
+  function renderC2TtpsTable(techniques) {
+    const tbody = document.getElementById('c2-ttps-tbody');
+    if (!tbody) return;
+
+    if (!techniques || techniques.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No lateral techniques defined.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = techniques.map(t => {
+      const sysmonBadges = (t.sysmon_events || []).map(id => `<span class="edr-tag">Sysmon ${id}</span>`).join(' ');
+      const winBadges = (t.windows_events || []).map(id => `<span class="badge badge-info">Sec ${id}</span>`).join(' ');
+      
+      let riskBadge = `<span class="badge badge-warning">${t.detection_risk}</span>`;
+      if (t.detection_risk === 'HIGH') riskBadge = `<span class="badge badge-critical">HIGH RISK</span>`;
+      else if (t.detection_risk === 'LOW') riskBadge = `<span class="badge badge-clean">LOW NOISE</span>`;
+
+      return `
+        <tr>
+          <td><strong style="color: #fff;">${escapeHtml(t.technique_name)}</strong></td>
+          <td><code class="code-pill text-cyan">${escapeHtml(t.mitre_id)}</code></td>
+          <td><code style="font-size: 0.8rem; color: #cbd5e1;">${escapeHtml(t.process)}</code></td>
+          <td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(t.network)}</td>
+          <td>${sysmonBadges || 'None'}</td>
+          <td>${winBadges || 'None'}</td>
+          <td>${riskBadge}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function runBeaconHeartbeatTest() {
+    const display = document.getElementById('c2-beacon-display');
+    const profile = c2State.selectedProfile || 'apt29_cozy_bear';
+    const entryIp = document.getElementById('c2-entry-ip')?.value || '10.100.4.15';
+
+    if (display) display.innerHTML = '<div class="text-center py-4 text-muted">Synthesizing adversary beacon heartbeat telemetry...</div>';
+
+    try {
+      const res = await fetch('/api/c2/beacon-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile_name: profile, host_ip: entryIp }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.detail || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      const checkin = data.checkin || {};
+
+      let headersStr = '';
+      if (checkin.headers) {
+        headersStr = Object.entries(checkin.headers).map(([k, v]) => `${k}: ${v}`).join('\n');
+      }
+
+      display.innerHTML = `
+        <div class="c2-packet-box">
+          <div style="color: var(--color-cyan); margin-bottom: 8px;">
+            <strong>[+] ADVERSARY BEACON CHECK-IN SYNTHESIZED</strong>
+          </div>
+          <div style="margin-bottom: 6px;"><strong>Protocol:</strong> <span style="color: #fff;">${escapeHtml(checkin.protocol)}</span></div>
+          <div style="margin-bottom: 6px;"><strong>Adversary Group:</strong> <span style="color: var(--color-purple);">${escapeHtml(checkin.adversary_group)}</span></div>
+          <div style="margin-bottom: 6px;"><strong>Calculated Sleep Delay:</strong> <span style="color: var(--color-warning);">${checkin.sleep_jitter_sec}s</span> (Jitter factor applied)</div>
+          <div style="margin-bottom: 6px;"><strong>Disguised Target URI:</strong> <span style="color: #38bdf8;">${escapeHtml(checkin.uri)}</span></div>
+          <div style="margin-bottom: 6px;"><strong>User-Agent:</strong> <span style="color: var(--text-muted);">${escapeHtml(checkin.user_agent)}</span></div>
+          <div style="margin-top: 10px;">
+            <strong style="color: var(--text-muted);">HTTP Headers Emulated:</strong>
+            <pre style="margin-top: 4px; color: #94a3b8; font-size: 0.75rem;">${escapeHtml(headersStr || 'N/A')}</pre>
+          </div>
+          <div style="margin-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px;">
+            <strong style="color: var(--color-clean);">Check-In Status:</strong> ${escapeHtml(checkin.status)} | Infiltration Payload: ${escapeHtml(checkin.payload_mask)}
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      if (display) display.innerHTML = `<div class="text-danger py-4 text-center">Beacon test failed: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  async function runLateralSimulation() {
+    const resultsContainer = document.getElementById('c2-lateral-results');
+    const badge = document.getElementById('c2-lat-status-badge');
+    const targetOrg = document.getElementById('c2-target-org')?.value || 'Enterprise Target Corp';
+    const entryIp = document.getElementById('c2-entry-ip')?.value || '10.100.4.15';
+    const objective = document.getElementById('c2-objective')?.value || 'Active Directory Domain Controller (DC01)';
+    const profile = c2State.selectedProfile || 'apt29_cozy_bear';
+
+    if (badge) badge.textContent = 'Simulating...';
+    if (resultsContainer) resultsContainer.innerHTML = '<div class="text-center py-4 text-muted">Simulating adversary pivoting through DMZ, internal SOCKS proxy, and DC takeover...</div>';
+
+    try {
+      const res = await fetch('/api/c2/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target_org: targetOrg,
+          profile_name: profile,
+          entry_ip: entryIp,
+          target_objective: objective,
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.detail || `HTTP ${res.status}`);
+      }
+
+      const report = await res.json();
+      if (badge) badge.textContent = 'PWNED (Crown Jewel Compromised)';
+
+      const beacons = report.active_beacons || report.compromised_hops || [];
+      const plan = report.lateral_plans && report.lateral_plans[0] ? report.lateral_plans[0] : null;
+      const planHops = plan ? plan.hops : [];
+      const edrFootprints = report.edr_detection_matrix || report.edr_footprint_events || [];
+
+      let hopsHtml = '';
+      if (planHops.length > 0) {
+        planHops.forEach((hop, i) => {
+          hopsHtml += `
+            <div class="c2-hop-card">
+              <div class="c2-hop-badge">${hop.step_number || i + 1}</div>
+              <div class="c2-hop-content">
+                <div class="c2-hop-header">
+                  <span class="c2-hop-title">${escapeHtml(hop.source_host)} ➔ ${escapeHtml(hop.target_host)}</span>
+                  <span class="badge badge-purple">${escapeHtml(hop.target_zone)}</span>
+                </div>
+                <div class="c2-hop-desc">
+                  Technique: <strong style="color: var(--color-warning);">${escapeHtml(hop.technique_name)}</strong> | 
+                  Creds: <code class="code-pill">${escapeHtml(hop.required_credentials)}</code> | 
+                  Noise: <strong style="color: ${hop.estimated_noise_level === 'Stealthy' ? 'var(--color-clean)' : 'var(--color-critical)'};">${escapeHtml(hop.estimated_noise_level)}</strong>
+                </div>
+              </div>
+            </div>
+          `;
+        });
+      } else {
+        beacons.forEach((b, i) => {
+          hopsHtml += `
+            <div class="c2-hop-card">
+              <div class="c2-hop-badge">${i + 1}</div>
+              <div class="c2-hop-content">
+                <div class="c2-hop-header">
+                  <span class="c2-hop-title">${escapeHtml(b.host_ip)} (${escapeHtml(b.hostname)})</span>
+                  <span class="badge badge-purple">${escapeHtml(b.zone)}</span>
+                </div>
+                <div class="c2-hop-desc">
+                  Account: <strong style="color: var(--color-cyan);">${escapeHtml(b.username)}</strong>
+                  ${b.is_elevated ? ' | <span class="badge badge-critical">SYSTEM / DOMAIN ADMIN</span>' : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        });
+      }
+
+      let edrSummaryHtml = '';
+      if (edrFootprints.length > 0) {
+        edrSummaryHtml = `
+          <div class="glass-panel" style="padding: 14px; margin-top: 14px; border-left: 3px solid var(--color-critical);">
+            <strong style="color: var(--color-critical);">🚨 EDR Telemetry Detections Triggered (${edrFootprints.length} techniques):</strong>
+            <div class="c2-edr-tags mt-2">
+              ${edrFootprints.map(ev => `<span class="edr-tag">${escapeHtml(ev.technique || ev.provider || 'Sysmon')}: Risk ${escapeHtml(ev.risk || ev.detection_risk || 'DETECTED')}</span>`).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      resultsContainer.innerHTML = `
+        <div style="margin-bottom: 14px;">
+          <strong style="color: var(--color-cyan);">Adversary Emulated:</strong> ${escapeHtml(report.adversary_profile || report.adversary_group)} | 
+          <strong style="color: var(--color-clean);">Compromised Hosts:</strong> ${beacons.length} Endpoints | 
+          <strong style="color: var(--color-warning);">Target Org:</strong> ${escapeHtml(report.target_organization || targetOrg)}
+        </div>
+        <div class="c2-timeline">
+          ${hopsHtml}
+        </div>
+        ${edrSummaryHtml}
+      `;
+    } catch (err) {
+      if (badge) badge.textContent = 'Error';
+      if (resultsContainer) resultsContainer.innerHTML = `<div class="text-danger py-4 text-center">Simulation failed: ${escapeHtml(err.message)}</div>`;
+    }
   }
 
   // ==========================================

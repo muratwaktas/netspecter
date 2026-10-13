@@ -66,6 +66,11 @@ async def test_beacon_telemetry(req: BeaconTestRequest) -> dict[str, Any]:
         profile_name=profile.name,
     )
     checkin = MalleableEngine.synthesize_beacon_checkin(beacon, profile)
+    checkin["adversary_group"] = profile.adversary_group
+    checkin["status"] = "ACTIVE"
+    checkin["payload_mask"] = f"{profile.protocol.value} Encapsulated"
+    checkin["sleep_jitter_sec"] = checkin.get("sleep_interval_seconds", 30.0)
+    checkin["uri"] = checkin.get("uri_endpoint", "/telemetry")
     return {"checkin": checkin}
 
 

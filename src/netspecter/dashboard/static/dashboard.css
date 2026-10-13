@@ -1491,3 +1491,243 @@ body::after {
   margin-top: 6px;
 }
 
+/* ==========================================================================
+   Autonomous Attack Graph & Choke Point Engine Styles
+   ========================================================================== */
+
+.attack-chain-box {
+  min-height: 180px;
+}
+
+.attack-chain-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: 10px;
+  position: relative;
+  transition: all 0.2s ease;
+}
+
+.attack-chain-step:hover {
+  border-color: var(--color-cyan);
+  box-shadow: 0 0 15px rgba(0, 242, 254, 0.15);
+}
+
+.attack-chain-arrow {
+  color: var(--color-cyan);
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+
+.attack-chain-node-badge {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 242, 254, 0.1);
+  color: var(--color-cyan);
+  border: 1px solid rgba(0, 242, 254, 0.3);
+}
+
+/* ==========================================================================
+   Web Intruder & Differential Fuzzing Workbench Styles
+   ========================================================================== */
+
+.grid-3col {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.grid-4col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.intruder-template-textarea {
+  min-height: 220px;
+  line-height: 1.45;
+  font-size: 0.85rem;
+  background: #060913;
+  color: #38bdf8;
+  border: 1px solid rgba(0, 242, 254, 0.25);
+}
+
+.template-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.kpi-mini-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pill-anomaly {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.anomaly-timing {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.anomaly-status {
+  background: rgba(138, 43, 226, 0.2);
+  color: #c084fc;
+  border-color: rgba(138, 43, 226, 0.4);
+}
+
+/* ==========================================================================
+   Malleable C2 Beaconing & Lateral Movement Simulator Styles
+   ========================================================================== */
+
+.c2-profile-card {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 23, 42, 0.6);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.c2-profile-card:hover {
+  border-color: var(--color-cyan);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 18px rgba(0, 242, 254, 0.15);
+}
+
+.c2-profile-card.active {
+  border-color: var(--color-cyan);
+  background: rgba(0, 242, 254, 0.08);
+  box-shadow: 0 0 16px rgba(0, 242, 254, 0.25);
+}
+
+.c2-profile-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.c2-profile-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.c2-profile-specs {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.c2-packet-box {
+  background: #040711;
+  border: 1px solid rgba(0, 242, 254, 0.2);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: #a5f3fc;
+  overflow-x: auto;
+}
+
+.c2-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.c2-hop-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  position: relative;
+  transition: all 0.2s ease;
+}
+
+.c2-hop-card:hover {
+  border-color: var(--color-purple);
+  box-shadow: 0 0 16px rgba(138, 43, 226, 0.15);
+}
+
+.c2-hop-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--color-purple), var(--color-cyan));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.c2-hop-content {
+  flex: 1;
+}
+
+.c2-hop-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.c2-hop-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #f1f5f9;
+}
+
+.c2-hop-desc {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.c2-edr-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.edr-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+
