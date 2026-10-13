@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from netspecter.autonomous.attack_simulator import AttackSimulator
 from netspecter.core.models import NetSpecterReport
 from netspecter.dashboard.ad_routes import ad_router
 from netspecter.dashboard.manager import scan_manager
@@ -27,6 +28,7 @@ from netspecter.dashboard.models import (
 )
 from netspecter.dashboard.proxy_routes import proxy_router
 from netspecter.dashboard.storage import scan_storage
+from netspecter.exploit.attack_graph import AttackGraph
 from netspecter.reporting.executive import (
     generate_executive_report,
     generate_executive_summary_dict,
@@ -118,6 +120,28 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
         if detail.topology:
             return detail.topology.model_dump(mode="json")
         return {"nodes": [], "edges": []}
+
+    @app.get("/api/scans/{scan_id}/attack-graph")
+    async def get_scan_attack_graph(scan_id: str) -> dict[str, Any]:
+        """Fetch dynamic multi-hop attack graph, choke points, and simulation metrics."""
+        detail = await scan_storage.get_scan(scan_id)
+        if not detail or not detail.report_data:
+            raise HTTPException(status_code=404, detail="Scan not found or has no completed report data")
+
+        try:
+            report = NetSpecterReport.model_validate(detail.report_data)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Failed to reconstitute report: {exc}") from exc
+
+        graph = AttackGraph.compile_from_report(report)
+        sim_report = AttackSimulator.run_simulation(graph, target=report.target)
+        return {
+            "scan_id": scan_id,
+            "target": report.target,
+            "graph": graph.to_dict(),
+            "simulation": sim_report.to_dict(),
+            "mermaid": graph.to_mermaid(),
+        }
 
     @app.post("/api/scans/{scan_id}/cancel")
     async def cancel_scan(scan_id: str) -> dict[str, Any]:

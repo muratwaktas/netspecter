@@ -6,6 +6,12 @@ intelligent decision trees, and targeted vulnerability exploitation.
 
 from __future__ import annotations
 
+from netspecter.autonomous.attack_simulator import (
+    AttackSimulationReport,
+    AttackSimulator,
+    SimulatedHopResult,
+    SimulatedPathResult,
+)
 from netspecter.autonomous.decision_engine import DecisionEngine
 from netspecter.autonomous.models import (
     AutonomousDecision,
@@ -22,4 +28,8 @@ __all__ = [
     "TargetContext",
     "DecisionEngine",
     "AutonomousOrchestrator",
+    "AttackSimulator",
+    "AttackSimulationReport",
+    "SimulatedHopResult",
+    "SimulatedPathResult",
 ]
