@@ -315,3 +315,61 @@ def test_executive_report_export_endpoints(client: TestClient):
     finally:
         asyncio.run(scan_storage.delete_scan(scan_id))
 
+
+def test_payload_routes_endpoints(client: TestClient):
+    """Verify /api/payloads/* generation, polyglots, and listener management endpoints."""
+    # 1. Templates catalog
+    tpl_res = client.get("/api/payloads/templates")
+    assert tpl_res.status_code == 200
+    tpl_data = tpl_res.json()
+    assert "languages" in tpl_data
+    assert any(lang["id"] == "bash" for lang in tpl_data["languages"])
+    assert any(lang["id"] == "powershell" for lang in tpl_data["languages"])
+
+    # 2. Polyglots catalog
+    poly_res = client.get("/api/payloads/polyglots")
+    assert poly_res.status_code == 200
+    poly_data = poly_res.json()
+    assert "polyglots" in poly_data
+    assert len(poly_data["polyglots"]) >= 6
+
+    # 3. Generate reverse shell
+    gen_req = {
+        "lhost": "10.10.14.99",
+        "lport": 8888,
+        "language": "python",
+        "platform": "linux",
+        "shell_type": "reverse_tcp",
+        "encoding": "raw",
+        "shell_binary": "/bin/bash",
+    }
+    gen_res = client.post("/api/payloads/generate", json=gen_req)
+    assert gen_res.status_code == 200
+    gen_data = gen_res.json()
+    assert "10.10.14.99" in gen_data["raw_payload"]
+    assert "8888" in gen_data["raw_payload"]
+    assert "rlwrap nc -lvnp 8888" in gen_data["listener_command"]
+
+    # 4. Listener lifecycle
+    test_port = 24446
+    start_res = client.post("/api/payloads/listeners/start", json={"port": test_port, "host": "127.0.0.1"})
+    assert start_res.status_code == 200
+    assert start_res.json()["success"] is True
+
+    # List listeners
+    list_res = client.get("/api/payloads/listeners")
+    assert list_res.status_code == 200
+    listeners = list_res.json()["listeners"]
+    assert any(item["port"] == test_port for item in listeners)
+
+    # Stop listener
+    stop_res = client.post("/api/payloads/listeners/stop", json={"port": test_port})
+    assert stop_res.status_code == 200
+    assert stop_res.json()["success"] is True
+
+    # 5. List sessions
+    sess_res = client.get("/api/payloads/sessions")
+    assert sess_res.status_code == 200
+    assert "sessions" in sess_res.json()
+
+

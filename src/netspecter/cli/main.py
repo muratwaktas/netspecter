@@ -26,6 +26,7 @@ from netspecter.cli.commands.fuzz import run_fuzz_command
 from netspecter.cli.commands.intruder import app as intruder_app
 from netspecter.cli.commands.network_audit import network_audit_app
 from netspecter.cli.commands.oob import oob_app
+from netspecter.cli.commands.payload import app as payload_app
 from netspecter.cli.commands.proxy import proxy_app
 from netspecter.cli.commands.report import app as report_app
 from netspecter.cli.commands.scan import run_scan_command
@@ -210,6 +211,16 @@ app.add_typer(
     c2_app,
     name="c2",
     help="C2 Beaconing, Adversary Emulation & Lateral Movement Simulation.",
+)
+app.add_typer(
+    payload_app,
+    name="payload",
+    help="Weaponized Reverse Shells, Obfuscation & Live TCP Shell Listener.",
+)
+app.add_typer(
+    payload_app,
+    name="shell",
+    help="Weaponized Reverse Shells, Obfuscation & Live TCP Shell Listener (alias).",
 )
 app.command(
     name="full",

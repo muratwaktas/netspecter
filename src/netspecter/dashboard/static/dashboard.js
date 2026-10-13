@@ -76,6 +76,7 @@
     initAttackGraphSuite();
     initIntruderSuite();
     initC2Suite();
+    initPayloadsSuite();
 
     // Connect WebSocket and fetch initial data
     connectDashboardWebSocket();
@@ -131,6 +132,8 @@
     } else if (viewName === 'c2') {
       fetchC2Profiles();
       fetchC2Ttps();
+    } else if (viewName === 'payloads') {
+      refreshPayloadsWorkspace();
     }
   };
 
@@ -2927,6 +2930,502 @@
       if (badge) badge.textContent = 'Error';
       if (resultsContainer) resultsContainer.innerHTML = `<div class="text-danger py-4 text-center">Simulation failed: ${escapeHtml(err.message)}</div>`;
     }
+  }
+
+  // ==========================================
+  // Weaponized Payloads & Web Shell Listener Suite
+  // ==========================================
+  let cachedPolyglots = [];
+  let activeTerminalWs = null;
+  let activeTerminalSessionId = null;
+
+  function initPayloadsSuite() {
+    window.switchPayloadTab = switchPayloadTab;
+    window.onPayloadLanguageChange = onPayloadLanguageChange;
+    window.generateWeaponizedPayload = generateWeaponizedPayload;
+    window.resetPayloadDefaults = resetPayloadDefaults;
+    window.quickStartCurrentListener = quickStartCurrentListener;
+    window.filterPolyglots = filterPolyglots;
+    window.startCustomListener = startCustomListener;
+    window.stopAllListeners = stopAllListeners;
+    window.connectTerminalSession = connectTerminalSession;
+    window.sendTerminalCommand = sendTerminalCommand;
+    window.sendQuickCommand = sendQuickCommand;
+    window.clearTerminalScreen = clearTerminalScreen;
+    window.terminateActiveSession = terminateActiveSession;
+    window.handleTerminalKey = handleTerminalKey;
+    window.copyTextFromElement = copyTextFromElement;
+    window.refreshPayloadsWorkspace = refreshPayloadsWorkspace;
+  }
+
+  function refreshPayloadsWorkspace() {
+    loadPolyglotsCatalog();
+    loadListenersAndSessions();
+    generateWeaponizedPayload();
+  }
+
+  function switchPayloadTab(tabName) {
+    document.querySelectorAll('.tab-pill').forEach(btn => {
+      if (btn.id === `tab-btn-${tabName}`) {
+        btn.classList.add('active');
+      } else {
+        btn.classList.remove('active');
+      }
+    });
+
+    document.querySelectorAll('.payload-tab-content').forEach(el => {
+      el.style.display = 'none';
+    });
+
+    const activeEl = document.getElementById(`payload-tab-${tabName}`);
+    if (activeEl) activeEl.style.display = 'block';
+
+    if (tabName === 'polyglots' && cachedPolyglots.length === 0) {
+      loadPolyglotsCatalog();
+    } else if (tabName === 'listener') {
+      loadListenersAndSessions();
+    }
+  }
+
+  function onPayloadLanguageChange() {
+    const lang = document.getElementById('payload-language')?.value || 'bash';
+    const binaryInput = document.getElementById('payload-binary');
+    const platSelect = document.getElementById('payload-platform');
+    const encSelect = document.getElementById('payload-encoding');
+
+    if (lang === 'powershell') {
+      if (binaryInput) binaryInput.value = 'powershell.exe';
+      if (platSelect) platSelect.value = 'windows';
+      if (encSelect) encSelect.value = 'powershell_base64';
+    } else if (lang === 'python') {
+      if (binaryInput) binaryInput.value = '/bin/bash';
+      if (platSelect) platSelect.value = 'linux';
+      if (encSelect && encSelect.value === 'powershell_base64') encSelect.value = 'raw';
+    } else {
+      if (binaryInput) binaryInput.value = '/bin/bash';
+      if (platSelect) platSelect.value = 'linux';
+      if (encSelect && encSelect.value === 'powershell_base64') encSelect.value = 'raw';
+    }
+
+    generateWeaponizedPayload();
+  }
+
+  async function generateWeaponizedPayload() {
+    const lhost = document.getElementById('payload-lhost')?.value || '10.10.14.2';
+    const lport = parseInt(document.getElementById('payload-lport')?.value || '4444', 10);
+    const language = document.getElementById('payload-language')?.value || 'bash';
+    const platform = document.getElementById('payload-platform')?.value || 'linux';
+    const shellType = document.getElementById('payload-type')?.value || 'reverse_tcp';
+    const encoding = document.getElementById('payload-encoding')?.value || 'raw';
+    const binary = document.getElementById('payload-binary')?.value || '/bin/bash';
+
+    const quickPortEl = document.getElementById('quick-listen-port');
+    if (quickPortEl) quickPortEl.textContent = lport;
+
+    const badge = document.getElementById('payload-status-badge');
+    if (badge) badge.textContent = 'Generating...';
+
+    try {
+      const res = await fetch('/api/payloads/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lhost: lhost,
+          lport: lport,
+          language: language,
+          platform: platform,
+          shell_type: shellType,
+          encoding: encoding,
+          shell_binary: binary,
+        }),
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+
+      const rawEl = document.getElementById('payload-raw-output');
+      const encEl = document.getElementById('payload-encoded-output');
+      const listEl = document.getElementById('payload-listener-cmd');
+
+      if (rawEl) rawEl.textContent = data.raw_payload;
+      if (encEl) encEl.textContent = data.encoded_payload;
+      if (listEl) listEl.textContent = data.listener_command;
+      if (badge) {
+        badge.textContent = data.is_encrypted ? 'TLS Encrypted' : 'Ready';
+        badge.className = data.is_encrypted ? 'panel-badge badge-purple' : 'panel-badge badge-green';
+      }
+    } catch (err) {
+      if (badge) {
+        badge.textContent = 'Error';
+        badge.className = 'panel-badge badge-danger';
+      }
+      console.error('Failed to generate payload:', err);
+    }
+  }
+
+  function resetPayloadDefaults() {
+    const lhost = document.getElementById('payload-lhost');
+    const lport = document.getElementById('payload-lport');
+    const lang = document.getElementById('payload-language');
+    const plat = document.getElementById('payload-platform');
+    const stype = document.getElementById('payload-type');
+    const enc = document.getElementById('payload-encoding');
+    const bin = document.getElementById('payload-binary');
+
+    if (lhost) lhost.value = '10.10.14.2';
+    if (lport) lport.value = '4444';
+    if (lang) lang.value = 'bash';
+    if (plat) plat.value = 'linux';
+    if (stype) stype.value = 'reverse_tcp';
+    if (enc) enc.value = 'raw';
+    if (bin) bin.value = '/bin/bash';
+
+    generateWeaponizedPayload();
+  }
+
+  async function quickStartCurrentListener() {
+    const lport = parseInt(document.getElementById('payload-lport')?.value || '4444', 10);
+    try {
+      const res = await fetch('/api/payloads/listeners/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ port: lport, host: '0.0.0.0' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        switchPayloadTab('listener');
+        loadListenersAndSessions();
+      } else {
+        alert(data.message || data.error || 'Failed to start listener');
+      }
+    } catch (err) {
+      alert('Error starting listener: ' + err.message);
+    }
+  }
+
+  async function loadPolyglotsCatalog() {
+    const container = document.getElementById('polyglots-grid');
+    if (!container) return;
+
+    try {
+      const res = await fetch('/api/payloads/polyglots');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      cachedPolyglots = data.polyglots || [];
+      renderPolyglotCards(cachedPolyglots);
+    } catch (err) {
+      container.innerHTML = `<div class="text-danger py-4 text-center">Failed to load polyglots: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function filterPolyglots(category) {
+    document.querySelectorAll('#polyglot-category-filters .filter-pill').forEach(btn => {
+      if (btn.textContent.trim().toLowerCase() === category.toLowerCase()) {
+        btn.classList.add('active');
+      } else {
+        btn.classList.remove('active');
+      }
+    });
+
+    if (category === 'all') {
+      renderPolyglotCards(cachedPolyglots);
+    } else {
+      const filtered = cachedPolyglots.filter(p => p.category.toLowerCase() === category.toLowerCase());
+      renderPolyglotCards(filtered);
+    }
+  }
+
+  function renderPolyglotCards(polyglots) {
+    const container = document.getElementById('polyglots-grid');
+    if (!container) return;
+
+    if (polyglots.length === 0) {
+      container.innerHTML = '<div class="text-muted text-center py-4">No polyglots found for selected category.</div>';
+      return;
+    }
+
+    container.innerHTML = polyglots.map(p => `
+      <div class="polyglot-card">
+        <div class="polyglot-card-header">
+          <div>
+            <div class="polyglot-title">${escapeHtml(p.name)}</div>
+            <div class="text-xs text-muted">Author: ${escapeHtml(p.author_reference || 'Red Team')}</div>
+          </div>
+          <span class="panel-badge badge-cyan">${escapeHtml(p.category.toUpperCase())}</span>
+        </div>
+        <div class="polyglot-desc">${escapeHtml(p.description)}</div>
+        <div class="polyglot-tag-list">
+          ${(p.contexts_bypassed || []).slice(0, 4).map(c => `<span class="polyglot-tag">${escapeHtml(c)}</span>`).join('')}
+        </div>
+        <div class="d-flex justify-between align-center mt-2 mb-1">
+          <span class="text-xs text-muted font-bold">PAYLOAD STRING:</span>
+          <button class="btn btn-xs btn-outline" onclick="navigator.clipboard.writeText(${JSON.stringify(p.payload)})">📋 Copy</button>
+        </div>
+        <div class="polyglot-code-preview">${escapeHtml(p.payload)}</div>
+      </div>
+    `).join('');
+  }
+
+  async function loadListenersAndSessions() {
+    const listenersContainer = document.getElementById('active-listeners-container');
+    const sessionsTbody = document.getElementById('shell-sessions-tbody');
+    const listenersBadge = document.getElementById('listeners-count-badge');
+    const tabBadge = document.getElementById('tab-active-sessions-count');
+    const sidebarBadge = document.getElementById('sidebar-sessions-badge');
+
+    try {
+      const [listRes, sessRes] = await Promise.all([
+        fetch('/api/payloads/listeners'),
+        fetch('/api/payloads/sessions'),
+      ]);
+
+      const listData = await listRes.json();
+      const sessData = await sessRes.json();
+
+      const listeners = listData.listeners || [];
+      const sessions = sessData.sessions || [];
+
+      // Update badges
+      if (listenersBadge) listenersBadge.textContent = `${listeners.length} Active`;
+      const activeSessions = sessions.filter(s => s.status === 'connected');
+      if (tabBadge) {
+        tabBadge.textContent = activeSessions.length;
+        tabBadge.style.display = activeSessions.length > 0 ? 'inline-block' : 'none';
+      }
+      if (sidebarBadge) {
+        sidebarBadge.textContent = activeSessions.length;
+        sidebarBadge.style.display = activeSessions.length > 0 ? 'inline-block' : 'none';
+      }
+
+      // Render Listeners
+      if (listenersContainer) {
+        if (listeners.length === 0) {
+          listenersContainer.innerHTML = '<div class="text-muted text-sm py-2">No active background listeners.</div>';
+        } else {
+          listenersContainer.innerHTML = listeners.map(l => `
+            <div class="listener-pill">
+              <div>
+                <strong style="color: var(--color-clean);">TCP Port ${l.port}</strong>
+                <span class="text-xs text-muted ml-2">(${l.active_sessions_count} connected session${l.active_sessions_count === 1 ? '' : 's'})</span>
+              </div>
+              <button class="btn btn-xs btn-danger" onclick="stopSingleListener(${l.port})">Stop</button>
+            </div>
+          `).join('');
+        }
+      }
+
+      // Render Sessions
+      if (sessionsTbody) {
+        if (sessions.length === 0) {
+          sessionsTbody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted">Awaiting incoming reverse shells...</td></tr>';
+        } else {
+          sessionsTbody.innerHTML = sessions.map(s => `
+            <tr class="${s.session_id === activeTerminalSessionId ? 'selected-row' : ''}">
+              <td><strong style="color: var(--color-cyan); font-family: var(--font-mono);">${escapeHtml(s.session_id)}</strong></td>
+              <td><code>${escapeHtml(s.client_ip)}:${escapeHtml(s.client_port)}</code></td>
+              <td><span class="badge badge-purple">${escapeHtml(s.listener_port)}</span></td>
+              <td>
+                <span class="badge ${s.status === 'connected' ? 'badge-success' : 'badge-danger'}">
+                  ${escapeHtml(s.status.toUpperCase())}
+                </span>
+              </td>
+              <td>
+                <div class="d-flex gap-1">
+                  ${s.status === 'connected' ? `
+                    <button class="btn btn-xs btn-primary" onclick="connectTerminalSession('${escapeHtml(s.session_id)}', '${escapeHtml(s.client_ip)}')">Interact</button>
+                    <button class="btn btn-xs btn-danger" onclick="closeRemoteSession('${escapeHtml(s.session_id)}')">&times;</button>
+                  ` : `
+                    <span class="text-xs text-muted">Closed</span>
+                  `}
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load listeners and sessions:', err);
+    }
+  }
+
+  async function startCustomListener() {
+    const portInput = document.getElementById('custom-listener-port');
+    const port = parseInt(portInput?.value || '4444', 10);
+    try {
+      const res = await fetch('/api/payloads/listeners/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ port: port, host: '0.0.0.0' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        loadListenersAndSessions();
+      } else {
+        alert(data.message || data.error || 'Failed to start listener');
+      }
+    } catch (err) {
+      alert('Error starting listener: ' + err.message);
+    }
+  }
+
+  async function stopSingleListener(port) {
+    try {
+      await fetch('/api/payloads/listeners/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ port: port }),
+      });
+      loadListenersAndSessions();
+    } catch (err) {
+      alert('Failed to stop listener: ' + err.message);
+    }
+  }
+
+  async function stopAllListeners() {
+    try {
+      const res = await fetch('/api/payloads/listeners');
+      const data = await res.json();
+      const listeners = data.listeners || [];
+      await Promise.all(listeners.map(l => fetch('/api/payloads/listeners/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ port: l.port }),
+      })));
+      loadListenersAndSessions();
+    } catch (err) {
+      alert('Failed to stop all listeners: ' + err.message);
+    }
+  }
+
+  async function closeRemoteSession(sessionId) {
+    try {
+      await fetch(`/api/payloads/sessions/${sessionId}`, { method: 'DELETE' });
+      if (activeTerminalSessionId === sessionId) {
+        activeTerminalSessionId = null;
+        const label = document.getElementById('terminal-session-label');
+        if (label) label.textContent = 'Console: Disconnected';
+      }
+      loadListenersAndSessions();
+    } catch (err) {
+      console.error('Failed to close session:', err);
+    }
+  }
+
+  function connectTerminalSession(sessionId, clientIp) {
+    activeTerminalSessionId = sessionId;
+    const label = document.getElementById('terminal-session-label');
+    const promptStr = document.getElementById('terminal-prompt-str');
+    const screen = document.getElementById('terminal-screen-box');
+
+    if (label) label.textContent = `Active Shell: ${sessionId} (${clientIp})`;
+    if (promptStr) promptStr.textContent = `${clientIp}>`;
+
+    if (screen) {
+      screen.innerHTML += `\n<span style="color: #00f2fe;">[+] Connected to reverse shell session ${escapeHtml(sessionId)} from ${escapeHtml(clientIp)}</span>\n`;
+      screen.scrollTop = screen.scrollHeight;
+    }
+
+    if (activeTerminalWs) {
+      try { activeTerminalWs.close(); } catch (e) {}
+    }
+
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}/api/payloads/ws/${sessionId}`;
+
+    try {
+      const ws = new WebSocket(wsUrl);
+      activeTerminalWs = ws;
+      ws.onmessage = (event) => {
+        if (screen) {
+          screen.textContent += event.data;
+          screen.scrollTop = screen.scrollHeight;
+        }
+      };
+      ws.onclose = () => {
+        if (screen) {
+          screen.innerHTML += `\n<span style="color: #ef4444;">[-] Session ${escapeHtml(sessionId)} connection closed.</span>\n`;
+          screen.scrollTop = screen.scrollHeight;
+        }
+      };
+    } catch (err) {
+      console.warn('WS terminal fallback to HTTP:', err);
+    }
+
+    loadListenersAndSessions();
+  }
+
+  async function sendTerminalCommand() {
+    const input = document.getElementById('terminal-cmd-input');
+    const cmd = input?.value || '';
+    if (!cmd.trim() || !activeTerminalSessionId) return;
+
+    if (input) input.value = '';
+
+    const screen = document.getElementById('terminal-screen-box');
+    if (screen) {
+      screen.innerHTML += `<span style="color: #38bdf8;">$ ${escapeHtml(cmd)}</span>\n`;
+      screen.scrollTop = screen.scrollHeight;
+    }
+
+    if (activeTerminalWs && activeTerminalWs.readyState === WebSocket.OPEN) {
+      activeTerminalWs.send(cmd + '\n');
+    } else {
+      try {
+        const res = await fetch(`/api/payloads/sessions/${activeTerminalSessionId}/command`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command: cmd, timeout: 2.5 }),
+        });
+        const data = await res.json();
+        if (screen && data.output) {
+          screen.textContent += data.output;
+          screen.scrollTop = screen.scrollHeight;
+        }
+      } catch (err) {
+        if (screen) {
+          screen.innerHTML += `<span style="color: #ef4444;">Error dispatching command: ${escapeHtml(err.message)}</span>\n`;
+        }
+      }
+    }
+  }
+
+  function sendQuickCommand(cmd) {
+    const input = document.getElementById('terminal-cmd-input');
+    if (input) input.value = cmd;
+    sendTerminalCommand();
+  }
+
+  function handleTerminalKey(event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      sendTerminalCommand();
+    }
+  }
+
+  function clearTerminalScreen() {
+    const screen = document.getElementById('terminal-screen-box');
+    if (screen) {
+      screen.innerHTML = '<div class="terminal-banner">[NetSpecter Web SOC Interactive Shell Console]</div>';
+    }
+  }
+
+  function terminateActiveSession() {
+    if (activeTerminalSessionId) {
+      closeRemoteSession(activeTerminalSessionId);
+    }
+  }
+
+  function copyTextFromElement(elementId) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    const text = el.textContent || el.innerText;
+    navigator.clipboard.writeText(text).then(() => {
+      const originalBg = el.style.backgroundColor;
+      el.style.backgroundColor = 'rgba(0, 242, 254, 0.2)';
+      setTimeout(() => {
+        el.style.backgroundColor = originalBg;
+      }, 300);
+    });
   }
 
   // ==========================================
