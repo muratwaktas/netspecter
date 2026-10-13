@@ -53,6 +53,19 @@
           <span class="nav-icon">📜</span>
           <span class="nav-label">Nuclei Templates</span>
         </button>
+        <button class="nav-item" data-view="proxy">
+          <span class="nav-icon">🌐</span>
+          <span class="nav-label">MITM Proxy & Tamper</span>
+          <span class="badge-counter badge-danger" id="sidebar-intercept-count" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="repeater">
+          <span class="nav-icon">🔁</span>
+          <span class="nav-label">Repeater Workbench</span>
+        </button>
+        <button class="nav-item" data-view="adgraph">
+          <span class="nav-icon">🏰</span>
+          <span class="nav-label">AD Attack Graph</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -438,6 +451,296 @@
 
         <div class="templates-grid" id="templates-grid">
           <!-- Populated dynamically via JS -->
+        </div>
+      </section>
+
+      <!-- View 7: Embedded MITM Proxy & Interceptor -->
+      <section class="view-panel" id="view-proxy">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Embedded HTTP/HTTPS MITM Proxy & Interceptor</h1>
+            <p class="view-subtitle">Live TLS interception, flow inspection, and real-time request/response tampering</p>
+          </div>
+          <div class="proxy-controls-bar">
+            <span class="proxy-status-pill pill-offline" id="proxy-status-badge">Proxy: Offline</span>
+            <div class="port-config">
+              <label for="proxy-port-input">Port:</label>
+              <input type="number" id="proxy-port-input" value="8080" min="1024" max="65535" class="form-input form-input-sm" style="width: 85px;">
+            </div>
+            <button class="btn btn-primary btn-sm" id="btn-proxy-start-stop">🚀 Start Proxy</button>
+            <button class="btn btn-secondary btn-sm" id="btn-intercept-toggle">⏸️ Intercept: OFF</button>
+            <button class="btn btn-secondary btn-sm" id="btn-proxy-clear">🗑️ Clear History</button>
+          </div>
+        </div>
+
+        <!-- Live Interception Breakpoint Panel (Displayed when a request is caught) -->
+        <div class="intercept-banner glass-panel" id="intercept-banner" style="display: none;">
+          <div class="intercept-banner-header">
+            <div class="intercept-title">
+              <span class="pulse-warning"></span>
+              <strong id="intercept-flow-label">⚠️ REQUEST PAUSED AT BREAKPOINT</strong>
+              <span class="badge badge-warning" id="intercept-flow-id">flow-id</span>
+            </div>
+            <div class="intercept-actions">
+              <button class="btn btn-success btn-sm" id="btn-intercept-forward">▶ Forward</button>
+              <button class="btn btn-danger btn-sm" id="btn-intercept-drop">✕ Drop</button>
+              <button class="btn btn-info btn-sm" id="btn-intercept-forward-edited">⟳ Forward Edited</button>
+              <button class="btn btn-purple btn-sm" id="btn-intercept-to-repeater">➔ Send to Repeater</button>
+            </div>
+          </div>
+          <div class="intercept-editor-grid">
+            <div class="intercept-field-row">
+              <select class="form-select form-select-sm" id="intercept-edit-method" style="width: 110px;">
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="DELETE">DELETE</option>
+                <option value="PATCH">PATCH</option>
+                <option value="OPTIONS">OPTIONS</option>
+              </select>
+              <input type="text" class="form-input form-input-sm" id="intercept-edit-url" placeholder="https://target.com/path">
+            </div>
+            <div class="intercept-textareas">
+              <div class="editor-col">
+                <label class="form-label">Request Headers (JSON or Key: Value):</label>
+                <textarea class="code-textarea" id="intercept-edit-headers" rows="4"></textarea>
+              </div>
+              <div class="editor-col">
+                <label class="form-label">Request Body:</label>
+                <textarea class="code-textarea" id="intercept-edit-body" rows="4" placeholder="(Empty body)"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Proxy Filter & Telemetry Bar -->
+        <div class="filter-bar glass-panel" style="margin-bottom: 16px; padding: 12px 16px;">
+          <div class="filter-inputs">
+            <input type="text" id="proxy-filter-search" class="form-input form-input-sm" placeholder="Filter by host, path, status..." style="max-width: 280px;">
+            <select id="proxy-filter-method" class="form-select form-select-sm" style="width: 100px;">
+              <option value="ALL">All Methods</option>
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+          </div>
+          <div class="flow-counter-text" id="proxy-flows-summary">
+            Captured: 0 flows
+          </div>
+        </div>
+
+        <!-- Split Layout: Flow List + Flow Inspector -->
+        <div class="proxy-workbench-grid">
+          <!-- Flow Table -->
+          <div class="glass-panel flow-table-panel">
+            <div class="table-responsive">
+              <table class="data-table" id="proxy-table">
+                <thead>
+                  <tr>
+                    <th style="width: 45px;">#</th>
+                    <th style="width: 75px;">Method</th>
+                    <th>Host</th>
+                    <th>Path</th>
+                    <th style="width: 65px;">Status</th>
+                    <th style="width: 75px;">Size</th>
+                    <th style="width: 70px;">Time</th>
+                  </tr>
+                </thead>
+                <tbody id="proxy-tbody">
+                  <tr><td colspan="7" class="text-center py-4 text-muted">No flows recorded. Start proxy on port 8080 and route traffic.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Flow Inspector Pane -->
+          <div class="glass-panel flow-inspector-panel" id="flow-inspector">
+            <div class="inspector-header">
+              <div class="inspector-tabs">
+                <button class="tab-btn active" data-tab="inspector-request">Request</button>
+                <button class="tab-btn" data-tab="inspector-response">Response</button>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="btn-flow-to-repeater" style="display: none;">➔ Repeater</button>
+            </div>
+
+            <!-- Request Tab Content -->
+            <div class="tab-content active" id="inspector-request">
+              <div class="inspector-url-bar" id="inspector-req-url">Select a flow from the table to view full headers and body.</div>
+              <label class="form-label">Headers:</label>
+              <pre class="code-viewer" id="inspector-req-headers">--</pre>
+              <label class="form-label">Body:</label>
+              <pre class="code-viewer" id="inspector-req-body">--</pre>
+            </div>
+
+            <!-- Response Tab Content -->
+            <div class="tab-content" id="inspector-response">
+              <div class="inspector-url-bar" id="inspector-res-status">--</div>
+              <label class="form-label">Response Headers:</label>
+              <pre class="code-viewer" id="inspector-res-headers">--</pre>
+              <label class="form-label">Response Body:</label>
+              <pre class="code-viewer" id="inspector-res-body">--</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 8: Burp-Style Repeater Workbench -->
+      <section class="view-panel" id="view-repeater">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Repeater Workbench</h1>
+            <p class="view-subtitle">Craft, manipulate, and replay HTTP/HTTPS requests with sub-millisecond roundtrip telemetry</p>
+          </div>
+          <div class="repeater-top-actions">
+            <button class="btn btn-primary" id="btn-repeater-send">⚡ Send Request (Ctrl+Enter)</button>
+          </div>
+        </div>
+
+        <!-- Target & Method Address Bar -->
+        <div class="glass-panel repeater-address-bar">
+          <select id="repeater-method-select" class="form-select" style="width: 120px;">
+            <option value="GET">GET</option>
+            <option value="POST">POST</option>
+            <option value="PUT">PUT</option>
+            <option value="DELETE">DELETE</option>
+            <option value="PATCH">PATCH</option>
+            <option value="HEAD">HEAD</option>
+            <option value="OPTIONS">OPTIONS</option>
+          </select>
+          <input type="text" id="repeater-url-input" class="form-input" placeholder="https://target.corp.local/api/v1/auth" value="https://httpbin.org/get">
+        </div>
+
+        <!-- Dual Pane Workbench: Request Editor (Left) & Live Response (Right) -->
+        <div class="repeater-dual-grid">
+          <!-- Left: Request Editor -->
+          <div class="glass-panel repeater-pane">
+            <div class="pane-header">
+              <span class="pane-title">Request Editor</span>
+              <div class="pane-badges">
+                <span class="badge badge-info">Raw HTTP</span>
+              </div>
+            </div>
+            <div class="editor-section">
+              <label class="form-label">Headers (JSON or Key: Value):</label>
+              <textarea id="repeater-headers-input" class="code-textarea" rows="5" placeholder="User-Agent: NetSpecter/0.1&#10;Accept: application/json"></textarea>
+              <label class="form-label" style="margin-top: 10px;">Request Body:</label>
+              <textarea id="repeater-body-input" class="code-textarea" rows="10" placeholder="{&#10;  &quot;query&quot;: &quot;test&quot;&#10;}"></textarea>
+            </div>
+          </div>
+
+          <!-- Right: Response Viewer -->
+          <div class="glass-panel repeater-pane">
+            <div class="pane-header">
+              <span class="pane-title">Live Response</span>
+              <div class="pane-badges" id="repeater-response-meta">
+                <span class="badge badge-muted" id="repeater-status-tag">Ready</span>
+                <span class="badge badge-muted" id="repeater-time-tag">0 ms</span>
+                <span class="badge badge-muted" id="repeater-size-tag">0 B</span>
+              </div>
+            </div>
+            <div class="editor-section">
+              <label class="form-label">Response Headers:</label>
+              <pre class="code-viewer" id="repeater-res-headers" style="max-height: 120px;">--</pre>
+              <label class="form-label" style="margin-top: 10px;">Response Body:</label>
+              <pre class="code-viewer" id="repeater-res-body" style="min-height: 220px;">Send a request to view response body...</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 9: Active Directory Attack Graph & Escalation Paths -->
+      <section class="view-panel" id="view-adgraph">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Active Directory Attack Graph & DACL Exploitation</h1>
+            <p class="view-subtitle">Multi-tier Windows domain graph, shortest paths to Domain Admin, and defensive choke points</p>
+          </div>
+          <div class="ad-actions-bar">
+            <button class="btn btn-secondary btn-sm" id="btn-ad-reload-mock">🔄 Reload Domain Sim</button>
+            <a href="/api/ad/export/bloodhound" class="btn btn-success btn-sm" id="btn-ad-export-bloodhound" download="bloodhound-netspecter-export.zip">📦 Export BloodHound ZIP</a>
+          </div>
+        </div>
+
+        <!-- Domain Telemetry KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-critical">🏰</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Domain Name</span>
+              <h3 class="kpi-value" id="ad-kpi-domain">NORTHWIND.CORP</h3>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-high">👥</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Users / Groups / DCs</span>
+              <h3 class="kpi-value" id="ad-kpi-counts">0 / 0 / 0</h3>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-critical">🥩</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Kerberoastable SPNs</span>
+              <h3 class="kpi-value" id="ad-kpi-kerberoast">0</h3>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-high">🔓</div>
+            <div class="kpi-body">
+              <span class="kpi-label">AS-REP Roastable</span>
+              <h3 class="kpi-value" id="ad-kpi-asrep">0</h3>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-critical">🎯</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Attack Paths to DA</span>
+              <h3 class="kpi-value" id="ad-kpi-paths">0</h3>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pathfinding Control & Visual Escalation Chain -->
+        <div class="glass-panel" style="margin-top: 20px; padding: 20px;">
+          <h3 style="margin-bottom: 12px; font-size: 1.1rem; color: var(--color-cyan);">⚡ Interactive Pathfinding Engine</h3>
+          <div class="pathfinding-controls">
+            <div class="control-group">
+              <label class="form-label">Compromised Principal (Source):</label>
+              <select id="ad-source-select" class="form-select form-select-sm"></select>
+            </div>
+            <div class="control-group">
+              <label class="form-label">Crown Jewel (Target):</label>
+              <select id="ad-target-select" class="form-select form-select-sm"></select>
+            </div>
+            <button class="btn btn-primary" id="btn-ad-calc-path" style="align-self: flex-end;">🔍 Trace Shortest Attack Path</button>
+          </div>
+
+          <!-- Step-by-Step Attack Chain Display -->
+          <div id="ad-path-result" style="margin-top: 20px;">
+            <div class="text-muted text-center py-4">Click 'Trace Shortest Attack Path' to compute multi-hop escalation chain.</div>
+          </div>
+        </div>
+
+        <!-- Choke Points Remediation Table -->
+        <div class="glass-panel" style="margin-top: 20px; padding: 20px;">
+          <h3 style="margin-bottom: 12px; font-size: 1.1rem; color: var(--color-success);">🛡️ High-Leverage Remediation Choke Points</h3>
+          <div class="table-responsive">
+            <table class="data-table" id="ad-choke-table">
+              <thead>
+                <tr>
+                  <th>Object Name</th>
+                  <th>Type</th>
+                  <th>Paths Broken</th>
+                  <th>Impact Score</th>
+                  <th>Recommended Hardening Action</th>
+                </tr>
+              </thead>
+              <tbody id="ad-choke-tbody">
+                <tr><td colspan="5" class="text-center py-4 text-muted">Loading domain analysis...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
     </main>

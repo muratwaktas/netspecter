@@ -81,8 +81,14 @@ class ProxyEngine:
             flow.duration_ms,
         )
 
-    async def start(self) -> None:
+    async def start(self, host: str | None = None, port: int | None = None) -> None:
         """Starts the proxy server asynchronously."""
+        if host:
+            self.listen_host = host
+            self.server.listen_host = host
+        if port:
+            self.listen_port = port
+            self.server.listen_port = port
         await self.server.start()
 
     async def stop(self) -> None:
@@ -92,6 +98,15 @@ class ProxyEngine:
     def get_flow(self, flow_id: str) -> ProxyFlow | None:
         """Fetches a captured flow by its unique ID."""
         return self._history_by_id.get(flow_id)
+
+    def clear_history(self) -> None:
+        """Clears captured flow memory buffer."""
+        self._history.clear()
+        self._history_by_id.clear()
+
+    def get_session_stats(self) -> ProxySessionStats:
+        """Returns runtime session statistics."""
+        return self.server.stats
 
     def search_flows(
         self,

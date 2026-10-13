@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import typer
 
+from netspecter.cli.commands.ad import ad_app
 from netspecter.cli.commands.api import app as api_app
 from netspecter.cli.commands.audit import run_audit_command
 from netspecter.cli.commands.auto import run_auto_command
@@ -165,12 +166,17 @@ app.add_typer(
 app.add_typer(
     network_audit_app,
     name="network",
-    help="Enterprise Network & Active Directory Security Audit (SMB, LDAP, Kerberos, RDP, SNMP).",
+    help="Enterprise Network Security Audit (SMB, LDAP, Kerberos, RDP, SNMP).",
 )
 app.add_typer(
-    network_audit_app,
+    ad_app,
     name="ad",
-    help="Active Directory & Domain Controller Security Audit (alias).",
+    help="Active Directory Attack Graph, DACL Abuse, and BloodHound Suite.",
+)
+app.add_typer(
+    ad_app,
+    name="bloodhound",
+    help="Active Directory Attack Graph, DACL Abuse, and BloodHound Suite (alias).",
 )
 app.add_typer(
     oob_app,

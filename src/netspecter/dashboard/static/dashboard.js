@@ -69,6 +69,11 @@
     initTopologyCanvas();
     initThemeToggle();
 
+    // Initialize Advanced Offensive Security Modules
+    initProxySuite();
+    initRepeaterSuite();
+    initActiveDirectorySuite();
+
     // Connect WebSocket and fetch initial data
     connectDashboardWebSocket();
     fetchSystemHealth();
@@ -1452,6 +1457,655 @@
         btn.textContent = document.body.classList.contains('high-contrast') ? '☀️' : '🌙';
       });
     }
+  }
+
+  // ==========================================
+  // MITM Proxy & Interceptor Suite
+  // ==========================================
+  let proxyWs = null;
+  let interceptWs = null;
+  let activeInterceptFlow = null;
+  let proxyFlows = [];
+  let selectedFlow = null;
+
+  function initProxySuite() {
+    const startStopBtn = document.getElementById('btn-proxy-start-stop');
+    const interceptBtn = document.getElementById('btn-intercept-toggle');
+    const clearBtn = document.getElementById('btn-proxy-clear');
+    const portInput = document.getElementById('proxy-port-input');
+    const filterInput = document.getElementById('proxy-filter-search');
+    const filterMethod = document.getElementById('proxy-filter-method');
+
+    // Intercept action buttons
+    const fwdBtn = document.getElementById('btn-intercept-forward');
+    const dropBtn = document.getElementById('btn-intercept-drop');
+    const fwdEditBtn = document.getElementById('btn-intercept-forward-edited');
+    const toRepeaterBtn = document.getElementById('btn-intercept-to-repeater');
+    const flowToRepeaterBtn = document.getElementById('btn-flow-to-repeater');
+
+    // Tab buttons in inspector
+    document.querySelectorAll('.inspector-tabs .tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.inspector-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.flow-inspector-panel .tab-content').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        const targetTab = btn.getAttribute('data-tab');
+        const content = document.getElementById(targetTab);
+        if (content) content.classList.add('active');
+      });
+    });
+
+    // Check status
+    fetchProxyStatus();
+    fetchProxyFlows();
+    connectProxyWebSockets();
+
+    // Start/Stop
+    if (startStopBtn) {
+      startStopBtn.addEventListener('click', async () => {
+        const isRunning = startStopBtn.classList.contains('btn-danger');
+        if (isRunning) {
+          await fetch('/api/proxy/stop', { method: 'POST' });
+        } else {
+          const port = parseInt(portInput.value, 10) || 8080;
+          await fetch('/api/proxy/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ host: '127.0.0.1', port: port })
+          });
+        }
+        await fetchProxyStatus();
+      });
+    }
+
+    // Toggle Intercept
+    if (interceptBtn) {
+      interceptBtn.addEventListener('click', async () => {
+        const isInterceptOn = interceptBtn.classList.contains('btn-warning');
+        const nextState = !isInterceptOn;
+        const res = await fetch('/api/proxy/intercept/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: nextState })
+        });
+        const data = await res.json();
+        updateInterceptUi(data.intercept_enabled);
+      });
+    }
+
+    // Clear Flows
+    if (clearBtn) {
+      clearBtn.addEventListener('click', async () => {
+        await fetch('/api/proxy/flows', { method: 'DELETE' });
+        proxyFlows = [];
+        renderProxyFlows();
+      });
+    }
+
+    // Filter listeners
+    if (filterInput) filterInput.addEventListener('input', renderProxyFlows);
+    if (filterMethod) filterMethod.addEventListener('change', renderProxyFlows);
+
+    // Intercept Actions
+    if (fwdBtn) {
+      fwdBtn.addEventListener('click', () => sendInterceptDecision('FORWARD'));
+    }
+    if (dropBtn) {
+      dropBtn.addEventListener('click', () => sendInterceptDecision('DROP'));
+    }
+    if (fwdEditBtn) {
+      fwdEditBtn.addEventListener('click', () => {
+        const method = document.getElementById('intercept-edit-method').value;
+        const url = document.getElementById('intercept-edit-url').value;
+        const rawHeaders = document.getElementById('intercept-edit-headers').value;
+        const body = document.getElementById('intercept-edit-body').value;
+        let headers = {};
+        try {
+          headers = JSON.parse(rawHeaders);
+        } catch {
+          rawHeaders.split('\n').forEach(line => {
+            const idx = line.indexOf(':');
+            if (idx !== -1) headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+          });
+        }
+        sendInterceptDecision('FORWARD_EDITED', { method, url, headers, body });
+      });
+    }
+
+    // Bridge to Repeater
+    if (toRepeaterBtn) {
+      toRepeaterBtn.addEventListener('click', () => {
+        if (!activeInterceptFlow) return;
+        const req = activeInterceptFlow.request;
+        sendToRepeater(req.method, req.url, req.headers, document.getElementById('intercept-edit-body').value || '');
+      });
+    }
+    if (flowToRepeaterBtn) {
+      flowToRepeaterBtn.addEventListener('click', () => {
+        if (!selectedFlow) return;
+        const req = selectedFlow.request;
+        let bodyStr = '';
+        if (req.body) {
+          try {
+            bodyStr = typeof req.body === 'string' ? req.body : JSON.stringify(req.body, null, 2);
+          } catch {
+            bodyStr = String(req.body);
+          }
+        }
+        sendToRepeater(req.method, req.url, req.headers, bodyStr);
+      });
+    }
+  }
+
+  async function fetchProxyStatus() {
+    try {
+      const res = await fetch('/api/proxy/status');
+      if (!res.ok) return;
+      const data = await res.json();
+      const badge = document.getElementById('proxy-status-badge');
+      const startBtn = document.getElementById('btn-proxy-start-stop');
+      const portInput = document.getElementById('proxy-port-input');
+
+      if (data.is_running) {
+        badge.className = 'proxy-status-pill pill-online';
+        badge.textContent = `Proxy: Online (${data.port})`;
+        startBtn.textContent = '⏹️ Stop Proxy';
+        startBtn.className = 'btn btn-danger btn-sm';
+        portInput.disabled = true;
+      } else {
+        badge.className = 'proxy-status-pill pill-offline';
+        badge.textContent = 'Proxy: Offline';
+        startBtn.textContent = '🚀 Start Proxy';
+        startBtn.className = 'btn btn-primary btn-sm';
+        portInput.disabled = false;
+      }
+
+      updateInterceptUi(data.intercept_enabled);
+      if (data.intercept_queue_size > 0) {
+        fetchInterceptQueue();
+      }
+    } catch {}
+  }
+
+  function updateInterceptUi(isEnabled) {
+    const interceptBtn = document.getElementById('btn-intercept-toggle');
+    const badgeCount = document.getElementById('sidebar-intercept-count');
+    if (!interceptBtn) return;
+    if (isEnabled) {
+      interceptBtn.textContent = '⏸️ Intercept: ON';
+      interceptBtn.className = 'btn btn-warning btn-sm';
+      if (badgeCount) badgeCount.style.display = 'inline-block';
+    } else {
+      interceptBtn.textContent = '⏸️ Intercept: OFF';
+      interceptBtn.className = 'btn btn-secondary btn-sm';
+      if (badgeCount) badgeCount.style.display = 'none';
+      document.getElementById('intercept-banner').style.display = 'none';
+    }
+  }
+
+  async function fetchProxyFlows() {
+    try {
+      const res = await fetch('/api/proxy/flows?limit=150');
+      if (!res.ok) return;
+      const data = await res.json();
+      proxyFlows = data.flows || [];
+      renderProxyFlows();
+    } catch {}
+  }
+
+  function renderProxyFlows() {
+    const tbody = document.getElementById('proxy-tbody');
+    const filterText = (document.getElementById('proxy-filter-search')?.value || '').toLowerCase();
+    const filterMethod = document.getElementById('proxy-filter-method')?.value || 'ALL';
+    const counterText = document.getElementById('proxy-flows-summary');
+
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const filtered = proxyFlows.filter(flow => {
+      const req = flow.request || {};
+      if (filterMethod !== 'ALL' && req.method !== filterMethod) return false;
+      if (filterText) {
+        const matchStr = `${req.method} ${req.host} ${req.path} ${flow.response?.status_code || ''}`.toLowerCase();
+        if (!matchStr.includes(filterText)) return false;
+      }
+      return true;
+    });
+
+    if (counterText) {
+      counterText.textContent = `Showing ${filtered.length} of ${proxyFlows.length} flows`;
+    }
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No flows match the filter criteria.</td></tr>';
+      return;
+    }
+
+    filtered.forEach((flow, idx) => {
+      const tr = document.createElement('tr');
+      tr.className = 'proxy-row';
+      if (selectedFlow && selectedFlow.flow_id === flow.flow_id) tr.classList.add('selected');
+
+      const req = flow.request || {};
+      const res = flow.response || {};
+      const mClass = `badge-method-${(req.method || 'get').toLowerCase()}`;
+      const statusColor = res.status_code >= 500 ? 'text-danger' : res.status_code >= 400 ? 'text-warning' : res.status_code >= 300 ? 'text-info' : 'text-success';
+
+      tr.innerHTML = `
+        <td style="color: var(--text-dim);">${idx + 1}</td>
+        <td><span class="badge ${mClass}">${escapeHtml(req.method || 'GET')}</span></td>
+        <td style="font-family: var(--font-mono); font-size: 0.8rem;">${escapeHtml(req.host || '')}</td>
+        <td style="font-family: var(--font-mono); font-size: 0.8rem; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(req.path || '/')}</td>
+        <td class="${statusColor}" style="font-weight: 700;">${res.status_code || '...'}</td>
+        <td style="color: var(--text-muted); font-size: 0.8rem;">${flow.response_size_bytes ? `${flow.response_size_bytes} B` : '--'}</td>
+        <td style="color: var(--text-muted); font-size: 0.8rem;">${flow.duration_ms ? `${flow.duration_ms} ms` : '--'}</td>
+      `;
+
+      tr.addEventListener('click', () => {
+        document.querySelectorAll('.proxy-row').forEach(r => r.classList.remove('selected'));
+        tr.classList.add('selected');
+        selectedFlow = flow;
+        displayFlowInInspector(flow);
+      });
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  function displayFlowInInspector(flow) {
+    const req = flow.request || {};
+    const res = flow.response || {};
+    const reqUrl = document.getElementById('inspector-req-url');
+    const reqHeaders = document.getElementById('inspector-req-headers');
+    const reqBody = document.getElementById('inspector-req-body');
+    const resStatus = document.getElementById('inspector-res-status');
+    const resHeaders = document.getElementById('inspector-res-headers');
+    const resBody = document.getElementById('inspector-res-body');
+    const toRepBtn = document.getElementById('btn-flow-to-repeater');
+
+    if (toRepBtn) toRepBtn.style.display = 'inline-block';
+    if (reqUrl) reqUrl.textContent = `${req.method} ${req.url}`;
+    if (reqHeaders) reqHeaders.textContent = JSON.stringify(req.headers || {}, null, 2);
+    if (reqBody) {
+      reqBody.textContent = req.body ? (typeof req.body === 'string' ? req.body : JSON.stringify(req.body, null, 2)) : '(Empty Body)';
+    }
+
+    if (resStatus) resStatus.textContent = res.status_code ? `Status: ${res.status_code} (${flow.duration_ms || 0} ms)` : 'Response Pending...';
+    if (resHeaders) resHeaders.textContent = JSON.stringify(res.headers || {}, null, 2);
+    if (resBody) {
+      resBody.textContent = res.body ? (typeof res.body === 'string' ? res.body : JSON.stringify(res.body, null, 2)) : '(No Response Body)';
+    }
+  }
+
+  async function fetchInterceptQueue() {
+    try {
+      const res = await fetch('/api/proxy/intercept/queue');
+      if (!res.ok) return;
+      const data = await res.json();
+      const badgeCount = document.getElementById('sidebar-intercept-count');
+      if (badgeCount) badgeCount.textContent = data.pending_count || '0';
+
+      if (data.queue && data.queue.length > 0) {
+        showInterceptBanner(data.queue[0]);
+      } else {
+        document.getElementById('intercept-banner').style.display = 'none';
+      }
+    } catch {}
+  }
+
+  function showInterceptBanner(flow) {
+    activeInterceptFlow = flow;
+    const banner = document.getElementById('intercept-banner');
+    const flowIdBadge = document.getElementById('intercept-flow-id');
+    const methodSelect = document.getElementById('intercept-edit-method');
+    const urlInput = document.getElementById('intercept-edit-url');
+    const headersArea = document.getElementById('intercept-edit-headers');
+    const bodyArea = document.getElementById('intercept-edit-body');
+
+    if (!banner) return;
+    banner.style.display = 'block';
+    if (flowIdBadge) flowIdBadge.textContent = flow.flow_id;
+    const req = flow.request || {};
+    if (methodSelect) methodSelect.value = req.method || 'GET';
+    if (urlInput) urlInput.value = req.url || '';
+    if (headersArea) headersArea.value = JSON.stringify(req.headers || {}, null, 2);
+    if (bodyArea) bodyArea.value = req.body || '';
+  }
+
+  async function sendInterceptDecision(action, modifiedData = null) {
+    if (!activeInterceptFlow) return;
+    const payload = {
+      flow_id: activeInterceptFlow.flow_id,
+      action: action
+    };
+    if (modifiedData) {
+      payload.modified_method = modifiedData.method;
+      payload.modified_url = modifiedData.url;
+      payload.modified_headers = modifiedData.headers;
+      payload.modified_body = modifiedData.body;
+    }
+
+    try {
+      await fetch('/api/proxy/intercept/decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      document.getElementById('intercept-banner').style.display = 'none';
+      activeInterceptFlow = null;
+      fetchInterceptQueue();
+    } catch {}
+  }
+
+  function connectProxyWebSockets() {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const host = window.location.host;
+
+    // Traffic stream
+    try {
+      proxyWs = new WebSocket(`${proto}//${host}/api/proxy/ws/traffic`);
+      proxyWs.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.event === 'flow' && msg.data) {
+            proxyFlows.unshift(msg.data);
+            if (proxyFlows.length > 500) proxyFlows.pop();
+            renderProxyFlows();
+          }
+        } catch {}
+      };
+      proxyWs.onclose = () => setTimeout(connectProxyWebSockets, 5000);
+    } catch {}
+
+    // Intercept breakpoint stream
+    try {
+      interceptWs = new WebSocket(`${proto}//${host}/api/proxy/ws/intercept`);
+      interceptWs.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.event === 'intercept_hold' && msg.data) {
+            showInterceptBanner(msg.data);
+            const badgeCount = document.getElementById('sidebar-intercept-count');
+            if (badgeCount) {
+              const cur = parseInt(badgeCount.textContent, 10) || 0;
+              badgeCount.textContent = cur + 1;
+            }
+          }
+        } catch {}
+      };
+    } catch {}
+  }
+
+  // ==========================================
+  // Burp Suite-Style Repeater Workbench
+  // ==========================================
+  function initRepeaterSuite() {
+    const sendBtn = document.getElementById('btn-repeater-send');
+    const urlInput = document.getElementById('repeater-url-input');
+    const headersInput = document.getElementById('repeater-headers-input');
+    const bodyInput = document.getElementById('repeater-body-input');
+    const methodSelect = document.getElementById('repeater-method-select');
+
+    async function executeRepeater() {
+      const url = urlInput.value.trim();
+      if (!url) return;
+      const method = methodSelect.value;
+      const rawHeaders = headersInput.value.trim();
+      const body = bodyInput.value;
+
+      let headers = {};
+      if (rawHeaders) {
+        try {
+          headers = JSON.parse(rawHeaders);
+        } catch {
+          rawHeaders.split('\n').forEach(line => {
+            const idx = line.indexOf(':');
+            if (idx !== -1) headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+          });
+        }
+      }
+
+      sendBtn.disabled = true;
+      sendBtn.textContent = '⏳ Sending...';
+      const statusTag = document.getElementById('repeater-status-tag');
+      const timeTag = document.getElementById('repeater-time-tag');
+      const sizeTag = document.getElementById('repeater-size-tag');
+      const resHeaders = document.getElementById('repeater-res-headers');
+      const resBody = document.getElementById('repeater-res-body');
+
+      try {
+        const res = await fetch('/api/proxy/repeater/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            method: method,
+            url: url,
+            headers: headers,
+            body: body,
+          })
+        });
+
+        const data = await res.json();
+        if (res.ok) {
+          statusTag.textContent = `${data.status_code} ${data.reason_phrase}`;
+          statusTag.className = data.status_code >= 400 ? 'badge badge-warning' : 'badge badge-success';
+          timeTag.textContent = `${data.elapsed_ms} ms`;
+          sizeTag.textContent = `${data.bytes_received} B`;
+          resHeaders.textContent = JSON.stringify(data.headers || {}, null, 2);
+          try {
+            resBody.textContent = JSON.stringify(JSON.parse(data.body), null, 2);
+          } catch {
+            resBody.textContent = data.body || '(Empty body)';
+          }
+        } else {
+          statusTag.textContent = `Error ${res.status}`;
+          statusTag.className = 'badge badge-danger';
+          resBody.textContent = data.detail || 'Request failed';
+        }
+      } catch (err) {
+        statusTag.textContent = 'Network Error';
+        statusTag.className = 'badge badge-danger';
+        resBody.textContent = String(err);
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = '⚡ Send Request (Ctrl+Enter)';
+      }
+    }
+
+    if (sendBtn) sendBtn.addEventListener('click', executeRepeater);
+
+    // Keyboard shortcut Ctrl+Enter / Cmd+Enter
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        if (state.activeView === 'repeater') {
+          e.preventDefault();
+          executeRepeater();
+        }
+      }
+    });
+  }
+
+  function sendToRepeater(method, url, headers, body) {
+    window.switchView('repeater');
+    const methodSelect = document.getElementById('repeater-method-select');
+    const urlInput = document.getElementById('repeater-url-input');
+    const headersInput = document.getElementById('repeater-headers-input');
+    const bodyInput = document.getElementById('repeater-body-input');
+
+    if (methodSelect) methodSelect.value = (method || 'GET').toUpperCase();
+    if (urlInput) urlInput.value = url || '';
+    if (headersInput) headersInput.value = typeof headers === 'object' ? JSON.stringify(headers, null, 2) : String(headers || '');
+    if (bodyInput) bodyInput.value = body || '';
+  }
+
+  // ==========================================
+  // Active Directory Attack Graph Suite
+  // ==========================================
+  let adReport = null;
+  let adTopology = null;
+
+  function initActiveDirectorySuite() {
+    const reloadBtn = document.getElementById('btn-ad-reload-mock');
+    const calcPathBtn = document.getElementById('btn-ad-calc-path');
+
+    if (reloadBtn) {
+      reloadBtn.addEventListener('click', async () => {
+        reloadBtn.disabled = true;
+        reloadBtn.textContent = '🔄 Simulating Domain...';
+        await fetch('/api/ad/mock/reload', { method: 'POST' });
+        await fetchAdOverview();
+        await fetchAdTopology();
+        reloadBtn.disabled = false;
+        reloadBtn.textContent = '🔄 Reload Domain Sim';
+      });
+    }
+
+    if (calcPathBtn) {
+      calcPathBtn.addEventListener('click', calculateAdAttackPath);
+    }
+
+    fetchAdOverview();
+    fetchAdTopology();
+  }
+
+  async function fetchAdOverview() {
+    try {
+      const res = await fetch('/api/ad/overview');
+      if (!res.ok) return;
+      adReport = await res.json();
+
+      document.getElementById('ad-kpi-domain').textContent = adReport.domain_name || 'CORP.LOCAL';
+      document.getElementById('ad-kpi-counts').textContent = `${adReport.total_users} / ${adReport.total_groups} / ${adReport.total_computers}`;
+      document.getElementById('ad-kpi-kerberoast').textContent = adReport.kerberoastable_accounts?.length || 0;
+      document.getElementById('ad-kpi-asrep').textContent = adReport.asrep_roastable_accounts?.length || 0;
+      document.getElementById('ad-kpi-paths').textContent = adReport.attack_paths?.length || 0;
+
+      // Populate choke points table
+      renderAdChokePoints(adReport.choke_points || []);
+    } catch {}
+  }
+
+  async function fetchAdTopology() {
+    try {
+      const res = await fetch('/api/ad/topology');
+      if (!res.ok) return;
+      adTopology = await res.json();
+
+      const sourceSelect = document.getElementById('ad-source-select');
+      const targetSelect = document.getElementById('ad-target-select');
+      if (!sourceSelect || !targetSelect) return;
+
+      sourceSelect.innerHTML = '';
+      targetSelect.innerHTML = '';
+
+      const nodes = adTopology.nodes || [];
+      const hvts = new Set(adTopology.high_value_targets || []);
+
+      nodes.forEach(n => {
+        const opt = document.createElement('option');
+        opt.value = n.id;
+        opt.textContent = `${n.label} (${n.type})`;
+        if (!hvts.has(n.id)) {
+          sourceSelect.appendChild(opt);
+        }
+
+        const optTarget = document.createElement('option');
+        optTarget.value = n.id;
+        optTarget.textContent = `${n.label} (${n.type})`;
+        if (hvts.has(n.id) || n.type === 'Group' || n.type === 'Domain') {
+          targetSelect.appendChild(optTarget);
+        }
+      });
+
+      // Default selections
+      if (sourceSelect.options.length > 0) sourceSelect.selectedIndex = 0;
+      if (targetSelect.options.length > 0) targetSelect.selectedIndex = 0;
+    } catch {}
+  }
+
+  async function calculateAdAttackPath() {
+    const srcSid = document.getElementById('ad-source-select')?.value;
+    const tgtSid = document.getElementById('ad-target-select')?.value;
+    const container = document.getElementById('ad-path-result');
+    if (!srcSid || !tgtSid || !container) return;
+
+    container.innerHTML = '<div class="text-center py-4 text-cyan">⚡ Calculating shortest Dijkstra attack path...</div>';
+
+    try {
+      const res = await fetch('/api/ad/paths', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source_sid: srcSid, target_sid: tgtSid })
+      });
+      const data = await res.json();
+      const path = data.shortest_path;
+
+      if (!path || !path.steps || path.steps.length === 0) {
+        container.innerHTML = `
+          <div class="glass-panel" style="padding: 16px; border-left: 4px solid var(--color-success);">
+            <strong>✓ No Attack Path Found:</strong> No DACL or transitive membership path connects '${escapeHtml(srcSid)}' to '${escapeHtml(tgtSid)}'.
+          </div>
+        `;
+        return;
+      }
+
+      let html = `
+        <div style="margin-bottom: 16px;">
+          <strong style="color: var(--color-critical); font-size: 1.1rem;">🚨 Attack Path Confirmed:</strong>
+          <span style="color: var(--text-muted); font-size: 0.9rem;">${path.hop_count} hops, Risk Score: <strong style="color: var(--color-warning);">${path.risk_score}/10</strong></span>
+        </div>
+      `;
+
+      path.steps.forEach(step => {
+        html += `
+          <div class="attack-step-card">
+            <div class="attack-step-header">
+              <span class="attack-step-title">
+                <span class="badge badge-warning">Step ${step.step_number}</span>
+                <span style="color: var(--color-cyan);">${escapeHtml(step.from_name)}</span>
+                <span style="color: var(--text-dim);">➔</span>
+                <span style="color: var(--color-critical);">${escapeHtml(step.to_name)}</span>
+              </span>
+              <span class="badge badge-purple">${escapeHtml(step.edge_type)}</span>
+            </div>
+            <div style="font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(step.description)}</div>
+            ${step.abuse_command ? `<div class="attack-cmd-box">${escapeHtml(step.abuse_command)}</div>` : ''}
+          </div>
+        `;
+      });
+
+      html += `
+        <div class="glass-panel" style="padding: 12px; margin-top: 12px; border-left: 3px solid var(--color-success); font-size: 0.85rem;">
+          <strong style="color: var(--color-success);">🛡️ Remediation Advice:</strong> ${escapeHtml(path.mitigation)}
+        </div>
+      `;
+
+      container.innerHTML = html;
+    } catch (err) {
+      container.innerHTML = `<div class="text-danger py-4">Error calculating path: ${escapeHtml(String(err))}</div>`;
+    }
+  }
+
+  function renderAdChokePoints(chokePoints) {
+    const tbody = document.getElementById('ad-choke-tbody');
+    if (!tbody) return;
+    if (chokePoints.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No structural choke points detected.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = '';
+    chokePoints.forEach(cp => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td style="font-weight: 700; color: #fff;">${escapeHtml(cp.node_name)}</td>
+        <td><span class="badge badge-info">${escapeHtml(cp.node_type)}</span></td>
+        <td class="text-center" style="font-weight: 700; color: var(--color-success);">${cp.paths_intersected} paths</td>
+        <td class="text-center" style="font-weight: 700; color: var(--color-warning);">${cp.impact_score}/10</td>
+        <td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(cp.recommendation)}</td>
+      `;
+      tbody.appendChild(tr);
+    });
   }
 
   // ==========================================

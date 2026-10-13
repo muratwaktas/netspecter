@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from netspecter.core.models import NetSpecterReport
+from netspecter.dashboard.ad_routes import ad_router
 from netspecter.dashboard.manager import scan_manager
 from netspecter.dashboard.models import (
     ScanDetail,
@@ -24,6 +25,7 @@ from netspecter.dashboard.models import (
     ScanStatus,
     SystemHealth,
 )
+from netspecter.dashboard.proxy_routes import proxy_router
 from netspecter.dashboard.storage import scan_storage
 from netspecter.reporting.html_reporter import generate_html_report
 from netspecter.reporting.json_reporter import generate_json_report
@@ -55,6 +57,10 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # Mount Proxy & Active Directory Routers
+    app.include_router(proxy_router)
+    app.include_router(ad_router)
 
     # -------------------------------------------------------------------------
     # REST API Endpoints
