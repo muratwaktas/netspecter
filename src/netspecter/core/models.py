@@ -245,6 +245,8 @@ class WebFinding(BaseModel):
                 data["endpoint"] = data["target_url"]
             if "owasp_category" in data and "owasp_tag" not in data:
                 data["owasp_tag"] = data["owasp_category"]
+            if "severity" in data and isinstance(data["severity"], str):
+                data["severity"] = data["severity"].upper()
         return data
 
 

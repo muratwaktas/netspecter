@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Executive Pentest Report - {{ report.target }}</title>
+  <style>
+    :root {
+      --bg-primary: #070a12;
+      --bg-secondary: #0d121f;
+      --bg-card: rgba(18, 25, 41, 0.75);
+      --bg-card-hover: rgba(24, 34, 56, 0.85);
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-accent: rgba(0, 240, 255, 0.35);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --cyan: #00f0ff;
+      --cyan-glow: rgba(0, 240, 255, 0.2);
+      --purple: #8b5cf6;
+      --green: #10b981;
+      --yellow: #f59e0b;
+      --orange: #f97316;
+      --red: #ef4444;
+      --critical: #dc2626;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      padding: 0;
+      margin: 0;
+    }
+
+    .report-wrapper {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 2.5rem 1.5rem;
+    }
+
+    /* Print & Action Controls Bar */
+    .top-action-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .btn {
+      background: rgba(0, 240, 255, 0.1);
+      border: 1px solid var(--border-accent);
+      color: var(--cyan);
+      padding: 0.5rem 1.25rem;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: all 0.2s ease;
+      font-family: var(--font-sans);
+    }
+    .btn:hover {
+      background: var(--cyan);
+      color: #000000;
+      box-shadow: 0 0 15px var(--cyan-glow);
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+    }
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+    }
+
+    /* Section Headers */
+    .section-title {
+      font-size: 1.6rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      color: #ffffff;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 0.75rem;
+    }
+    .section-title span.number {
+      font-size: 1rem;
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      background: rgba(0, 240, 255, 0.1);
+      padding: 0.2rem 0.6rem;
+      border-radius: 4px;
+      border: 1px solid var(--border-accent);
+    }
+
+    /* Cover Page */
+    .cover-card {
+      background: linear-gradient(135deg, rgba(13, 18, 31, 0.95), rgba(7, 10, 18, 0.98));
+      border: 1px solid var(--border-accent);
+      border-radius: 16px;
+      padding: 3.5rem 3rem;
+      margin-bottom: 3rem;
+      box-shadow: 0 12px 40px var(--cyan-glow);
+      position: relative;
+      overflow: hidden;
+    }
+    .cover-card::after {
+      content: "";
+      position: absolute;
+      top: -100px;
+      right: -100px;
+      width: 350px;
+      height: 350px;
+      background: radial-gradient(circle, rgba(0, 240, 255, 0.15), transparent 70%);
+      pointer-events: none;
+    }
+    .cover-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      padding: 0.35rem 0.85rem;
+      border-radius: 4px;
+      background: rgba(239, 68, 68, 0.15);
+      color: #ef4444;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      margin-bottom: 1.5rem;
+    }
+    .cover-title {
+      font-size: 2.8rem;
+      font-weight: 900;
+      line-height: 1.15;
+      letter-spacing: -1px;
+      background: linear-gradient(90deg, #ffffff, #94a3b8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 0.75rem;
+    }
+    .cover-subtitle {
+      font-size: 1.25rem;
+      color: var(--cyan);
+      font-weight: 500;
+      margin-bottom: 2.5rem;
+    }
+    .cover-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1.5rem;
+      border-top: 1px solid var(--border-color);
+      padding-top: 2rem;
+    }
+    .meta-item .meta-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      margin-bottom: 0.25rem;
+    }
+    .meta-item .meta-value {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* Executive Scorecard & KPI Cards */
+    .scorecard-grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 1.5rem;
+      margin-bottom: 2.5rem;
+    }
+    @media (max-width: 900px) {
+      .scorecard-grid { grid-template-columns: 1fr; }
+    }
+    .posture-gauge-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 2rem;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      backdrop-filter: blur(10px);
+    }
+    .gauge-circle {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 1rem;
+      position: relative;
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+    }
+    .gauge-score {
+      font-size: 3rem;
+      font-weight: 900;
+      line-height: 1;
+      font-family: var(--font-mono);
+    }
+    .gauge-grade {
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .posture-status-label {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 0.5rem;
+    }
+    .posture-desc {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    /* KPI Summary Row */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+    }
+    @media (max-width: 600px) {
+      .kpi-row { grid-template-columns: repeat(2, 1fr); }
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.25rem 1rem;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 3px;
+    }
+    .kpi-card.critical::before { background: var(--critical); }
+    .kpi-card.high::before { background: var(--orange); }
+    .kpi-card.medium::before { background: var(--yellow); }
+    .kpi-card.low::before { background: var(--green); }
+    .kpi-val {
+      font-size: 2.2rem;
+      font-weight: 800;
+      line-height: 1.1;
+      font-family: var(--font-mono);
+      margin-bottom: 0.25rem;
+    }
+    .kpi-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+    .kpi-sla {
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      margin-top: 0.25rem;
+    }
+
+    /* Dual Cards: Radar + Financial Exposure */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin-bottom: 2.5rem;
+    }
+    @media (max-width: 900px) {
+      .analytics-grid { grid-template-columns: 1fr; }
+    }
+    .card-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 1.75rem;
+      backdrop-filter: blur(10px);
+    }
+    .panel-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .panel-title span.badge {
+      font-size: 0.75rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+    }
+
+    /* Financial & Compliance Badges */
+    .financial-banner {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .financial-headline {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #fca5a5;
+      font-weight: 700;
+    }
+    .financial-amount {
+      font-size: 1.8rem;
+      font-weight: 900;
+      color: #ffffff;
+      font-family: var(--font-mono);
+      margin: 0.25rem 0;
+    }
+    .financial-note {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+
+    .compliance-item {
+      background: rgba(255, 255, 255, 0.03);
+      border-left: 3px solid var(--cyan);
+      padding: 0.85rem 1rem;
+      border-radius: 0 8px 8px 0;
+      margin-bottom: 0.75rem;
+    }
+    .compliance-name {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 0.2rem;
+    }
+    .compliance-clause {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+    .compliance-penalty {
+      font-size: 0.7rem;
+      color: #fca5a5;
+      margin-top: 0.25rem;
+    }
+
+    /* Narrative Box */
+    .narrative-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 2rem;
+      margin-bottom: 2.5rem;
+      line-height: 1.7;
+    }
+    .narrative-p {
+      margin-bottom: 1rem;
+      color: var(--text-primary);
+      font-size: 0.95rem;
+    }
+    .narrative-p:last-child { margin-bottom: 0; }
+
+    .recs-list {
+      list-style: none;
+      margin-top: 1.25rem;
+    }
+    .recs-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+      font-size: 0.9rem;
+      color: var(--text-primary);
+    }
+    .recs-icon {
+      color: var(--cyan);
+      font-weight: 900;
+      line-height: 1.2;
+    }
+
+    /* Strategic Roadmap Table */
+    .roadmap-table-container {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      overflow-x: auto;
+      margin-bottom: 3rem;
+    }
+    table.roadmap-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.85rem;
+    }
+    table.roadmap-table th {
+      background: rgba(255, 255, 255, 0.04);
+      padding: 1rem;
+      color: var(--text-secondary);
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    table.roadmap-table td {
+      padding: 1rem;
+      border-bottom: 1px solid var(--border-color);
+      vertical-align: middle;
+    }
+    table.roadmap-table tr:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    /* Severity Badges */
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+    }
+    .badge-critical { background: rgba(220, 38, 38, 0.2); color: #f87171; border: 1px solid #dc2626; }
+    .badge-high { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid #f97316; }
+    .badge-medium { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; }
+    .badge-low { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; }
+    .badge-info { background: rgba(0, 240, 255, 0.15); color: #38bdf8; border: 1px solid #0284c7; }
+
+    .cvss-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      padding: 0.2rem 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    /* Technical Finding Dossiers */
+    .dossier-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 2rem;
+      margin-bottom: 2rem;
+      position: relative;
+    }
+    .dossier-card.critical { border-left: 5px solid var(--critical); }
+    .dossier-card.high { border-left: 5px solid var(--orange); }
+    .dossier-card.medium { border-left: 5px solid var(--yellow); }
+    .dossier-card.low { border-left: 5px solid var(--green); }
+
+    .dossier-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 1rem;
+    }
+    .dossier-title {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 0.35rem;
+    }
+    .dossier-asset {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--cyan);
+    }
+
+    .dossier-meta-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .meta-tag {
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      color: var(--text-secondary);
+    }
+
+    .dossier-section-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-weight: 700;
+      color: var(--cyan);
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .code-box {
+      background: #04060a;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      position: relative;
+      margin-bottom: 1rem;
+    }
+    .code-box .copy-btn {
+      position: absolute;
+      top: 0.5rem;
+      right: 0.5rem;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #cbd5e1;
+      font-size: 0.7rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .code-box .copy-btn:hover {
+      background: var(--cyan);
+      color: #000000;
+    }
+
+    .dossier-remediation {
+      background: rgba(16, 185, 129, 0.06);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+      border-radius: 8px;
+      padding: 1.25rem;
+      margin-top: 1rem;
+    }
+
+    /* Print Specific Styling */
+    @media print {
+      body {
+        background-color: #ffffff !important;
+        color: #1e293b !important;
+      }
+      .no-print { display: none !important; }
+      .report-wrapper { max-width: 100% !important; padding: 0 !important; }
+      .cover-card {
+        background: #ffffff !important;
+        border: 2px solid #0f172a !important;
+        color: #0f172a !important;
+        box-shadow: none !important;
+        page-break-after: always;
+      }
+      .cover-title {
+        background: none !important;
+        -webkit-text-fill-color: #0f172a !important;
+        color: #0f172a !important;
+      }
+      .section-break-page {
+        page-break-before: always;
+      }
+      .card-panel, .posture-gauge-card, .narrative-box, .dossier-card {
+        background: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #1e293b !important;
+        box-shadow: none !important;
+        page-break-inside: avoid;
+      }
+      .code-box {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border: 1px solid #e2e8f0 !important;
+      }
+      .dossier-card {
+        page-break-inside: avoid;
+        margin-bottom: 2rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="report-wrapper">
+
+    <!-- Top Action Bar (Screen Only) -->
+    <div class="top-action-bar no-print">
+      <button class="btn btn-secondary" onclick="window.print()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        Export PDF / Print Report
+      </button>
+      <button class="btn" onclick="document.getElementById('findings-section').scrollIntoView({behavior: 'smooth'})">
+        Jump to Technical Dossiers
+      </button>
+    </div>
+
+    <!-- 1. Assessment Cover Sheet -->
+    <div class="cover-card">
+      <div class="cover-badge">CONFIDENTIAL // PENETRATION TESTING ENGAGEMENT</div>
+      <h1 class="cover-title">Executive Cybersecurity Assessment Report</h1>
+      <div class="cover-subtitle">Target: {{ report.target }} &bull; Assessment Lead: NetSpecter Pentest Suite</div>
+
+      <div class="cover-meta-grid">
+        <div class="meta-item">
+          <div class="meta-label">Engagement ID</div>
+          <div class="meta-value">{{ report.report_id[:8] }}</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Audit Scope</div>
+          <div class="meta-value">{{ report.target }}</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Assessment Date</div>
+          <div class="meta-value">{{ report.started_at.strftime("%B %d, %Y") }}</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Methodology Standard</div>
+          <div class="meta-value">OWASP Top 10 &bull; NIST SP 800-115</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Executive Dashboard & KPI Scorecards -->
+    <div class="section-title">
+      <span class="number">01</span> Executive Posture & Threat Dashboard
+    </div>
+
+    <div class="scorecard-grid">
+      <!-- Overall Posture Gauge -->
+      <div class="posture-gauge-card">
+        <div class="gauge-circle" style="background: radial-gradient(circle, {{ metrics.posture_color }}22, transparent); border: 4px solid {{ metrics.posture_color }};">
+          <div class="gauge-score" style="color: {{ metrics.posture_color }}">{{ metrics.posture_score }}</div>
+          <div class="gauge-grade" style="color: {{ metrics.posture_color }}">GRADE {{ metrics.posture_grade }}</div>
+        </div>
+        <div class="posture-status-label" style="color: {{ metrics.posture_color }}">{{ metrics.posture_label }}</div>
+        <div class="posture-desc">
+          Evaluated from algorithmic vulnerability weighting, exploit path reachability, and perimeter exposure.
+        </div>
+      </div>
+
+      <!-- 4-Card Severity Row -->
+      <div class="kpi-row">
+        <div class="kpi-card critical">
+          <div class="kpi-val" style="color: var(--critical)">{{ metrics.critical_count }}</div>
+          <div class="kpi-label">Critical</div>
+          <div class="kpi-sla">SLA: 48 Hours</div>
+        </div>
+        <div class="kpi-card high">
+          <div class="kpi-val" style="color: var(--orange)">{{ metrics.high_count }}</div>
+          <div class="kpi-label">High</div>
+          <div class="kpi-sla">SLA: 14 Days</div>
+        </div>
+        <div class="kpi-card medium">
+          <div class="kpi-val" style="color: var(--yellow)">{{ metrics.medium_count }}</div>
+          <div class="kpi-label">Medium</div>
+          <div class="kpi-sla">SLA: 30 Days</div>
+        </div>
+        <div class="kpi-card low">
+          <div class="kpi-val" style="color: var(--green)">{{ metrics.low_count }}</div>
+          <div class="kpi-label">Low / Info</div>
+          <div class="kpi-sla">SLA: 90 Days</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Visual Radar & Financial Exposure -->
+    <div class="analytics-grid">
+      <!-- Radar Chart -->
+      <div class="card-panel">
+        <div class="panel-title">
+          <span>Security Posture Radar</span>
+          <span class="badge" style="background: rgba(0, 240, 255, 0.15); color: var(--cyan)">6 Dimensions</span>
+        </div>
+        <div style="display: flex; justify-content: center; align-items: center;">
+          {{ metrics.radar_svg | safe }}
+        </div>
+      </div>
+
+      <!-- Financial & Regulatory Risk Exposure -->
+      <div class="card-panel">
+        <div class="panel-title">
+          <span>Financial & Regulatory Exposure</span>
+          <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #f87171">Loss Model</span>
+        </div>
+
+        <div class="financial-banner">
+          <div class="financial-headline">Estimated Breach Impact Range</div>
+          <div class="financial-amount">{{ metrics.estimated_breach_cost_usd }}</div>
+          <div class="financial-note">
+            Modeled on Ponemon Institute / IBM Cost of a Data Breach benchmarks for unauthorized data exposure and downtime.
+          </div>
+        </div>
+
+        {% for reg in metrics.regulatory_impacts %}
+        <div class="compliance-item">
+          <div class="compliance-name">{{ reg.standard }}</div>
+          {% for cl in reg.clauses %}
+          <div class="compliance-clause">&bull; {{ cl }}</div>
+          {% endfor %}
+          <div class="compliance-penalty">{{ reg.penalty_summary }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- 4. C-Level Executive Narrative -->
+    <div class="section-title">
+      <span class="number">02</span> Executive Assessment Summary
+    </div>
+
+    <div class="narrative-box">
+      {% for para in metrics.executive_narrative.split("\n\n") %}
+      <p class="narrative-p">{{ para }}</p>
+      {% endfor %}
+
+      <div style="margin-top: 1.5rem; border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+        <h4 style="color: var(--cyan); margin-bottom: 0.75rem; font-size: 0.95rem;">Key Business Risks Identified:</h4>
+        <ul style="list-style: none;">
+          {% for r in metrics.key_business_risks %}
+          <li style="display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--text-secondary);">
+            <span style="color: #ef4444; font-weight: 900;">&times;</span> {{ r }}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div style="margin-top: 1.5rem; border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+        <h4 style="color: var(--green); margin-bottom: 0.75rem; font-size: 0.95rem;">Strategic Leadership Directives:</h4>
+        <ul class="recs-list">
+          {% for rec in metrics.strategic_recommendations %}
+          <li class="recs-item">
+            <span class="recs-icon">&check;</span>
+            <span>{{ rec }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+
+    <!-- 5. Prioritized Remediation Roadmap -->
+    <div class="section-title section-break-page">
+      <span class="number">03</span> Prioritized Remediation Roadmap & SLAs
+    </div>
+
+    <div class="roadmap-table-container">
+      <table class="roadmap-table">
+        <thead>
+          <tr>
+            <th>Priority & SLA</th>
+            <th>Vulnerability</th>
+            <th>Severity & CVSS</th>
+            <th>Target Asset</th>
+            <th>Effort</th>
+            <th>Owner</th>
+            <th>Action Summary</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in metrics.remediation_roadmap %}
+          <tr>
+            <td>
+              <strong style="color: {% if item.severity == 'CRITICAL' %}#ef4444{% elif item.severity == 'HIGH' %}#f97316{% elif item.severity == 'MEDIUM' %}#f59e0b{% else %}#10b981{% endif %}">
+                {{ item.sla_days }} Days
+              </strong>
+              <div style="font-size: 0.7rem; color: var(--text-muted); font-family: var(--font-mono)">
+                Due {{ item.sla_deadline }}
+              </div>
+            </td>
+            <td>
+              <strong>{{ item.title }}</strong>
+            </td>
+            <td>
+              <span class="badge badge-{{ item.severity.value.lower() }}">{{ item.severity.value }}</span>
+              <div style="margin-top: 0.25rem;">
+                <span class="cvss-pill">{{ item.cvss_score }}</span>
+              </div>
+            </td>
+            <td style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--cyan)">
+              {{ item.asset }}
+            </td>
+            <td>{{ item.effort }}</td>
+            <td><strong>{{ item.owner_team }}</strong></td>
+            <td style="color: var(--text-secondary); font-size: 0.8rem;">{{ item.action_summary }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 6. Detailed Technical Finding Dossiers -->
+    <div class="section-title section-break-page" id="findings-section">
+      <span class="number">04</span> Technical Evidence & Proof-of-Concept Dossiers
+    </div>
+
+    {% for d in dossiers %}
+    <div class="dossier-card {{ d.severity.value.lower() }}">
+      <div class="dossier-header">
+        <div>
+          <div class="dossier-title">{{ d.title }}</div>
+          <div class="dossier-asset">{{ d.endpoint }}</div>
+        </div>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+          <span class="badge badge-{{ d.severity.value.lower() }}">{{ d.severity.value }}</span>
+          <span class="cvss-pill" style="border-color: {{ d.cvss.severity.color }}; color: {{ d.cvss.severity.color }}">
+            CVSS {{ d.cvss.base_score }}
+          </span>
+        </div>
+      </div>
+
+      <!-- CVSS & Meta Tags -->
+      <div class="dossier-meta-tags">
+        <span class="meta-tag">{{ d.cvss.vector_string }}</span>
+        {% if d.cwe_id %}<span class="meta-tag">{{ d.cwe_id }}</span>{% endif %}
+        {% if d.owasp_tag %}<span class="meta-tag">{{ d.owasp_tag }}</span>{% endif %}
+        <span class="meta-tag">Exploitability: {{ d.cvss.exploitability_score }}</span>
+        <span class="meta-tag">Impact: {{ d.cvss.impact_score }}</span>
+      </div>
+
+      <!-- Description & Impact -->
+      <div class="dossier-section-title">Technical Description & Root Cause</div>
+      <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1rem;">
+        {{ d.description }}
+      </p>
+
+      <div class="dossier-section-title">Business & Operational Impact</div>
+      <p style="font-size: 0.9rem; color: #fca5a5; margin-bottom: 1.25rem;">
+        {{ d.business_impact }}
+      </p>
+
+      <!-- Reproduction Box -->
+      <div class="dossier-section-title">Reproduction & Proof of Concept</div>
+      <div class="code-box">
+        <button class="copy-btn no-print" onclick="navigator.clipboard.writeText(`{{ d.curl_command }}`); this.innerText='Copied!';">Copy cURL</button>
+        {{ d.curl_command }}
+      </div>
+
+      <div class="dossier-section-title">HTTP Request Sample</div>
+      <div class="code-box">{{ d.http_request_sample }}</div>
+
+      <div class="dossier-section-title">HTTP Response Evidence</div>
+      <div class="code-box">{{ d.http_response_sample }}</div>
+
+      <!-- Remediation Guide -->
+      <div class="dossier-remediation">
+        <div style="font-weight: 700; color: var(--green); margin-bottom: 0.5rem;">
+          Engineering Remediation Directive
+        </div>
+        <ul style="margin-left: 1.25rem; font-size: 0.85rem; color: var(--text-primary); margin-bottom: 0.75rem;">
+          {% for step in d.remediation_steps %}
+          <li>{{ step }}</li>
+          {% endfor %}
+        </ul>
+        <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 0.35rem;">
+          Recommended Implementation Pattern:
+        </div>
+        <div class="code-box" style="margin-bottom: 0;">{{ d.remediation_code_snippet }}</div>
+      </div>
+    </div>
+    {% endfor %}
+
+    <!-- Footer & Disclaimer -->
+    <div style="text-align: center; border-top: 1px solid var(--border-color); padding-top: 2rem; margin-top: 3rem; color: var(--text-muted); font-size: 0.8rem;">
+      <p>CONFIDENTIAL &bull; Generated by NetSpecter Security Intelligence Suite on {{ generated_at }}</p>
+      <p style="margin-top: 0.25rem;">This report contains sensitive vulnerability data. Distribution is strictly restricted to authorized stakeholders.</p>
+    </div>
+
+  </div>
+
+</body>
+</html>

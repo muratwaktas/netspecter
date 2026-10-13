@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from netspecter.core.models import NetSpecterReport
@@ -27,6 +27,10 @@ from netspecter.dashboard.models import (
 )
 from netspecter.dashboard.proxy_routes import proxy_router
 from netspecter.dashboard.storage import scan_storage
+from netspecter.reporting.executive import (
+    generate_executive_report,
+    generate_executive_summary_dict,
+)
 from netspecter.reporting.html_reporter import generate_html_report
 from netspecter.reporting.json_reporter import generate_json_report
 from netspecter.reporting.sarif_reporter import generate_sarif_report
@@ -164,8 +168,23 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
                 media_type="application/sarif+json",
                 headers={"Content-Disposition": f'attachment; filename="netspecter-report-{scan_id}.sarif"'},
             )
+        elif fmt in ("executive", "executive-html"):
+            html_content = generate_executive_report(report)
+            return HTMLResponse(
+                content=html_content,
+                headers={"Content-Disposition": f'attachment; filename="netspecter-executive-report-{scan_id}.html"'},
+            )
+        elif fmt in ("executive-json", "summary-json"):
+            sum_data = generate_executive_summary_dict(report)
+            return JSONResponse(
+                content=sum_data,
+                headers={"Content-Disposition": f'attachment; filename="netspecter-executive-summary-{scan_id}.json"'},
+            )
         else:
-            raise HTTPException(status_code=400, detail="Invalid format. Supported formats: html, json, sarif")
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid format. Supported formats: html, json, sarif, executive, executive-json",
+            )
 
     @app.get("/api/templates")
     async def list_templates() -> dict[str, Any]:

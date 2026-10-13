@@ -1,0 +1,282 @@
+"""
+Comprehensive Unit & Integration Tests for NetSpecter Executive Pentest Reporting Engine.
+Validates Posture Scoring, SLA Roadmaps, Financial Exposure Modeling,
+HTML/PDF-ready report rendering, CLI subcommands, and Dashboard Export API.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from typer.testing import CliRunner
+
+from netspecter.cli.main import app as cli_app
+from netspecter.core.models import (
+    HostFinding,
+    NetSpecterReport,
+    PortFinding,
+    PortStatus,
+    RiskSeverity,
+    ServiceInfo,
+    WebFinding,
+)
+from netspecter.dashboard.app import create_app
+from netspecter.dashboard.storage import scan_storage
+from netspecter.reporting.executive import (
+    ExecutiveReportGenerator,
+    export_executive_report,
+    generate_executive_report,
+    generate_executive_summary_dict,
+)
+
+runner = CliRunner()
+
+
+def build_enterprise_mock_report() -> NetSpecterReport:
+    """Builds a multi-vector enterprise assessment report for testing."""
+    report = NetSpecterReport(
+        target="corp.fintech-cloud.internal",
+        scan_type="comprehensive_enterprise_pentest",
+    )
+
+    # Infrastructure hosts
+    p80 = PortFinding(port=80, status=PortStatus.OPEN, service=ServiceInfo(name="http", product="nginx/1.24"))
+    p443 = PortFinding(port=443, status=PortStatus.OPEN, service=ServiceInfo(name="https", product="nginx/1.24", ssl_enabled=True))
+    p3389 = PortFinding(port=3389, status=PortStatus.OPEN, service=ServiceInfo(name="rdp", product="Microsoft RDP"))
+    host = HostFinding(ip="10.100.4.15", hostname="gateway.fintech-cloud.internal", ports=[p80, p443, p3389])
+    report.hosts = [host]
+
+    # Findings across severities
+    f_crit = WebFinding(
+        category="Remote Code Execution",
+        title="Spring4Shell Remote Code Execution (CVE-2022-22965)",
+        severity=RiskSeverity.CRITICAL,
+        endpoint="https://corp.fintech-cloud.internal/api/v1/data",
+        description="Unauthenticated remote code execution via ClassLoader data binding flaw.",
+        remediation="Upgrade spring-framework to 5.3.18+ or patch Tomcat access log valve.",
+        cwe_id="CWE-94",
+        rule_id="CVE-2022-22965",
+    )
+
+    f_high = WebFinding(
+        category="Server-Side Request Forgery",
+        title="AWS IMDSv1 SSRF via Webhook Integration",
+        severity=RiskSeverity.HIGH,
+        endpoint="https://corp.fintech-cloud.internal/integrations/webhook",
+        description="Unsanitized webhook URL parameter allows querying AWS metadata service at 169.254.169.254.",
+        remediation="Enforce IMDSv2 token-backed metadata and filter RFC1918 internal IPs.",
+        cwe_id="CWE-918",
+    )
+
+    f_med = WebFinding(
+        category="Cross-Site Scripting",
+        title="Reflected XSS in Search Query Parameter",
+        severity=RiskSeverity.MEDIUM,
+        endpoint="https://corp.fintech-cloud.internal/search",
+        description="Unencoded user input reflected directly inside HTML body context.",
+        remediation="Apply contextual HTML entity encoding on all user-supplied reflections.",
+        cwe_id="CWE-79",
+    )
+
+    f_low = WebFinding(
+        category="Security Headers",
+        title="Missing Content-Security-Policy and HSTS",
+        severity=RiskSeverity.LOW,
+        endpoint="https://corp.fintech-cloud.internal/",
+        description="Strict browser defense headers are missing from HTTP responses.",
+        remediation="Deploy strict Content-Security-Policy and HSTS headers in Nginx configuration.",
+        cwe_id="CWE-1021",
+    )
+
+    report.all_findings = [f_crit, f_high, f_med, f_low]
+    report.calculate_summary()
+    return report
+
+
+def test_posture_score_calculation():
+    """Verify security posture score decreases appropriately based on severity."""
+    report = build_enterprise_mock_report()
+    score, grade, label, color = ExecutiveReportGenerator.compute_posture_score(report)
+
+    # 100 - (1*22) - (1*10) - (1*3) - (1*1) = 64 (Grade C)
+    assert 60 <= score <= 70
+    assert grade in ["C", "D"]
+    assert "Risk" in label or "Exposure" in label
+    assert color.startswith("#")
+
+
+def test_financial_and_regulatory_quantification():
+    """Verify financial risk exposure modeling and compliance impact mappings."""
+    report = build_enterprise_mock_report()
+    cost_range, reg_impacts, biz_risks = ExecutiveReportGenerator.quantify_financial_and_regulatory_risks(report)
+
+    assert "$" in cost_range
+    assert "USD" in cost_range
+    assert len(reg_impacts) >= 2
+    standards = [r.standard for r in reg_impacts]
+    assert any("GDPR" in s for s in standards)
+    assert any("PCI-DSS" in s for s in standards)
+    assert len(biz_risks) >= 2
+
+
+def test_remediation_roadmap_slas():
+    """Verify prioritized remediation roadmap assigns strict SLAs and team owners."""
+    report = build_enterprise_mock_report()
+    roadmap = ExecutiveReportGenerator.build_remediation_roadmap(report)
+
+    assert len(roadmap) == 4
+
+    # Top item should be the Critical finding with 48h SLA
+    top_item = roadmap[0]
+    assert top_item.severity == RiskSeverity.CRITICAL
+    assert top_item.sla_days == 2
+    assert "AppSec" in top_item.owner_team
+    assert top_item.cvss_score >= 9.0
+
+    # High item should have 14 days SLA
+    high_item = next(item for item in roadmap if item.severity == RiskSeverity.HIGH)
+    assert high_item.sla_days == 14
+    assert high_item.cvss_score >= 7.0
+
+    # Medium item should have 30 days SLA
+    med_item = next(item for item in roadmap if item.severity == RiskSeverity.MEDIUM)
+    assert med_item.sla_days == 30
+
+    # Low item should have 90 days SLA
+    low_item = next(item for item in roadmap if item.severity == RiskSeverity.LOW)
+    assert low_item.sla_days == 90
+
+
+def test_build_finding_dossiers():
+    """Verify technical dossiers contain reproduction cURL and code snippets."""
+    report = build_enterprise_mock_report()
+    dossiers = ExecutiveReportGenerator.build_finding_dossiers(report)
+
+    assert len(dossiers) == 4
+    for d in dossiers:
+        assert d.curl_command.startswith("curl")
+        assert len(d.remediation_steps) >= 2
+        assert len(d.remediation_code_snippet) > 10
+        assert d.cvss.base_score > 0.0
+
+
+def test_generate_and_export_executive_html(tmp_path: Path):
+    """Verify standalone HTML executive pentest report generation and disk export."""
+    report = build_enterprise_mock_report()
+    html_out = tmp_path / "executive-report.html"
+
+    raw_html = generate_executive_report(report)
+    assert "Executive Cybersecurity Assessment Report" in raw_html
+
+    exported = export_executive_report(report, html_out)
+    assert Path(exported).exists()
+
+    content = Path(exported).read_text(encoding="utf-8")
+    assert "Executive Cybersecurity Assessment Report" in content
+    assert "corp.fintech-cloud.internal" in content
+    assert "Spring4Shell Remote Code Execution" in content
+    assert "Security Posture Radar" in content
+    assert "<svg" in content
+    assert "Prioritized Remediation Roadmap &amp; SLAs" in content or "Prioritized Remediation Roadmap & SLAs" in content
+    assert "Technical Description &amp; Root Cause" in content or "Technical Description & Root Cause" in content
+    assert "Engineering Remediation Directive" in content
+
+
+def test_export_summary_dict():
+    """Verify dictionary export produces valid JSON-serializable executive structure."""
+    report = build_enterprise_mock_report()
+    data = generate_executive_summary_dict(report)
+
+    assert data["target"] == "corp.fintech-cloud.internal"
+    assert "posture_score" in data
+    assert "financial_risk_usd" in data
+    assert "radar_dimensions" in data
+    assert "remediation_roadmap" in data
+    assert len(data["remediation_roadmap"]) == 4
+
+    # Ensure json dump succeeds
+    serialized = json.dumps(data)
+    assert len(serialized) > 200
+
+
+def test_cli_report_executive(tmp_path: Path):
+    """Verify CLI `netspecter report executive` subcommand."""
+    report = build_enterprise_mock_report()
+    json_path = tmp_path / "scan_result.json"
+    json_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+
+    html_out = tmp_path / "test_exec_report.html"
+    result = runner.invoke(
+        cli_app,
+        ["report", "executive", "--input", str(json_path), "--output", str(html_out)],
+    )
+
+    assert result.exit_code == 0
+    assert "Executive Pentest Report Generated Successfully" in result.output
+    assert html_out.exists()
+
+
+def test_cli_report_summary(tmp_path: Path):
+    """Verify CLI `netspecter report summary` scorecard subcommand."""
+    report = build_enterprise_mock_report()
+    json_path = tmp_path / "scan_result.json"
+    json_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+
+    result = runner.invoke(
+        cli_app,
+        ["report", "summary", "--input", str(json_path)],
+    )
+
+    assert result.exit_code == 0
+    assert "Executive Posture & Financial Risk Summary" in result.output
+    assert "Security Posture Score" in result.output
+    assert "Prioritized Remediation Roadmap" in result.output
+
+
+def test_cli_report_cvss():
+    """Verify CLI `netspecter report cvss` vector calculation subcommand."""
+    vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"
+    result = runner.invoke(
+        cli_app,
+        ["report", "cvss", vector],
+    )
+
+    assert result.exit_code == 0
+    assert "CVSS v3.1 Base Metrics" in result.output
+    assert "10.0" in result.output
+    assert "CRITICAL" in result.output
+
+
+def test_dashboard_executive_export_api(tmp_path: Path):
+    """Verify dashboard REST API /api/scans/{scan_id}/export/executive endpoint."""
+    app = create_app(storage_dir=tmp_path / "dashboard_storage")
+    client = TestClient(app)
+
+    # Launch scan via API
+    payload = {
+        "target": "corp.fintech-cloud.internal",
+        "profile": "full",
+    }
+    resp_start = client.post("/api/scans/start", json=payload)
+    scan_id = resp_start.json()["scan_id"]
+
+    # Seed storage with our enterprise report
+    report = build_enterprise_mock_report()
+    import asyncio
+    asyncio.run(scan_storage.complete_scan(scan_id, report, duration_seconds=3.2))
+
+    # 1. Test HTML Executive export
+    resp_exec_html = client.get(f"/api/scans/{scan_id}/export/executive")
+    assert resp_exec_html.status_code == 200
+    assert "text/html" in resp_exec_html.headers["content-type"]
+    assert "Executive Cybersecurity Assessment Report" in resp_exec_html.text
+
+    # 2. Test JSON Executive summary export
+    resp_exec_json = client.get(f"/api/scans/{scan_id}/export/executive-json")
+    assert resp_exec_json.status_code == 200
+    assert "application/json" in resp_exec_json.headers["content-type"]
+    data = resp_exec_json.json()
+    assert data["target"] == "corp.fintech-cloud.internal"
+    assert "posture_score" in data
