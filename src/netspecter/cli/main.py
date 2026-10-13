@@ -22,6 +22,7 @@ from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.exploit import app as exploit_app
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
+from netspecter.cli.commands.intruder import app as intruder_app
 from netspecter.cli.commands.network_audit import network_audit_app
 from netspecter.cli.commands.oob import oob_app
 from netspecter.cli.commands.proxy import proxy_app
@@ -198,6 +199,11 @@ app.add_typer(
     report_app,
     name="report",
     help="Enterprise Executive Pentest Reporting & CVSS Analytics Suite.",
+)
+app.add_typer(
+    intruder_app,
+    name="intruder",
+    help="Advanced Web Intruder, Fuzzing Workbench & Anomaly Detector.",
 )
 app.command(
     name="full",
