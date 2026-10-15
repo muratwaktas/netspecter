@@ -387,7 +387,19 @@ class ExecutiveReportGenerator:
             cat_lower = (f.category or "").lower()
 
             # Construct reproduction cURL, HTTP samples, and remediation
-            if "sqli" in title_lower or "sql injection" in title_lower or "sql injection" in cat_lower:
+            if "nosqli" in title_lower or "nosql injection" in title_lower or "nosql injection" in cat_lower:
+                p = param_name or "username"
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}[$ne]=dummy'"
+                req_sample = f"GET {endpoint}?{p}[$ne]=dummy HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"
+                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n[{\"_id\":\"64a1f...\",\"username\":\"admin\",\"role\":\"superadmin\"}]"
+                biz_impact = "Authentication bypass and unauthorized record dumping across document/NoSQL databases via operator injection."
+                rem_snippet = (
+                    "# Node.js / Express MongoDB Sanitization\n"
+                    "const mongoSanitize = require('express-mongo-sanitize');\n"
+                    "app.use(mongoSanitize()); // Strips any keys containing $ or .\n"
+                    "// Or enforce strict schema casting with Zod or Mongoose schema types"
+                )
+            elif "sqli" in title_lower or "sql injection" in title_lower or "sql injection" in cat_lower:
                 p = param_name or "id"
                 curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=1%27%20OR%201=1--'"
                 req_sample = f"GET {endpoint}?{p}=1' OR 1=1-- HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0\nAccept: */*"

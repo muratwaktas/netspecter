@@ -21,6 +21,7 @@ from netspecter.web.disclosure import audit_information_disclosure
 from netspecter.web.graphql_audit import audit_graphql_endpoint
 from netspecter.web.headers import audit_security_headers
 from netspecter.web.jwt_audit import audit_jwt
+from netspecter.web.nosqli_audit import audit_nosqli
 from netspecter.web.prototype_pollution import audit_endpoint_prototype_pollution
 from netspecter.web.redirect_audit import audit_open_redirect
 from netspecter.web.smuggling_audit import audit_request_smuggling
@@ -82,6 +83,7 @@ async def audit_web_target(
     check_jwt: bool = True,
     check_xss: bool = True,
     check_sqli: bool = True,
+    check_nosqli: bool = True,
     check_cmdi: bool = True,
     check_traversal: bool = True,
     check_ssrf: bool = True,
@@ -225,6 +227,11 @@ async def audit_web_target(
             if check_sqli and flat_params:
                 sqli_findings = await audit_sqli(client, target_url, params=flat_params)
                 findings.extend(sqli_findings)
+
+            # 13b. Audit NoSQL Injection (Operator & Boolean-Blind Differential)
+            if check_nosqli and flat_params:
+                nosqli_findings = await audit_nosqli(client, target_url, params=flat_params)
+                findings.extend(nosqli_findings)
 
             # 14. Audit OS Command Injection (CMDi)
             if check_cmdi and flat_params:
