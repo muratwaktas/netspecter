@@ -8,7 +8,7 @@
 
   // Cross-origin and offline file:/// auto-routing
   const isLocalFile = window.location.protocol === 'file:' || !window.location.host;
-  const API_BASE = isLocalFile ? 'http://127.0.0.1:8000' : '';
+  const API_BASE = isLocalFile ? 'http://127.0.0.1:8443' : '';
 
   if (isLocalFile && window.fetch) {
     const originalFetch = window.fetch.bind(window);
@@ -21,7 +21,7 @@
   }
 
   function getWsUrl(path) {
-    const host = isLocalFile ? '127.0.0.1:8000' : window.location.host;
+    const host = isLocalFile ? '127.0.0.1:8443' : window.location.host;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${protocol}//${host}${path}`;
   }
@@ -77,37 +77,52 @@
   // ==========================================
   // Initialization
   // ==========================================
-  document.addEventListener('DOMContentLoaded', () => {
-    initNavigation();
-    initGlobalSearch();
-    initQuickScan();
-    initScanStudio();
-    initTerminalControls();
-    initExportDropdown();
-    initSeverityFilter();
-    initTemplateSearch();
-    initTopologyCanvas();
-    initThemeToggle();
+  function initAll() {
+    const inits = [
+      ['Navigation', initNavigation],
+      ['GlobalSearch', initGlobalSearch],
+      ['QuickScan', initQuickScan],
+      ['ScanStudio', initScanStudio],
+      ['TerminalControls', initTerminalControls],
+      ['ExportDropdown', initExportDropdown],
+      ['SeverityFilter', initSeverityFilter],
+      ['TemplateSearch', initTemplateSearch],
+      ['TopologyCanvas', initTopologyCanvas],
+      ['ThemeToggle', initThemeToggle],
+      ['ProxySuite', initProxySuite],
+      ['RepeaterSuite', initRepeaterSuite],
+      ['ActiveDirectorySuite', initActiveDirectorySuite],
+      ['AttackGraphSuite', initAttackGraphSuite],
+      ['IntruderSuite', initIntruderSuite],
+      ['C2Suite', initC2Suite],
+      ['PayloadsSuite', initPayloadsSuite],
+    ];
+    for (const [name, fn] of inits) {
+      try {
+        if (typeof fn === 'function') fn();
+      } catch (e) {
+        console.warn(`Init ${name} error:`, e);
+      }
+    }
 
-    // Initialize Advanced Offensive Security Modules
-    initProxySuite();
-    initRepeaterSuite();
-    initActiveDirectorySuite();
-    initAttackGraphSuite();
-    initIntruderSuite();
-    initC2Suite();
-    initPayloadsSuite();
-
-    // Connect WebSocket and fetch initial data
-    connectDashboardWebSocket();
-    fetchSystemHealth();
-    fetchScans();
-    fetchTemplates();
+    // Connect WebSocket and fetch initial data safely
+    try { connectDashboardWebSocket(); } catch (e) { console.warn(e); }
+    try { fetchSystemHealth(); } catch (e) { console.warn(e); }
+    try { fetchScans(); } catch (e) { console.warn(e); }
+    try { fetchTemplates(); } catch (e) { console.warn(e); }
 
     // Background health heartbeat
-    setInterval(fetchSystemHealth, 8000);
-    setInterval(fetchScans, 15000);
-  });
+    if (!isLocalFile) {
+      setInterval(fetchSystemHealth, 8000);
+      setInterval(fetchScans, 15000);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAll);
+  } else {
+    initAll();
+  }
 
   // ==========================================
   // Navigation & View Switching
@@ -133,29 +148,33 @@
       }
     });
 
-    // Trigger view-specific refreshes
-    if (viewName === 'overview') {
-      renderOverviewCharts();
-    } else if (viewName === 'topology') {
-      resizeTopologyCanvas();
-      if (!state.topology.nodes.length && state.currentScanId) {
-        loadScanTopology(state.currentScanId);
+    // Trigger view-specific refreshes safely
+    try {
+      if (viewName === 'overview') {
+        renderOverviewCharts();
+      } else if (viewName === 'topology') {
+        resizeTopologyCanvas();
+        if (!state.topology.nodes.length && state.currentScanId) {
+          loadScanTopology(state.currentScanId);
+        }
+      } else if (viewName === 'findings') {
+        renderFindingsTable();
+      } else if (viewName === 'templates' && !state.templates.length) {
+        fetchTemplates();
+      } else if (viewName === 'attackgraph') {
+        refreshAttackGraphScansList();
+      } else if (viewName === 'intruder') {
+        fetchIntruderWordlists();
+      } else if (viewName === 'c2') {
+        fetchC2Profiles();
+        fetchC2Ttps();
+      } else if (viewName === 'payloads') {
+        refreshPayloadsWorkspace();
+      } else if (viewName === 'standards') {
+        fetchStandardsAndRules();
       }
-    } else if (viewName === 'findings') {
-      renderFindingsTable();
-    } else if (viewName === 'templates' && !state.templates.length) {
-      fetchTemplates();
-    } else if (viewName === 'attackgraph') {
-      refreshAttackGraphScansList();
-    } else if (viewName === 'intruder') {
-      fetchIntruderWordlists();
-    } else if (viewName === 'c2') {
-      fetchC2Profiles();
-      fetchC2Ttps();
-    } else if (viewName === 'payloads') {
-      refreshPayloadsWorkspace();
-    } else if (viewName === 'standards') {
-      fetchStandardsAndRules();
+    } catch (err) {
+      console.warn(`Error updating view ${viewName}:`, err);
     }
   };
 
@@ -562,11 +581,21 @@
     if (state.scans && state.scans.length > 0) return;
     const demoScan = {
       id: 'demo-enterprise-01',
+      scan_id: 'demo-enterprise-01',
       target: 'https://gateway.fintech-cloud.internal',
       profile: 'FULL',
       status: 'COMPLETED',
       created_at: new Date(Date.now() - 3600000).toISOString(),
       duration_seconds: 14.2,
+      progress: 100,
+      risk_score: 8.8,
+      critical_count: 3,
+      high_count: 2,
+      medium_count: 1,
+      low_count: 1,
+      info_count: 0,
+      hosts_discovered: 4,
+      ports_open: 7,
       summary: {
         target: 'https://gateway.fintech-cloud.internal',
         status: 'COMPLETED',
@@ -784,32 +813,34 @@
 
     tbody.innerHTML = scans
       .map((s) => {
-        const statusBadge = getStatusBadgeHtml(s.status);
+        const scanId = s.scan_id || s.id || 'demo-scan';
+        const progress = Math.round(s.progress !== undefined ? s.progress : 100);
+        const statusBadge = getStatusBadgeHtml(s.status || 'COMPLETED');
         const dur = s.duration_seconds ? `${s.duration_seconds.toFixed(1)}s` : 'Active';
         const totalFindings = (s.critical_count || 0) + (s.high_count || 0) + (s.medium_count || 0) + (s.low_count || 0);
 
         return `
         <tr>
-          <td><code class="code-pill">${s.scan_id.substring(0, 8)}</code></td>
-          <td><strong>${escapeHtml(s.target)}</strong></td>
-          <td><span class="badge badge-profile">${escapeHtml(s.profile)}</span></td>
+          <td><code class="code-pill">${scanId.substring(0, 8)}</code></td>
+          <td><strong>${escapeHtml(s.target || 'target')}</strong></td>
+          <td><span class="badge badge-profile">${escapeHtml(s.profile || 'FULL')}</span></td>
           <td>${statusBadge}</td>
           <td>
             <div class="table-progress">
-              <div class="table-progress-bar" style="width: ${Math.round(s.progress)}%"></div>
-              <span>${Math.round(s.progress)}%</span>
+              <div class="table-progress-bar" style="width: ${progress}%"></div>
+              <span>${progress}%</span>
             </div>
           </td>
           <td>
-            <span class="finding-pill ${s.critical_count > 0 ? 'pill-crit' : ''}">${totalFindings} findings</span>
+            <span class="finding-pill ${(s.critical_count || 0) > 0 ? 'pill-crit' : ''}">${totalFindings} findings</span>
           </td>
           <td><strong class="text-purple">${(s.risk_score || 0).toFixed(1)}</strong></td>
           <td>${dur}</td>
           <td>
             <div class="table-actions">
-              <button class="btn btn-xs btn-secondary" onclick="inspectScan('${s.scan_id}')">Inspect</button>
-              <button class="btn btn-xs btn-primary" onclick="inspectScanLive('${s.scan_id}')">Monitor</button>
-              <button class="btn btn-xs btn-secondary" title="Export Executive Pentest Report" onclick="window.open('/api/scans/${s.scan_id}/export/executive', '_blank')">📊 Exec</button>
+              <button class="btn btn-xs btn-secondary" onclick="inspectScan('${scanId}')">Inspect</button>
+              <button class="btn btn-xs btn-primary" onclick="inspectScanLive('${scanId}')">Monitor</button>
+              <button class="btn btn-xs btn-secondary" title="Export Executive Pentest Report" onclick="window.open('/api/scans/${scanId}/export/executive', '_blank')">📊 Exec</button>
             </div>
           </td>
         </tr>
@@ -826,11 +857,11 @@
 
   window.inspectScanLive = function (scanId) {
     state.currentScanId = scanId;
-    const scan = state.scans.find((s) => s.scan_id === scanId);
+    const scan = state.scans.find((s) => (s.scan_id || s.id) === scanId);
     if (scan) {
       const sub = document.getElementById('monitor-target-subtitle');
       if (sub) sub.textContent = `Target: ${scan.target} | Scan ID: ${scanId} (${scan.profile})`;
-      updateMonitorProgress(scan.progress, `Inspecting ${scan.target}`, scan.status);
+      updateMonitorProgress(scan.progress !== undefined ? scan.progress : 100, `Inspecting ${scan.target}`, scan.status);
     }
     connectScanWebSocket(scanId);
     loadScanDetail(scanId);
