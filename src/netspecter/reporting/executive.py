@@ -678,6 +678,34 @@ class ExecutiveReportGenerator:
                     "account.coupon_used = True\n"
                     "session.commit()"
                 )
+            elif "oauth" in title_lower or "oidc" in title_lower or "redirect_uri" in title_lower or "openid" in title_lower:
+                curl_cmd = (
+                    f"curl -s -i -k -X GET '{endpoint}?client_id=portal_app&redirect_uri=https://evil-attacker.corp/callback&response_type=code'"
+                )
+                req_sample = (
+                    f"GET {endpoint}?client_id=portal_app&redirect_uri=https://evil-attacker.corp/callback&response_type=code HTTP/1.1\n"
+                    f"Host: {report.target}\nUser-Agent: NetSpecter/0.1.0"
+                )
+                res_sample = (
+                    "HTTP/1.1 302 Found\n"
+                    "Location: https://evil-attacker.corp/callback?code=spl_981a_sec_code\n"
+                    "(Authorization server redirects to untrusted origin with valid code)"
+                )
+                biz_impact = (
+                    "Single-Sign-On account takeover allowing adversaries to harvest user authorization codes, "
+                    "bypass multi-factor authentication, and impersonate victims across federated corporate resources."
+                )
+                rem_snippet = (
+                    "# Python / FastAPI Strict OAuth 2.0 redirect_uri Whitelist & PKCE Enforcement\n"
+                    "REGISTERED_REDIRECT_URIS = {'https://portal.enterprise.internal/callback'}\n\n"
+                    "def validate_oauth_request(client_id: str, redirect_uri: str, state: str, code_challenge: str):\n"
+                    "    if redirect_uri not in REGISTERED_REDIRECT_URIS:\n"
+                    "        raise HTTPException(status_code=400, detail='Invalid redirect_uri')\n"
+                    "    if not state or len(state) < 16:\n"
+                    "        raise HTTPException(status_code=400, detail='Missing or weak state parameter')\n"
+                    "    if not code_challenge:\n"
+                    "        raise HTTPException(status_code=400, detail='PKCE code_challenge required')"
+                )
             else:
                 curl_cmd = f"curl -s -i -k '{endpoint}'"
                 req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"

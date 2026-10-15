@@ -12,6 +12,7 @@ from netspecter.web.engine import audit_web_target, detect_tech_stack
 from netspecter.web.headers import audit_security_headers
 from netspecter.web.idor_audit import audit_idor
 from netspecter.web.nosqli_audit import audit_nosqli
+from netspecter.web.oauth_audit import audit_oauth_endpoint, audit_oidc_discovery
 from netspecter.web.race_audit import audit_race_condition
 from netspecter.web.redirect_audit import audit_open_redirect
 from netspecter.web.smuggling_audit import audit_request_smuggling
@@ -31,6 +32,8 @@ __all__ = [
     "audit_information_disclosure",
     "audit_idor",
     "audit_nosqli",
+    "audit_oauth_endpoint",
+    "audit_oidc_discovery",
     "audit_open_redirect",
     "audit_path_traversal",
     "audit_race_condition",

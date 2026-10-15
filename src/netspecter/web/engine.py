@@ -23,6 +23,7 @@ from netspecter.web.headers import audit_security_headers
 from netspecter.web.idor_audit import audit_idor
 from netspecter.web.jwt_audit import audit_jwt
 from netspecter.web.nosqli_audit import audit_nosqli
+from netspecter.web.oauth_audit import audit_oauth_endpoint
 from netspecter.web.prototype_pollution import audit_endpoint_prototype_pollution
 from netspecter.web.race_audit import audit_race_condition
 from netspecter.web.redirect_audit import audit_open_redirect
@@ -95,6 +96,7 @@ async def audit_web_target(
     check_websocket: bool = True,
     check_idor: bool = True,
     check_race: bool = True,
+    check_oauth: bool = True,
     timeout: float = 8.0,
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
@@ -271,6 +273,11 @@ async def audit_web_target(
             if check_race:
                 race_findings = await audit_race_condition(client, target_url)
                 findings.extend(race_findings)
+
+            # 21. Audit OAuth 2.0 & OpenID Connect (OIDC)
+            if check_oauth:
+                oauth_findings = await audit_oauth_endpoint(client, target_url, params=flat_params or None)
+                findings.extend(oauth_findings)
 
         except Exception as e:
             # If target unreachable, record error state
