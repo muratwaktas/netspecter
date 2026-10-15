@@ -101,12 +101,14 @@ class ResilientAsyncClient(httpx.AsyncClient):
         max_retries: int = 3,
         backoff_factor: float = 0.5,
         retry_status_codes: tuple[int, ...] = (429, 503),
+        max_timeout_retries: int = 1,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.max_retries = max(0, max_retries)
         self.backoff_factor = backoff_factor
         self.retry_status_codes = retry_status_codes
+        self.max_timeout_retries = max(0, max_timeout_retries)
 
     async def send(
         self,
@@ -159,12 +161,18 @@ class ResilientAsyncClient(httpx.AsyncClient):
                 httpx.PoolTimeout,
                 httpx.RemoteProtocolError,
             ) as exc:
-                if attempt <= self.max_retries:
+                is_timeout = isinstance(
+                    exc, (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout)
+                )
+                effective_retries = (
+                    min(self.max_retries, self.max_timeout_retries) if is_timeout else self.max_retries
+                )
+                if attempt <= effective_retries:
                     jitter = random.uniform(0.1, 0.35)
                     exc_delay: float = min(self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0)
                     logger.debug(
                         f"Transient network glitch ({type(exc).__name__}) contacting {request.url}. "
-                        f"Retrying in {exc_delay:.2f}s (attempt {attempt}/{self.max_retries})..."
+                        f"Retrying in {exc_delay:.2f}s (attempt {attempt}/{effective_retries})..."
                     )
                     await asyncio.sleep(exc_delay)
                     continue
@@ -183,6 +191,7 @@ def create_http_client(
     cookies: list[str] | str | dict[str, str] | None = None,
     max_retries: int = 3,
     backoff_factor: float = 0.5,
+    max_timeout_retries: int = 1,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> ResilientAsyncClient:
     """Factory creating a fully configured ResilientAsyncClient."""
@@ -225,6 +234,7 @@ def create_http_client(
         "limits": client_limits,
         "max_retries": final_retries,
         "backoff_factor": final_backoff,
+        "max_timeout_retries": max_timeout_retries,
     }
 
     if transport is not None:

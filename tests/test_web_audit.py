@@ -5,10 +5,10 @@ Tests for Web Security, Headers, and Cookie Auditing.
 import httpx
 import pytest
 
-from netspecter.core.models import RiskSeverity
+from netspecter.core.models import RiskSeverity, WebFinding
 from netspecter.web.cookies import audit_cookies
 from netspecter.web.disclosure import audit_information_disclosure
-from netspecter.web.engine import detect_tech_stack
+from netspecter.web.engine import _safe_probe, audit_web_target, detect_tech_stack
 from netspecter.web.headers import audit_security_headers
 
 
@@ -106,4 +106,46 @@ async def test_audit_information_disclosure_mock() -> None:
         assert any(".git/HEAD" in t for t in titles)
         assert any(".env.local" in t for t in titles)
         assert any("Swagger" in t for t in titles)
+
+
+@pytest.mark.asyncio
+async def test_safe_probe_timeout_guard():
+    """Verify that a probe that hangs/exceeds timeout is cancelled and returns empty list cleanly."""
+    import asyncio
+
+    async def _hanging_probe() -> list[WebFinding]:
+        await asyncio.sleep(5.0)
+        return [WebFinding(title="Should Never Arrive", severity=RiskSeverity.HIGH)]
+
+    results = await _safe_probe("HangingProbe", _hanging_probe(), max_timeout=0.05)
+    assert results == []
+
+
+@pytest.mark.asyncio
+async def test_safe_probe_exception_resilience():
+    """Verify that a probe raising arbitrary exceptions is caught without crashing the engine."""
+    async def _failing_probe() -> list[WebFinding]:
+        raise RuntimeError("Unexpected probe crash")
+
+    results = await _safe_probe("FailingProbe", _failing_probe(), max_timeout=1.0)
+    assert results == []
+
+
+@pytest.mark.asyncio
+async def test_audit_web_target_unreachable_fast_exit():
+    """Verify that if an endpoint fails to connect, audit_web_target exits quickly with status_code=0."""
+    def _dead_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("Port closed or dropped")
+
+    dead_transport = httpx.MockTransport(_dead_handler)
+    # Using a non-existent port URL with mock transport inside engine
+    # We can test audit_web_target directly with low timeout
+    rep = await audit_web_target(
+        "http://nonexistent-host-999.invalid:9999",
+        timeout=0.1,
+        retries=0,
+    )
+    assert rep.status_code == 0
+    assert "Connection failed" in (rep.server_banner or "")
+
 

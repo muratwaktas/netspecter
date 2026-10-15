@@ -18,6 +18,7 @@ def get_async_http_client(
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
     max_retries: int = 3,
+    max_timeout_retries: int = 1,
 ) -> ResilientAsyncClient:
     """Creates a configured resilient asynchronous HTTP client."""
     return create_http_client(
@@ -29,4 +30,5 @@ def get_async_http_client(
         headers=headers,
         cookies=cookies,
         max_retries=max_retries,
+        max_timeout_retries=max_timeout_retries,
     )

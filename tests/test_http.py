@@ -148,3 +148,30 @@ def test_create_http_client_factory():
     assert client.cookies.get("session_id") == "12345"
     assert client.cookies.get("logged_in") == "true"
     assert client.max_retries == 4
+
+
+@pytest.mark.asyncio
+async def test_resilient_client_max_timeout_retries_capped():
+    """Verify timeout retries are capped at max_timeout_retries even if max_retries is higher."""
+    call_count = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        raise httpx.ConnectTimeout("Connection timed out repeatedly")
+
+    transport = httpx.MockTransport(handler)
+
+    client = ResilientAsyncClient(
+        transport=transport,
+        max_retries=5,
+        max_timeout_retries=1,
+        backoff_factor=0.01,
+    )
+    async with client:
+        with pytest.raises(httpx.ConnectTimeout):
+            await client.get("https://example.com/dead-host")
+
+        # Initial attempt + exactly 1 retry = 2 attempts total (not 6)
+        assert call_count == 2
+

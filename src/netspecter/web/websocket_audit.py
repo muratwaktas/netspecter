@@ -28,12 +28,7 @@ DEFAULT_WS_CANDIDATE_PATHS: list[str] = [
     "/websocket",
     "/socket.io/?EIO=4&transport=websocket",
     "/cable",
-    "/hub",
     "/graphql",
-    "/api/ws",
-    "/ws/v1",
-    "/live",
-    "/stream",
 ]
 
 

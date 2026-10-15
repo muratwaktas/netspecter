@@ -219,7 +219,12 @@ def run_full_pipeline_command(
             srv_name = p.service.name.upper() if p.service else ""
             if "HTTP" in srv_name or p.port in (80, 443, 8080, 8443, 3000, 5000, 8000):
                 scheme = "https" if (p.port in (443, 8443) or "HTTPS" in srv_name) else "http"
-                web_candidates.append(f"{scheme}://{target}:{p.port}")
+                if (scheme == "http" and p.port == 80) or (scheme == "https" and p.port == 443):
+                    candidate_url = f"{scheme}://{target}"
+                else:
+                    candidate_url = f"{scheme}://{target}:{p.port}"
+                if candidate_url not in web_candidates:
+                    web_candidates.append(candidate_url)
 
     # If no open web ports found but target is a domain name, try standard https
     if not web_candidates and not target.replace(".", "").isdigit():
@@ -382,18 +387,32 @@ def run_full_pipeline_command(
                 audit_web_target(
                     web_url,
                     check_disclosure=not is_sub_endpoint,
-                    timeout=6.0,
+                    timeout=5.0,
                     headers=headers,
                     cookies=cookie,
                     proxy=proxy,
                     http2=http2,
-                    retries=retries,
+                    retries=min(retries, 1),
                 )
             )
             report.web_audits.append(web_audit)
             report.all_findings.extend(web_audit.findings)
 
-    if primary_web:
+        if web_audit.status_code == 0:
+            console.print(
+                f"  [dim yellow][!] Target unreachable or dropped connection ({web_audit.server_banner or 'No response'}).[/dim yellow]"
+            )
+        else:
+            console.print(
+                f"  [dim green]✓ Audit completed: HTTP {web_audit.status_code} | {len(web_audit.findings)} findings identified[/dim green]"
+            )
+
+    # Re-evaluate primary_web to ensure templates and fuzzing target a responsive endpoint
+    reachable_audits = [a for a in report.web_audits if a.status_code and a.status_code > 0]
+    if reachable_audits:
+        primary_web = reachable_audits[0].target_url
+
+    if primary_web and any(a.status_code and a.status_code > 0 for a in report.web_audits if a.target_url == primary_web):
         # 7. Execute Community Vulnerability Templates
         console.print(
             f"\n[bold cyan]🎯 Evaluating Security Audit Templates for {primary_web}...[/bold cyan]"

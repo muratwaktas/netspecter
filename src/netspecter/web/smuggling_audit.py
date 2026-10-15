@@ -235,7 +235,7 @@ async def _send_raw_http(
         if writer is not None:
             try:
                 writer.close()
-                await writer.wait_closed()
+                await asyncio.wait_for(writer.wait_closed(), timeout=1.5)
             except Exception:
                 pass
 

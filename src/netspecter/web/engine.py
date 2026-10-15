@@ -6,7 +6,10 @@ cookies, TLS parameters, sensitive endpoints, and CORS configurations.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from netspecter.core.models import WebAuditReport, WebFinding
@@ -37,6 +40,21 @@ from netspecter.web.traversal_audit import audit_path_traversal
 from netspecter.web.websocket_audit import audit_websocket_endpoint
 from netspecter.web.xss_audit import audit_xss
 from netspecter.web.xxe_audit import audit_xxe
+
+logger = logging.getLogger("netspecter.web.engine")
+
+
+async def _safe_probe(name: str, coro: Any, max_timeout: float = 6.0) -> list[WebFinding]:
+    """Guards an asynchronous sub-auditor with a strict timeout and resilient exception handling."""
+    try:
+        res = await asyncio.wait_for(coro, timeout=max_timeout)
+        return res if isinstance(res, list) else []
+    except TimeoutError:
+        logger.debug("Sub-audit probe '%s' timed out after %.1fs, skipping.", name, max_timeout)
+        return []
+    except Exception as exc:
+        logger.debug("Sub-audit probe '%s' failed: %s", name, exc)
+        return []
 
 
 def detect_tech_stack(headers: dict[str, str], body_sample: str) -> list[str]:
@@ -145,42 +163,7 @@ async def audit_web_target(
             report.cookies_audit = c_audits
             findings.extend(c_findings)
 
-            # 3. Audit CORS (with PayloadsAllTheThings unanchored regex probes)
-            if check_cors:
-                cors_findings = await audit_cors(client, target_url)
-                findings.extend(cors_findings)
-
-            # 4. Audit Information Disclosure
-            if check_disclosure:
-                disc_findings = await audit_information_disclosure(client, target_url)
-                findings.extend(disc_findings)
-
-            # 5. Audit GraphQL Introspection & Amplification
-            if check_graphql:
-                gql_findings = await audit_graphql_endpoint(client, target_url)
-                findings.extend(gql_findings)
-
-            # 6. Audit CRLF Injection / Response Splitting
-            if check_crlf:
-                crlf_findings = await audit_crlf_injection(client, target_url)
-                findings.extend(crlf_findings)
-
-            # 7. Audit Server-Side Template Injection (SSTI)
-            if check_ssti:
-                ssti_findings = await audit_ssti(client, target_url)
-                findings.extend(ssti_findings)
-
-            # 8. Audit Open Redirect vulnerabilities
-            if check_redirects:
-                redir_findings = await audit_open_redirect(client, target_url)
-                findings.extend(redir_findings)
-
-            # 9. Audit Prototype Pollution / Insecure Object Merging
-            if check_prototype_pollution:
-                pp_findings = await audit_endpoint_prototype_pollution(client, target_url)
-                findings.extend(pp_findings)
-
-            # 10. Automatic Discovered JWT Token Auditing
+            # 10. Automatic Discovered JWT Token Auditing (Synchronous)
             if check_jwt:
                 jwt_regex = re.compile(r"ey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")
                 discovered_tokens: set[str] = set(jwt_regex.findall(resp.text))
@@ -205,91 +188,118 @@ async def audit_web_target(
                         if len(flat_params) >= 5:
                             break
 
-            # 11a. Passive parameter naming SSRF validation
+            # 11a. Passive parameter naming SSRF validation (Synchronous)
             if flat_params:
                 ssrf_passive_findings = audit_ssrf_parameters(target_url, flat_params)
                 findings.extend(ssrf_passive_findings)
 
+            # Execute all active network security probes concurrently with strict timeout shielding
+            probe_timeout = max(3.0, min(timeout, 8.0))
+            probe_tasks: list[Any] = []
+
+            # 3. Audit CORS
+            if check_cors:
+                probe_tasks.append(_safe_probe("CORS", audit_cors(client, target_url), max_timeout=probe_timeout))
+
+            # 4. Audit Information Disclosure
+            if check_disclosure:
+                probe_tasks.append(_safe_probe("Disclosure", audit_information_disclosure(client, target_url), max_timeout=probe_timeout))
+
+            # 5. Audit GraphQL Introspection & Amplification
+            if check_graphql:
+                probe_tasks.append(_safe_probe("GraphQL", audit_graphql_endpoint(client, target_url), max_timeout=probe_timeout))
+
+            # 6. Audit CRLF Injection / Response Splitting
+            if check_crlf:
+                probe_tasks.append(_safe_probe("CRLF", audit_crlf_injection(client, target_url), max_timeout=probe_timeout))
+
+            # 7. Audit Server-Side Template Injection (SSTI)
+            if check_ssti:
+                probe_tasks.append(_safe_probe("SSTI", audit_ssti(client, target_url), max_timeout=probe_timeout))
+
+            # 8. Audit Open Redirect vulnerabilities
+            if check_redirects:
+                probe_tasks.append(_safe_probe("Redirects", audit_open_redirect(client, target_url), max_timeout=probe_timeout))
+
+            # 9. Audit Prototype Pollution
+            if check_prototype_pollution:
+                probe_tasks.append(_safe_probe("PrototypePollution", audit_endpoint_prototype_pollution(client, target_url), max_timeout=probe_timeout))
+
             # 11b. Active multi-cloud SSRF probing
             if check_ssrf and flat_params:
-                ssrf_active_findings = await audit_ssrf(client, target_url, params=flat_params)
-                findings.extend(ssrf_active_findings)
+                probe_tasks.append(_safe_probe("SSRF", audit_ssrf(client, target_url, params=flat_params), max_timeout=probe_timeout))
 
             # 11c. Active XML External Entity (XXE) probing
             if check_xxe:
-                xxe_findings = await audit_xxe(
-                    client, target_url, params=flat_params or None, response_body=resp.text
-                )
-                findings.extend(xxe_findings)
+                probe_tasks.append(_safe_probe("XXE", audit_xxe(client, target_url, params=flat_params or None, response_body=resp.text), max_timeout=probe_timeout))
 
             # 12. Audit Cross-Site Scripting (Reflected & DOM XSS)
             if check_xss:
-                xss_findings = await audit_xss(
-                    client, target_url, response_body=resp.text, params=flat_params or None
-                )
-                findings.extend(xss_findings)
+                probe_tasks.append(_safe_probe("XSS", audit_xss(client, target_url, response_body=resp.text, params=flat_params or None), max_timeout=probe_timeout))
 
-            # 13. Audit SQL Injection (Error-Based & Boolean-Blind Differential)
+            # 13. Audit SQL Injection
             if check_sqli and flat_params:
-                sqli_findings = await audit_sqli(client, target_url, params=flat_params)
-                findings.extend(sqli_findings)
+                probe_tasks.append(_safe_probe("SQLi", audit_sqli(client, target_url, params=flat_params), max_timeout=probe_timeout))
 
-            # 13b. Audit NoSQL Injection (Operator & Boolean-Blind Differential)
+            # 13b. Audit NoSQL Injection
             if check_nosqli and flat_params:
-                nosqli_findings = await audit_nosqli(client, target_url, params=flat_params)
-                findings.extend(nosqli_findings)
+                probe_tasks.append(_safe_probe("NoSQLi", audit_nosqli(client, target_url, params=flat_params), max_timeout=probe_timeout))
 
             # 14. Audit OS Command Injection (CMDi)
             if check_cmdi and flat_params:
-                cmdi_findings = await audit_cmdi(client, target_url, params=flat_params)
-                findings.extend(cmdi_findings)
+                probe_tasks.append(_safe_probe("CMDi", audit_cmdi(client, target_url, params=flat_params), max_timeout=probe_timeout))
 
             # 15. Audit Path Traversal & Local File Inclusion (LFI)
             if check_traversal and flat_params:
-                trav_findings = await audit_path_traversal(client, target_url, params=flat_params)
-                findings.extend(trav_findings)
+                probe_tasks.append(_safe_probe("Traversal", audit_path_traversal(client, target_url, params=flat_params), max_timeout=probe_timeout))
 
             # 16. Audit Web Cache Poisoning & Web Cache Deception (WCD)
             if check_cache:
-                cache_findings = await audit_cache_poisoning(client, target_url)
-                findings.extend(cache_findings)
+                probe_tasks.append(_safe_probe("Cache", audit_cache_poisoning(client, target_url), max_timeout=probe_timeout))
 
             # 17. Audit HTTP Request Smuggling (HRS Desync)
             if check_smuggling:
-                smuggling_findings = await audit_request_smuggling(target_url, timeout=min(timeout, 4.0))
-                findings.extend(smuggling_findings)
+                probe_tasks.append(_safe_probe("Smuggling", audit_request_smuggling(target_url, timeout=min(probe_timeout, 3.0)), max_timeout=probe_timeout))
 
             # 18. Audit WebSockets & Cross-Site WebSocket Hijacking (CSWSH)
             if check_websocket:
-                ws_findings = await audit_websocket_endpoint(client, target_url)
-                findings.extend(ws_findings)
+                probe_tasks.append(_safe_probe("WebSocket", audit_websocket_endpoint(client, target_url), max_timeout=probe_timeout))
 
             # 19. Audit Broken Object Level Authorization (BOLA / IDOR)
             if check_idor:
-                idor_findings = await audit_idor(client, target_url, params=flat_params or None)
-                findings.extend(idor_findings)
+                probe_tasks.append(_safe_probe("IDOR", audit_idor(client, target_url, params=flat_params or None), max_timeout=probe_timeout))
 
             # 20. Audit Concurrency & Race Conditions (TOCTOU)
             if check_race:
-                race_findings = await audit_race_condition(client, target_url)
-                findings.extend(race_findings)
+                probe_tasks.append(_safe_probe("RaceCondition", audit_race_condition(client, target_url), max_timeout=probe_timeout))
 
             # 21. Audit OAuth 2.0 & OpenID Connect (OIDC)
             if check_oauth:
-                oauth_findings = await audit_oauth_endpoint(client, target_url, params=flat_params or None)
-                findings.extend(oauth_findings)
+                probe_tasks.append(_safe_probe("OAuth", audit_oauth_endpoint(client, target_url, params=flat_params or None), max_timeout=probe_timeout))
+
+            if probe_tasks:
+                sub_results = await asyncio.gather(*probe_tasks, return_exceptions=True)
+                for res in sub_results:
+                    if isinstance(res, list):
+                        findings.extend(res)
 
         except Exception as e:
             # If target unreachable, record error state
             report.status_code = 0
             report.server_banner = f"Connection failed: {e}"
 
-        # 8. Audit TLS/SSL if HTTPS
+        # 8. Audit TLS/SSL if HTTPS and target was reachable
         parsed = urlparse(target_url)
-        if parsed.scheme == "https":
-            tls_info, tls_findings = await audit_tls_certificate(target_url, timeout=4.0)
-            report.tls_audit = tls_info
-            findings.extend(tls_findings)
+        if parsed.scheme == "https" and report.status_code != 0:
+            try:
+                tls_info, tls_findings = await asyncio.wait_for(
+                    audit_tls_certificate(target_url, timeout=min(timeout, 4.0)),
+                    timeout=min(timeout, 4.0) + 1.0,
+                )
+                report.tls_audit = tls_info
+                findings.extend(tls_findings)
+            except Exception as e:
+                logger.debug("TLS certificate audit failed: %s", e)
 
         # 9. Evaluate Enterprise Security Standards (ASVS & Payload CMS Hardening)
         if check_standards:
