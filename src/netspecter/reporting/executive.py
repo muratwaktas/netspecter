@@ -561,6 +561,41 @@ class ExecutiveReportGenerator:
                     "add_header X-Content-Type-Options \"nosniff\" always;\n"
                     "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;"
                 )
+            elif "smuggling" in title_lower or "request smuggling" in cat_lower:
+                curl_cmd = (
+                    f"# Raw TCP Request Smuggling (CL.TE) Reproduction\n"
+                    f"printf 'POST / HTTP/1.1\\r\\nHost: {report.target}\\r\\nContent-Length: 4\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n1\\r\\nZ\\r\\nQ' | nc {report.target} 80"
+                )
+                req_sample = (
+                    f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Length: 4\nTransfer-Encoding: chunked\n\n1\nZ\nQ"
+                )
+                res_sample = "HTTP/1.1 500 / Socket Timeout\n(Back-end server connection blocked waiting for subsequent chunk)"
+                biz_impact = (
+                    "Complete bypass of front-end security controls and WAFs, request queue hijacking, "
+                    "interception of other users' session cookies, and persistent cache poisoning."
+                )
+                rem_snippet = (
+                    "# Nginx Reverse Proxy HTTP Request Smuggling Mitigation\n"
+                    "# 1. Enforce strict HTTP/2 to backends or disable connection reuse for ambiguous headers\n"
+                    "proxy_http_version 1.1;\n"
+                    "proxy_set_header Connection \"\";\n"
+                    "# 2. Drop malformed Transfer-Encoding headers in ingress\n"
+                    "ignore_invalid_headers on;"
+                )
+            elif "cache poisoning" in title_lower or "web cache poisoning" in cat_lower or "cache deception" in title_lower:
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}' -H 'X-Forwarded-Host: evil-attacker.corp'"
+                req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nX-Forwarded-Host: evil-attacker.corp"
+                res_sample = "HTTP/1.1 200 OK\nX-Cache: HIT\n\n<script src=\"https://evil-attacker.corp/analytics.js\"></script>"
+                biz_impact = (
+                    "Adversary can serve malicious JavaScript payloads or steal sensitive authenticated user data "
+                    "from reverse proxy caches without requiring persistent database access."
+                )
+                rem_snippet = (
+                    "# CDN & Cache Key Hardening\n"
+                    "# 1. Strip or include unkeyed forwarding headers in cache key\n"
+                    "# 2. Enforce strict dynamic cache control\n"
+                    "response.headers['Cache-Control'] = 'no-store, no-cache, private, must-revalidate'"
+                )
             else:
                 curl_cmd = f"curl -s -i -k '{endpoint}'"
                 req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"

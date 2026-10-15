@@ -141,3 +141,44 @@ async def test_web_engine_active_ssrf_integration() -> None:
             target_url="https://testapp.corp/fetch?url=https://safe.corp",
         )
         assert any("SSRF" in f.category for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_ssrf_alibaba_cloud_metadata() -> None:
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        url_str = unquote(str(request.url))
+        if "100.100.100.200/latest/meta-data/" in url_str:
+            return httpx.Response(200, text="instance-id\nimage-id\nram/security-credentials/\n")
+        return httpx.Response(404, text="Not Found")
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        findings = await audit_ssrf(
+            client=client,
+            target_url="https://app.target.corp/webhook?dest=http://test.com",
+        )
+        assert len(findings) == 1
+        assert "Alibaba Cloud" in findings[0].description
+
+
+@pytest.mark.asyncio
+async def test_ssrf_oracle_cloud_metadata() -> None:
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        url_str = unquote(str(request.url))
+        auth_hdr = request.headers.get("Authorization", "")
+        if "opc/v1/instance" in url_str and "Oracle" in auth_hdr:
+            return httpx.Response(
+                200,
+                text='{"availabilityDomain": "ad-1", "compartmentId": "ocid1.compartment.oc1.."}',
+            )
+        return httpx.Response(404, text="Not Found")
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        findings = await audit_ssrf(
+            client=client,
+            target_url="https://app.target.corp/proxy?endpoint=http://test.com",
+        )
+        assert len(findings) == 1
+        assert "Oracle Cloud" in findings[0].description
+

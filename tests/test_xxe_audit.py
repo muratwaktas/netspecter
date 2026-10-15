@@ -155,3 +155,41 @@ async def test_xxe_safe_endpoint() -> None:
             target_url="https://app.target.corp/safe?xml=1",
         )
         assert findings == []
+
+
+@pytest.mark.asyncio
+async def test_xxe_xinclude_local_file_disclosure() -> None:
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        url_str = unquote(str(request.url))
+        if "XInclude" in url_str and "file:///etc/passwd" in url_str:
+            return httpx.Response(200, text="<data>root:x:0:0:root:/root:/bin/bash</data>")
+        return httpx.Response(200, text="<data>Default</data>")
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        findings = await audit_xxe(
+            client=client,
+            target_url="https://app.target.corp/api/doc?xml=sample",
+        )
+        assert len(findings) == 1
+        assert "XInclude" in (findings[0].evidence or "")
+
+
+@pytest.mark.asyncio
+async def test_xxe_php_filter_base64_disclosure() -> None:
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        url_str = unquote(str(request.url))
+        if "php://filter" in url_str:
+            # Base64 encoded /etc/passwd snippet ('root:x:0:0:root' -> 'cm9vdDp4OjA6MDpyb290')
+            return httpx.Response(200, text="<data>cm9vdDp4OjA6MDpyb290Cg==</data>")
+        return httpx.Response(200, text="<data>None</data>")
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        findings = await audit_xxe(
+            client=client,
+            target_url="https://app.target.corp/parse?payload=data",
+        )
+        assert len(findings) == 1
+        assert "PHP Filter" in (findings[0].evidence or "")
+

@@ -36,6 +36,27 @@ class OpenApiParser:
         """Determines if the parsed structure resembles an OpenAPI or Swagger spec."""
         return "openapi" in self.spec or "swagger" in self.spec or "paths" in self.spec
 
+    def extract_security_schemes(self) -> dict[str, dict[str, Any]]:
+        """Extracts declared authentication schemes (Bearer tokens, API Keys, OAuth2)."""
+        schemes: dict[str, dict[str, Any]] = {}
+        # OpenAPI 3.x
+        components = self.spec.get("components", {})
+        if isinstance(components, dict):
+            sec_schemes = components.get("securitySchemes", {})
+            if isinstance(sec_schemes, dict):
+                for name, s in sec_schemes.items():
+                    if isinstance(s, dict):
+                        schemes[str(name)] = s
+
+        # Swagger 2.0
+        sec_defs = self.spec.get("securityDefinitions", {})
+        if isinstance(sec_defs, dict):
+            for name, s in sec_defs.items():
+                if isinstance(s, dict) and str(name) not in schemes:
+                    schemes[str(name)] = s
+
+        return schemes
+
     def extract_endpoints(self) -> list[DiscoveredEndpoint]:
         """Extracts all API operations as DiscoveredEndpoint models."""
         endpoints: list[DiscoveredEndpoint] = []

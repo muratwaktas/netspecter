@@ -160,3 +160,29 @@ def test_fuzzer_engine_openapi_integration() -> None:
     assert "username" in target_names
     assert "password" in target_names
     assert "include_details" in target_names
+
+
+def test_openapi_security_schemes_extraction() -> None:
+    spec_with_auth = dict(SAMPLE_OPENAPI_V3)
+    spec_with_auth["components"] = {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+            },
+            "apiKeyAuth": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-API-KEY",
+            },
+        }
+    }
+
+    parser = OpenApiParser("https://api.corp.local", spec_with_auth)
+    schemes = parser.extract_security_schemes()
+    assert "bearerAuth" in schemes
+    assert schemes["bearerAuth"]["scheme"] == "bearer"
+    assert "apiKeyAuth" in schemes
+    assert schemes["apiKeyAuth"]["name"] == "X-API-KEY"
+

@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlparse
 
 from netspecter.core.models import WebAuditReport, WebFinding
 from netspecter.core.standards import evaluate_standards_compliance
+from netspecter.web.cache_audit import audit_cache_poisoning
 from netspecter.web.client import get_async_http_client
 from netspecter.web.cmdi_audit import audit_cmdi
 from netspecter.web.cookies import audit_cookies
@@ -22,6 +23,7 @@ from netspecter.web.headers import audit_security_headers
 from netspecter.web.jwt_audit import audit_jwt
 from netspecter.web.prototype_pollution import audit_endpoint_prototype_pollution
 from netspecter.web.redirect_audit import audit_open_redirect
+from netspecter.web.smuggling_audit import audit_request_smuggling
 from netspecter.web.sqli_audit import audit_sqli
 from netspecter.web.ssl_audit import audit_tls_certificate
 from netspecter.web.ssrf_audit import audit_ssrf
@@ -83,6 +85,8 @@ async def audit_web_target(
     check_traversal: bool = True,
     check_ssrf: bool = True,
     check_xxe: bool = True,
+    check_smuggling: bool = True,
+    check_cache: bool = True,
     timeout: float = 8.0,
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
@@ -229,6 +233,16 @@ async def audit_web_target(
             if check_traversal and flat_params:
                 trav_findings = await audit_path_traversal(client, target_url, params=flat_params)
                 findings.extend(trav_findings)
+
+            # 16. Audit Web Cache Poisoning & Web Cache Deception (WCD)
+            if check_cache:
+                cache_findings = await audit_cache_poisoning(client, target_url)
+                findings.extend(cache_findings)
+
+            # 17. Audit HTTP Request Smuggling (HRS Desync)
+            if check_smuggling:
+                smuggling_findings = await audit_request_smuggling(target_url, timeout=min(timeout, 4.0))
+                findings.extend(smuggling_findings)
 
         except Exception as e:
             # If target unreachable, record error state
