@@ -21,6 +21,8 @@ from netspecter.cli.ui import (
     render_findings_table,
 )
 from netspecter.core.models import NetSpecterReport
+from netspecter.exploit.chaining import VulnerabilityChainingEngine
+from netspecter.reporting.executive import export_executive_report
 from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.reporting.sarif_reporter import export_sarif_report
@@ -62,6 +64,27 @@ def run_audit_command(
     no_traversal: Annotated[
         bool, typer.Option("--no-traversal", help="Skip Path Traversal & Local File Inclusion tests")
     ] = False,
+    no_nosqli: Annotated[
+        bool, typer.Option("--no-nosqli", help="Skip NoSQL Injection operator tests")
+    ] = False,
+    no_smuggling: Annotated[
+        bool, typer.Option("--no-smuggling", help="Skip HTTP Request Smuggling desync tests")
+    ] = False,
+    no_cache: Annotated[
+        bool, typer.Option("--no-cache", help="Skip Web Cache Poisoning & Deception tests")
+    ] = False,
+    no_websocket: Annotated[
+        bool, typer.Option("--no-websocket", help="Skip WebSocket & CSWSH handshake tests")
+    ] = False,
+    no_idor: Annotated[
+        bool, typer.Option("--no-idor", help="Skip Broken Object Level Authorization (IDOR) tests")
+    ] = False,
+    no_race: Annotated[
+        bool, typer.Option("--no-race", help="Skip Concurrency Limit-Overrun (TOCTOU) race tests")
+    ] = False,
+    no_oauth: Annotated[
+        bool, typer.Option("--no-oauth", help="Skip OAuth 2.0 & OIDC flow security tests")
+    ] = False,
     timeout: Annotated[
         float, typer.Option("--timeout", "-t", help="HTTP request timeout in seconds")
     ] = 8.0,
@@ -96,6 +119,9 @@ def run_audit_command(
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save HTML report")
     ] = None,
+    output_executive: Annotated[
+        str | None, typer.Option("--executive", "-e", help="Path to save C-Level Executive HTML report")
+    ] = None,
     output_json: Annotated[
         str | None, typer.Option("--json", help="Path to save JSON report")
     ] = None,
@@ -123,8 +149,15 @@ def run_audit_command(
                 check_standards=not no_standards,
                 check_xss=not no_xss,
                 check_sqli=not no_sqli,
+                check_nosqli=not no_nosqli,
                 check_cmdi=not no_cmdi,
                 check_traversal=not no_traversal,
+                check_smuggling=not no_smuggling,
+                check_cache=not no_cache,
+                check_websocket=not no_websocket,
+                check_idor=not no_idor,
+                check_race=not no_race,
+                check_oauth=not no_oauth,
                 timeout=timeout,
                 headers=headers,
                 cookies=cookie,
@@ -136,6 +169,10 @@ def run_audit_command(
 
     report.web_audits = [web_audit]
     report.all_findings = list(web_audit.findings)
+
+    # Correlate multi-stage exploit chains
+    report.vulnerability_chains = VulnerabilityChainingEngine.correlate_findings(report.all_findings, report=report)
+
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 
@@ -164,7 +201,13 @@ def run_audit_command(
     # Export Reports
     if output_html:
         path = export_html_report(report, output_html)
-        console.print(f"[bold green]✔ HTML Report saved to: [cyan]{path}[/cyan][/bold green]")
+        console.print(f"[bold green]✔ Technical HTML Report saved to: [cyan]{path}[/cyan][/bold green]")
+
+    if output_executive:
+        exec_path = export_executive_report(report, output_executive)
+        console.print(
+            f"[bold green]✔ C-Level Executive Pentest Report saved to: [cyan]{exec_path}[/cyan][/bold green]"
+        )
 
     if output_json:
         path = export_json_report(report, output_json)

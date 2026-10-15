@@ -9,6 +9,7 @@ import asyncio
 import socket
 import time
 from typing import Annotated
+from urllib.parse import urlparse
 
 import typer
 from rich.progress import (
@@ -54,7 +55,9 @@ from netspecter.core.models import NetSpecterReport
 from netspecter.crawler.engine import AsyncCrawlerEngine
 from netspecter.crypto.engine import AsyncTlsAuditor
 from netspecter.dns.engine import audit_dns_target
+from netspecter.exploit.chaining import VulnerabilityChainingEngine
 from netspecter.fuzzer.engine import AsyncFuzzEngine
+from netspecter.reporting.executive import export_executive_report
 from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.reporting.sarif_reporter import export_sarif_report
@@ -117,6 +120,14 @@ def run_full_pipeline_command(
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save HTML report")
     ] = "netspecter_report.html",
+    output_executive: Annotated[
+        str | None,
+        typer.Option(
+            "--executive",
+            "-e",
+            help="Path to save C-Level Executive Pentest Report (HTML with posture score & radar)",
+        ),
+    ] = "netspecter_executive_report.html",
     output_json: Annotated[
         str | None, typer.Option("--json", help="Path to save JSON report")
     ] = None,
@@ -343,17 +354,34 @@ def run_full_pipeline_command(
                                 f"[dim yellow][!] API contract audit skipped for {spec_item.endpoint}: {spec_err}[/dim yellow]"
                             )
 
-    # 6. Execute Web Audit against candidate endpoints
-    for web_url in web_candidates:
-        console.print(
-            f"\n[bold cyan]⚡ Auditing Web Security Profile:[/bold cyan] [underline]{web_url}[/underline]"
-        )
+    # 6. Execute Web Audit against candidate endpoints & crawled attack surface
+    endpoints_to_audit = list(web_candidates)
+    if report.crawl_audit and report.crawl_audit.endpoints:
+        seen_paths: set[str] = {urlparse(u).path for u in endpoints_to_audit}
+        for ep in report.crawl_audit.endpoints:
+            parsed_ep = urlparse(ep.url)
+            has_params = bool(parsed_ep.query)
+            is_sensitive_route = any(
+                k in parsed_ep.path.lower()
+                for k in ("api", "user", "login", "auth", "token", "order", "coupon", "redeem", "admin", "search", "cart", "profile")
+            )
+            if (has_params or is_sensitive_route) and parsed_ep.path not in seen_paths:
+                seen_paths.add(parsed_ep.path)
+                endpoints_to_audit.append(ep.url)
+                if len(endpoints_to_audit) >= 12:
+                    break
+
+    for web_url in endpoints_to_audit:
+        is_sub_endpoint = web_url not in web_candidates
+        audit_label = f"[underline]{web_url}[/underline]" + (" [dim](Discovered Endpoint)[/dim]" if is_sub_endpoint else "")
+        console.print(f"\n[bold cyan]⚡ Auditing Web Security Profile:[/bold cyan] {audit_label}")
         with console.status(
-            "[cyan]Analyzing headers, cookies, TLS certificates, and disclosures...[/cyan]"
+            "[cyan]Executing dynamic vulnerability probes (SQLi, NoSQLi, XSS, SSRF, IDOR, Race, OAuth)...[/cyan]"
         ):
             web_audit = asyncio.run(
                 audit_web_target(
                     web_url,
+                    check_disclosure=not is_sub_endpoint,
                     timeout=6.0,
                     headers=headers,
                     cookies=cookie,
@@ -475,18 +503,28 @@ def run_full_pipeline_command(
             if tls_report.certificate:
                 render_tls_certificate_table(tls_report.certificate)
 
-    # 12. Summarize and render findings
+    # 12. Correlate Multi-Stage Exploit Chains
+    chains = VulnerabilityChainingEngine.correlate_findings(report.all_findings, report=report)
+    report.vulnerability_chains = chains
+
+    # 13. Summarize and render findings
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 
     render_findings_table(report.all_findings)
     print_final_summary(report)
 
-    # 6. Generate Reports
+    # 14. Generate Multi-Tier Reports
     if output_html:
         path = export_html_report(report, output_html)
         console.print(
-            f"[bold green]✔ Interactive HTML Report generated: [cyan]{path}[/cyan][/bold green]"
+            f"[bold green]✔ Technical HTML Report generated: [cyan]{path}[/cyan][/bold green]"
+        )
+
+    if output_executive:
+        exec_path = export_executive_report(report, output_executive)
+        console.print(
+            f"[bold green]✔ C-Level Executive Pentest Report generated: [cyan]{exec_path}[/cyan][/bold green]"
         )
 
     if output_json:

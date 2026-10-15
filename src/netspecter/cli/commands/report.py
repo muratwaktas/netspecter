@@ -16,6 +16,7 @@ from rich.table import Table
 
 from netspecter.cli.ui import console, print_banner
 from netspecter.core.models import NetSpecterReport
+from netspecter.exploit.chaining import VulnerabilityChainingEngine
 from netspecter.reporting.cvss import CvssEngine
 from netspecter.reporting.executive import (
     export_executive_report,
@@ -78,6 +79,8 @@ def generate_executive(
     console.print(f"[cyan]Loading scan findings from [bold]{input_file}[/bold]...[/cyan]")
 
     report = _load_report(input_file)
+    if not report.vulnerability_chains:
+        report.vulnerability_chains = VulnerabilityChainingEngine.correlate_findings(report.all_findings, report=report)
     exported_path = export_executive_report(report, output_file)
 
     summary_dict = generate_executive_summary_dict(report)
