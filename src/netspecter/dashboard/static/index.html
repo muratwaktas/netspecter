@@ -7,7 +7,38 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="/static/dashboard.css">
+  <style>
+    /* Critical Cyber SOC Fallback Styling */
+    :root {
+      --bg-base: #070a13;
+      --bg-surface: #0d1322;
+      --bg-card: rgba(15, 23, 42, 0.85);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-glow: rgba(0, 242, 254, 0.3);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --color-cyan: #00f2fe;
+      --color-purple: #8a2be2;
+      --color-critical: #ef4444;
+      --color-high: #f97316;
+      --color-warning: #f59e0b;
+      --color-success: #10b981;
+      --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font-sans); background: var(--bg-base); color: var(--text-main); height: 100vh; overflow: hidden; }
+    .app-layout { display: flex; height: 100vh; width: 100vw; background: var(--bg-base); }
+    .sidebar { width: 260px; background: var(--bg-surface); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; flex-shrink: 0; }
+    .main-content { flex: 1; overflow-y: auto; padding: 24px 32px; background: var(--bg-base); }
+    .nav-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px; color: var(--text-muted); background: transparent; border: none; cursor: pointer; font-size: 0.9rem; font-family: inherit; width: 100%; text-align: left; transition: all 0.2s ease; }
+    .nav-item:hover, .nav-item.active { background: rgba(0, 242, 254, 0.08); color: var(--color-cyan); border-left: 3px solid var(--color-cyan); }
+    .view-panel { display: none; }
+    .view-panel.active { display: block; animation: fadeIn 0.25s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
 </head>
 <body class="cyber-theme">
   <!-- Main Grid Layout -->
@@ -1632,6 +1663,13 @@ Accept: application/json
     </div>
   </div>
 
-  <script src="/static/dashboard.js"></script>
+  <script src="dashboard.js"></script>
+  <script>
+    if (typeof window.switchView === 'undefined') {
+      const fb = document.createElement('script');
+      fb.src = '/static/dashboard.js';
+      document.body.appendChild(fb);
+    }
+  </script>
 </body>
 </html>

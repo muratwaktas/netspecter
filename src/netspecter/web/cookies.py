@@ -37,9 +37,17 @@ def audit_cookies(
         has_httponly = any(p.lower() == "httponly" for p in parts)
 
         samesite_val = None
+        domain_val = None
+        path_val = None
+
         for p in parts:
-            if p.lower().startswith("samesite="):
+            p_lower = p.lower()
+            if p_lower.startswith("samesite="):
                 samesite_val = p.split("=", 1)[1].strip()
+            elif p_lower.startswith("domain="):
+                domain_val = p.split("=", 1)[1].strip()
+            elif p_lower.startswith("path="):
+                path_val = p.split("=", 1)[1].strip()
 
         issues: list[str] = []
         severity = RiskSeverity.INFO
@@ -62,6 +70,22 @@ def audit_cookies(
             if severity.numeric_weight < RiskSeverity.LOW.numeric_weight:
                 severity = RiskSeverity.LOW
 
+        # RFC 6265bis Cookie Prefix Enforcement
+        if cookie_name.startswith("__Host-"):
+            if not has_secure:
+                issues.append("RFC 6265bis __Host- prefix violation: Missing 'Secure' attribute")
+            if domain_val:
+                issues.append(f"RFC 6265bis __Host- prefix violation: 'Domain={domain_val}' cannot be specified")
+            if path_val != "/":
+                issues.append("RFC 6265bis __Host- prefix violation: 'Path=/' must be explicitly set")
+        elif cookie_name.startswith("__Secure-"):
+            if not has_secure:
+                issues.append("RFC 6265bis __Secure- prefix violation: Missing 'Secure' attribute")
+
+        # Check for sensitive cookie keywords
+        sensitive_keywords = ("session", "token", "auth", "jwt", "sid", "key")
+        is_sensitive = any(kw in cookie_name.lower() for kw in sensitive_keywords)
+
         audit_entry = CookieAudit(
             name=cookie_name,
             secure=has_secure,
@@ -69,11 +93,15 @@ def audit_cookies(
             samesite=samesite_val,
             severity=severity,
             issues=issues,
-            recommendation="Ensure cookies specify 'Secure', 'HttpOnly', and 'SameSite=Lax' or 'SameSite=Strict'.",
+            recommendation=(
+                "Ensure cookies specify 'Secure', 'HttpOnly', and 'SameSite=Lax' or 'SameSite=Strict'. "
+                "For sensitive session cookies, consider utilizing RFC 6265bis '__Host-' prefixes."
+            ),
         )
         cookie_audits.append(audit_entry)
 
         if issues:
+            desc_prefix = "Sensitive session cookie" if is_sensitive else "The cookie"
             findings.append(
                 WebFinding(
                     category="Session & Cookie Security",
@@ -81,8 +109,8 @@ def audit_cookies(
                     severity=severity,
                     endpoint=endpoint,
                     description=(
-                        f"The cookie '{cookie_name}' is set with insecure attributes ({', '.join(issues)}). "
-                        "Missing HttpOnly permits script access (XSS token theft), while missing Secure allows plaintext transmission."
+                        f"{desc_prefix} '{cookie_name}' is set with insecure attributes ({', '.join(issues)}). "
+                        "Missing HttpOnly permits client script access (XSS token theft), while missing Secure allows plaintext transmission."
                     ),
                     evidence=f"Set-Cookie: {raw[:150]}",
                     remediation="Add '; Secure; HttpOnly; SameSite=Lax' to the Set-Cookie response header.",

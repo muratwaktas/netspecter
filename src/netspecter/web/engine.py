@@ -6,6 +6,7 @@ cookies, TLS parameters, sensitive endpoints, and CORS configurations.
 
 from __future__ import annotations
 
+import re
 from urllib.parse import parse_qs, urlparse
 
 from netspecter.core.models import WebAuditReport, WebFinding
@@ -17,6 +18,8 @@ from netspecter.web.crlf_audit import audit_crlf_injection
 from netspecter.web.disclosure import audit_information_disclosure
 from netspecter.web.graphql_audit import audit_graphql_endpoint
 from netspecter.web.headers import audit_security_headers
+from netspecter.web.jwt_audit import audit_jwt
+from netspecter.web.prototype_pollution import audit_endpoint_prototype_pollution
 from netspecter.web.redirect_audit import audit_open_redirect
 from netspecter.web.ssl_audit import audit_tls_certificate
 from netspecter.web.ssrf_validator import audit_ssrf_parameters
@@ -66,6 +69,8 @@ async def audit_web_target(
     check_ssti: bool = True,
     check_redirects: bool = True,
     check_standards: bool = True,
+    check_prototype_pollution: bool = True,
+    check_jwt: bool = True,
     timeout: float = 8.0,
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
@@ -144,7 +149,22 @@ async def audit_web_target(
                 redir_findings = await audit_open_redirect(client, target_url)
                 findings.extend(redir_findings)
 
-            # 8. Audit SSRF parameters in target URL
+            # 9. Audit Prototype Pollution / Insecure Object Merging
+            if check_prototype_pollution:
+                pp_findings = await audit_endpoint_prototype_pollution(client, target_url)
+                findings.extend(pp_findings)
+
+            # 10. Automatic Discovered JWT Token Auditing
+            if check_jwt:
+                jwt_regex = re.compile(r"ey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")
+                discovered_tokens: set[str] = set(jwt_regex.findall(resp.text))
+                for header_val in resp_headers.values():
+                    discovered_tokens.update(jwt_regex.findall(header_val))
+                for tok in list(discovered_tokens)[:3]:
+                    jwt_findings = audit_jwt(tok, endpoint=f"{target_url} (JWT Token)")
+                    findings.extend(jwt_findings)
+
+            # 11. Audit SSRF parameters in target URL
             parsed_query = parse_qs(parsed.query)
             if parsed_query:
                 flat_params = {k: v[0] for k, v in parsed_query.items() if v}

@@ -114,6 +114,56 @@ SENSITIVE_PATHS = [
         "cwe_id": "CWE-200",
         "remediation": "Restrict /server-status access to localhost only (Require local) in Apache configuration.",
     },
+    {
+        "path": "/actuator/env",
+        "match": "propertySources",
+        "title": "Exposed Spring Boot Environment (/actuator/env)",
+        "severity": RiskSeverity.CRITICAL,
+        "description": "Spring Boot /actuator/env endpoint discloses active environment variables, database credentials, and cloud API keys.",
+        "owasp_tag": "A05:2021-Security Misconfiguration",
+        "cwe_id": "CWE-200",
+        "remediation": "Disable sensitive actuators or secure them under Spring Security role-based authorization.",
+    },
+    {
+        "path": "/actuator",
+        "match": "_links",
+        "title": "Exposed Spring Boot Actuator Discovery (/actuator)",
+        "severity": RiskSeverity.MEDIUM,
+        "description": "Spring Boot Actuator root endpoint discloses all enabled administrative and monitoring endpoints.",
+        "owasp_tag": "A05:2021-Security Misconfiguration",
+        "cwe_id": "CWE-200",
+        "remediation": "Set management.endpoints.web.exposure.exclude=* or isolate actuator to management-only internal ports.",
+    },
+    {
+        "path": "/.docker/config.json",
+        "match": "auths",
+        "title": "Exposed Docker Registry Configuration (/.docker/config.json)",
+        "severity": RiskSeverity.CRITICAL,
+        "description": "Docker configuration file is publicly accessible, potentially exposing base64-encoded registry credentials.",
+        "owasp_tag": "A05:2021-Security Misconfiguration",
+        "cwe_id": "CWE-552",
+        "remediation": "Deny web access to dotfiles and never store container daemon configs inside public directories.",
+    },
+    {
+        "path": "/main.js.map",
+        "match": '"sources":',
+        "title": "Exposed Production JavaScript Source Map (/main.js.map)",
+        "severity": RiskSeverity.MEDIUM,
+        "description": "Frontend JavaScript source map files are deployed to production, allowing attackers to reconstruct full unminified source code, internal comments, and private API endpoints.",
+        "owasp_tag": "A05:2021-Security Misconfiguration",
+        "cwe_id": "CWE-540",
+        "remediation": "Configure frontend build tools (Webpack, Vite, Rollup) to exclude source maps from public production builds.",
+    },
+    {
+        "path": "/v3/api-docs",
+        "match": "openapi",
+        "title": "Public SpringDoc OpenAPI 3 (/v3/api-docs)",
+        "severity": RiskSeverity.LOW,
+        "description": "SpringDoc /v3/api-docs endpoint reveals all API endpoints, models, and parameter constraints without authentication.",
+        "owasp_tag": "A05:2021-Security Misconfiguration",
+        "cwe_id": "CWE-200",
+        "remediation": "Restrict API documentation endpoints behind authentication in production.",
+    },
 ]
 
 
@@ -123,8 +173,21 @@ async def audit_information_disclosure(
 ) -> list[WebFinding]:
     """
     Asynchronously checks standard paths for information disclosure.
+    Employs calibration probing to prevent false positives on Single Page Applications (SPAs).
     """
     findings: list[WebFinding] = []
+
+    # SPA Calibration Probe: detect catch-all 200 routing on non-existent endpoints
+    is_spa_catchall = False
+    calib_len = 0
+    try:
+        calib_url = urljoin(base_url, "/_netspecter_calib_probe_9f1a2")
+        calib_resp = await client.get(calib_url, timeout=3.0)
+        if calib_resp.status_code == 200:
+            is_spa_catchall = True
+            calib_len = len(calib_resp.text)
+    except Exception:
+        pass
 
     async def _check_path(spec: dict) -> WebFinding | None:
         target_path = spec["path"]
@@ -132,6 +195,10 @@ async def audit_information_disclosure(
         try:
             resp = await client.get(url, timeout=3.0)
             if resp.status_code == 200 and spec["match"] in resp.text:
+                # If SPA catch-all is active, verify response differs significantly from fallback HTML
+                if is_spa_catchall and abs(len(resp.text) - calib_len) < 50:
+                    return None
+
                 return WebFinding(
                     category="Information Disclosure",
                     title=spec["title"],

@@ -15,7 +15,7 @@ SECURITY_HEADER_SPECIFICATIONS = [
         "expected": "max-age=31536000; includeSubDomains; preload",
         "severity": RiskSeverity.MEDIUM,
         "description": "Enforces secure HTTPS connections and protects against SSL stripping.",
-        "recommendation": "Configure 'Strict-Transport-Security: max-age=31536000; includeSubDomains'.",
+        "recommendation": "Configure 'Strict-Transport-Security: max-age=31536000; includeSubDomains; preload'.",
         "cwe_id": "CWE-319",
         "owasp_tag": "A05:2021-Security Misconfiguration",
     },
@@ -66,6 +66,8 @@ SECURITY_HEADER_SPECIFICATIONS = [
     },
 ]
 
+SECURITY_HEADERS = SECURITY_HEADER_SPECIFICATIONS
+
 DISCLOSURE_HEADERS = [
     ("Server", RiskSeverity.LOW, "Server software and version information disclosure."),
     (
@@ -74,7 +76,10 @@ DISCLOSURE_HEADERS = [
         "Backend runtime framework disclosure (e.g., PHP, Express, ASP.NET).",
     ),
     ("X-AspNet-Version", RiskSeverity.LOW, "ASP.NET runtime version disclosure."),
+    ("X-AspNetMvc-Version", RiskSeverity.LOW, "ASP.NET MVC framework version disclosure."),
     ("X-Generator", RiskSeverity.INFO, "CMS or site generator disclosure."),
+    ("X-Runtime", RiskSeverity.INFO, "Application server processing duration disclosure."),
+    ("Via", RiskSeverity.INFO, "Intermediate proxy or gateway software disclosure."),
 ]
 
 
@@ -82,12 +87,13 @@ def audit_security_headers(
     response: httpx.Response, endpoint: str
 ) -> tuple[list[SecurityHeaderAudit], list[WebFinding]]:
     """
-    Audits HTTP headers for missing protections and information disclosure.
+    Audits HTTP headers for missing protections, weak policies, and information disclosure.
     Returns (list of header audit entries, list of vulnerability findings).
     """
     header_audits: list[SecurityHeaderAudit] = []
     findings: list[WebFinding] = []
     resp_headers = {k.lower(): v for k, v in response.headers.items()}
+    is_https = str(response.url).startswith("https://")
 
     # Check for missing or weak security headers
     for spec in SECURITY_HEADER_SPECIFICATIONS:
@@ -114,9 +120,7 @@ def audit_security_headers(
 
         if not present:
             # If target is HTTP (not HTTPS), HSTS absence is expected, but flag if HTTPS
-            if spec["name"] == "Strict-Transport-Security" and str(response.url).startswith(
-                "http://"
-            ):
+            if spec["name"] == "Strict-Transport-Security" and not is_https:
                 continue
 
             findings.append(
@@ -133,17 +137,20 @@ def audit_security_headers(
                 )
             )
         else:
-            # Check for weak Content-Security-Policy configuration
+            # 1. Deep Content-Security-Policy (CSP) Injection & Bypass Inspection
             if spec["name"] == "Content-Security-Policy" and val:
-                issues = []
-                if "'unsafe-inline'" in val:
-                    issues.append("contains 'unsafe-inline'")
-                if "'unsafe-eval'" in val:
-                    issues.append("contains 'unsafe-eval'")
-                if "*" in val:
-                    issues.append("contains wildcard source (*)")
+                val_lower = val.lower()
+                csp_issues = []
+                if "'unsafe-inline'" in val_lower:
+                    csp_issues.append("contains 'unsafe-inline' (allows inline script execution)")
+                if "'unsafe-eval'" in val_lower:
+                    csp_issues.append("contains 'unsafe-eval' (allows eval and dynamic code execution)")
+                if "data:" in val_lower and ("script-src" in val_lower or "default-src" in val_lower):
+                    csp_issues.append("allows 'data:' scheme in script context")
+                if " *" in val_lower or "default-src *" in val_lower or "script-src *" in val_lower:
+                    csp_issues.append("contains wildcard script/default source (*)")
 
-                if issues:
+                if csp_issues:
                     findings.append(
                         WebFinding(
                             category="Security Headers",
@@ -151,13 +158,47 @@ def audit_security_headers(
                             severity=RiskSeverity.MEDIUM,
                             endpoint=endpoint,
                             description=(
-                                f"The Content-Security-Policy header contains risky directives: {', '.join(issues)}. "
-                                "This significantly weakens protection against Cross-Site Scripting (XSS)."
+                                f"The Content-Security-Policy header contains risky directives: {'; '.join(csp_issues)}. "
+                                "This significantly weakens protection against Cross-Site Scripting (XSS) and code injection."
                             ),
-                            evidence=f"CSP: {val[:200]}...",
-                            remediation="Remove 'unsafe-inline' and 'unsafe-eval' from CSP. Utilize nonces or hashes.",
+                            evidence=f"CSP: {val[:250]}...",
+                            remediation="Adopt a strict CSP disallowing 'unsafe-inline'/'unsafe-eval', specify nonces or hashes, and include frame-ancestors 'self' and base-uri 'self'.",
                             owasp_tag="A03:2021-Injection",
                             cwe_id="CWE-1021",
+                        )
+                    )
+
+            # 2. Deep Strict-Transport-Security (HSTS) Inspection
+            if spec["name"] == "Strict-Transport-Security" and val and is_https:
+                val_lower = val.lower()
+                hsts_issues = []
+                # Check max-age
+                if "max-age=" in val_lower:
+                    try:
+                        max_age_part = val_lower.split("max-age=")[1].split(";")[0].strip()
+                        max_age_val = int(max_age_part)
+                        if max_age_val == 0:
+                            hsts_issues.append("max-age=0 explicitly disables HSTS protection")
+                        elif max_age_val < 86400:
+                            hsts_issues.append(f"max-age is too short ({max_age_val}s < 1 day)")
+                    except Exception:
+                        hsts_issues.append("invalid max-age directive")
+
+                if hsts_issues:
+                    findings.append(
+                        WebFinding(
+                            category="Security Headers",
+                            title="Suboptimal Strict-Transport-Security (HSTS) Configuration",
+                            severity=RiskSeverity.LOW,
+                            endpoint=endpoint,
+                            description=(
+                                f"HSTS header is deployed but has dangerous configuration: {'; '.join(hsts_issues)}. "
+                                "Connections may easily fall back to unencrypted HTTP."
+                            ),
+                            evidence=f"HSTS: {val}",
+                            remediation="Configure 'Strict-Transport-Security: max-age=31536000; includeSubDomains; preload'.",
+                            owasp_tag="A05:2021-Security Misconfiguration",
+                            cwe_id="CWE-319",
                         )
                     )
 

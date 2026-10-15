@@ -83,7 +83,7 @@ def test_secret_finding_live_valid_elevation() -> None:
         raw_secret="ghp_1234567890abcdefghijklmnopqrstuv1234",
         masked_secret="ghp_****************************1234",
     )
-    assert finding.is_live_valid is False
+    assert not finding.is_live_valid
 
     finding.is_verified = True
     finding.verification_status = VerificationStatus.VALID
@@ -93,7 +93,7 @@ def test_secret_finding_live_valid_elevation() -> None:
         identity="octocat",
         scopes=["repo"],
     )
-    assert finding.is_live_valid is True
+    assert finding.is_live_valid
 
     web_f = finding.to_web_finding()
     assert "[VERIFIED LIVE]" in web_f.title

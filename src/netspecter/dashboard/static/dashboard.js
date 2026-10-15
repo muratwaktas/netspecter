@@ -6,6 +6,26 @@
 (function () {
   'use strict';
 
+  // Cross-origin and offline file:/// auto-routing
+  const isLocalFile = window.location.protocol === 'file:' || !window.location.host;
+  const API_BASE = isLocalFile ? 'http://127.0.0.1:8000' : '';
+
+  if (isLocalFile && window.fetch) {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = function (url, options) {
+      if (typeof url === 'string' && url.startsWith('/')) {
+        url = API_BASE + url;
+      }
+      return originalFetch(url, options);
+    };
+  }
+
+  function getWsUrl(path) {
+    const host = isLocalFile ? '127.0.0.1:8000' : window.location.host;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//${host}${path}`;
+  }
+
   // ==========================================
   // Application State
   // ==========================================
@@ -152,8 +172,7 @@
   // WebSocket Management
   // ==========================================
   function connectDashboardWebSocket() {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/dashboard`;
+    const wsUrl = getWsUrl('/ws/dashboard');
     const statusEl = document.getElementById('ws-connection-status');
 
     try {
@@ -179,21 +198,33 @@
 
       ws.onclose = () => {
         if (statusEl) {
-          statusEl.textContent = 'Reconnecting...';
-          statusEl.style.color = '#fb923c';
+          if (isLocalFile) {
+            statusEl.textContent = 'Interactive Demo Mode';
+            statusEl.style.color = '#00f2fe';
+          } else {
+            statusEl.textContent = 'Reconnecting...';
+            statusEl.style.color = '#fb923c';
+            setTimeout(connectDashboardWebSocket, 3000);
+          }
         }
-        setTimeout(connectDashboardWebSocket, 3000);
       };
 
       ws.onerror = () => {
         if (statusEl) {
-          statusEl.textContent = 'Connection Error';
-          statusEl.style.color = '#f43f5e';
+          if (isLocalFile) {
+            statusEl.textContent = 'Interactive Demo Mode';
+            statusEl.style.color = '#00f2fe';
+          } else {
+            statusEl.textContent = 'Connection Error';
+            statusEl.style.color = '#f43f5e';
+          }
         }
       };
     } catch (err) {
-      console.warn('Dashboard WS init failed:', err);
-      setTimeout(connectDashboardWebSocket, 5000);
+      if (statusEl && isLocalFile) {
+        statusEl.textContent = 'Interactive Demo Mode';
+        statusEl.style.color = '#00f2fe';
+      }
     }
   }
 
@@ -204,8 +235,7 @@
       } catch (e) {}
     }
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/scans/${scanId}`;
+    const wsUrl = getWsUrl(`/ws/scans/${scanId}`);
 
     const ws = new WebSocket(wsUrl);
     state.wsScan = ws;
@@ -522,7 +552,114 @@
         updateOverviewKpis(state.scans);
         renderOverviewCharts();
       })
-      .catch((err) => console.warn('Fetch scans failed:', err));
+      .catch((err) => {
+        console.warn('Fetch scans failed (loading demo telemetry):', err);
+        loadDemoTelemetry();
+      });
+  }
+
+  function loadDemoTelemetry() {
+    if (state.scans && state.scans.length > 0) return;
+    const demoScan = {
+      id: 'demo-enterprise-01',
+      target: 'https://gateway.fintech-cloud.internal',
+      profile: 'FULL',
+      status: 'COMPLETED',
+      created_at: new Date(Date.now() - 3600000).toISOString(),
+      duration_seconds: 14.2,
+      summary: {
+        target: 'https://gateway.fintech-cloud.internal',
+        status: 'COMPLETED',
+        total_findings: 5,
+        critical_count: 1,
+        high_count: 2,
+        medium_count: 1,
+        low_count: 1,
+        info_count: 0,
+        threat_score: 8.8,
+        total_hosts_probed: 4,
+        hosts_up: 4,
+        open_ports_count: 7,
+      },
+      findings: [
+        {
+          id: 'VULN-001',
+          title: 'Remote Code Execution (RCE) via Spring Boot Actuator Heapdump',
+          severity: 'CRITICAL',
+          category: 'Remote Code Execution',
+          endpoint: 'https://gateway.fintech-cloud.internal/actuator/heapdump',
+          cwe_id: 'CWE-94',
+          description: 'Spring Boot actuator debug endpoint exposed without authentication, leaking process memory and active credentials.',
+          remediation: 'Restrict access to actuator endpoints and set management.endpoints.web.exposure.include=health,info.'
+        },
+        {
+          id: 'VULN-002',
+          title: 'JWT Algorithm Confusion (RS256 to HS256 Public Key Sign)',
+          severity: 'HIGH',
+          category: 'Broken Authentication',
+          endpoint: 'https://gateway.fintech-cloud.internal/api/v1/auth/token',
+          cwe_id: 'CWE-347',
+          description: 'Server accepts HMAC-SHA256 signature signed with public RSA key, allowing arbitrary token forgery and authentication bypass.',
+          remediation: 'Explicitly enforce the expected verification algorithm in JWT parser.'
+        },
+        {
+          id: 'VULN-003',
+          title: 'Server-Side Template Injection (SSTI) in Search Parameter',
+          severity: 'HIGH',
+          category: 'Injection',
+          endpoint: 'https://gateway.fintech-cloud.internal/profile?greeting={{7*7}}',
+          cwe_id: 'CWE-1336',
+          description: 'Template syntax reflected and evaluated dynamically into 49, enabling arbitrary object traversal.',
+          remediation: 'Disable dynamic string interpolation in template engine context.'
+        },
+        {
+          id: 'VULN-004',
+          title: 'Missing Content-Security-Policy (CSP) & HSTS Preload',
+          severity: 'MEDIUM',
+          category: 'Security Misconfiguration',
+          endpoint: 'https://gateway.fintech-cloud.internal/',
+          cwe_id: 'CWE-693',
+          description: 'Strict-Transport-Security lacks preload directive and Content-Security-Policy header is absent.',
+          remediation: 'Deploy a strict Content-Security-Policy header and include includeSubDomains; preload in HSTS.'
+        },
+        {
+          id: 'VULN-005',
+          title: 'Sensitive File Exposure: .env Environment File Leaked',
+          severity: 'LOW',
+          category: 'Information Disclosure',
+          endpoint: 'https://gateway.fintech-cloud.internal/.env',
+          cwe_id: 'CWE-200',
+          description: 'Sensitive environment file accessible via web root containing internal hostnames.',
+          remediation: 'Block web server ingress to dotfiles and configuration directories.'
+        }
+      ],
+      topology: {
+        nodes: [
+          { id: 'gateway.fintech-cloud.internal', label: 'gateway.fintech-cloud.internal', type: 'target', severity: 'HIGH' },
+          { id: '10.100.4.15', label: '10.100.4.15', type: 'ip', severity: 'INFO' },
+          { id: '10.100.4.15:443', label: '443/HTTPS (Nginx)', type: 'service', severity: 'INFO' },
+          { id: '10.100.4.15:8080', label: '8080/HTTP (Spring Boot)', type: 'service', severity: 'CRITICAL' },
+          { id: '10.100.4.20:5432', label: '5432/PostgreSQL', type: 'service', severity: 'HIGH' }
+        ],
+        edges: [
+          { source: 'gateway.fintech-cloud.internal', target: '10.100.4.15', label: 'RESOLVES_TO' },
+          { source: '10.100.4.15', target: '10.100.4.15:443', label: 'EXPOSES' },
+          { source: '10.100.4.15', target: '10.100.4.15:8080', label: 'EXPOSES' },
+          { source: '10.100.4.15:8080', target: '10.100.4.20:5432', label: 'INTERNAL_PIVOT' }
+        ]
+      }
+    };
+    state.scans = [demoScan];
+    state.currentScan = demoScan;
+    state.currentScanId = demoScan.id;
+    state.findings = demoScan.findings;
+    renderScansTable(state.scans);
+    updateOverviewKpis(state.scans);
+    renderOverviewCharts();
+    renderFindingsTable();
+    setTopologyGraph(demoScan.topology);
+    const badge = document.getElementById('sidebar-vuln-count');
+    if (badge) badge.textContent = demoScan.findings.length;
   }
 
   function loadScanDetail(scanId) {

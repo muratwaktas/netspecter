@@ -301,6 +301,10 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
     @app.get("/{full_path:path}", response_model=None)
     async def serve_spa(full_path: str) -> Response:
         """Serve the dashboard SPA frontend."""
+        if full_path:
+            candidate = STATIC_DIR / full_path
+            if candidate.is_file():
+                return FileResponse(candidate)
         index_file = STATIC_DIR / "index.html"
         if index_file.is_file():
             return FileResponse(index_file)
