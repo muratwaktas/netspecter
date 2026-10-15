@@ -20,6 +20,7 @@ from netspecter.web.crlf_audit import audit_crlf_injection
 from netspecter.web.disclosure import audit_information_disclosure
 from netspecter.web.graphql_audit import audit_graphql_endpoint
 from netspecter.web.headers import audit_security_headers
+from netspecter.web.idor_audit import audit_idor
 from netspecter.web.jwt_audit import audit_jwt
 from netspecter.web.nosqli_audit import audit_nosqli
 from netspecter.web.prototype_pollution import audit_endpoint_prototype_pollution
@@ -91,6 +92,7 @@ async def audit_web_target(
     check_smuggling: bool = True,
     check_cache: bool = True,
     check_websocket: bool = True,
+    check_idor: bool = True,
     timeout: float = 8.0,
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
@@ -257,6 +259,11 @@ async def audit_web_target(
             if check_websocket:
                 ws_findings = await audit_websocket_endpoint(client, target_url)
                 findings.extend(ws_findings)
+
+            # 19. Audit Broken Object Level Authorization (BOLA / IDOR)
+            if check_idor:
+                idor_findings = await audit_idor(client, target_url, params=flat_params or None)
+                findings.extend(idor_findings)
 
         except Exception as e:
             # If target unreachable, record error state

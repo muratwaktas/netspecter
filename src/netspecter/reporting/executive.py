@@ -638,6 +638,22 @@ class ExecutiveReportGenerator:
                     "    # Verify single-use handshake ticket\n"
                     "    verify_ws_ticket(request.query_params.get('ticket'))"
                 )
+            elif "idor" in title_lower or "bola" in title_lower or "object level authorization" in cat_lower or "cwe-639" in str(f.cwe_id).lower():
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}' -H 'Authorization: Bearer <unauthorized_token>'"
+                req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nAuthorization: Bearer <tenant_B_session>"
+                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"account_id\":101,\"owner\":\"victim@corp.internal\",\"balance\":85000.00}"
+                biz_impact = (
+                    "Horizontal privilege escalation permitting unauthorized actors to access, modify, or delete "
+                    "confidential records belonging to other tenants by cycling object identifiers."
+                )
+                rem_snippet = (
+                    "# Enforce Object Ownership Authorization Gate (FastAPI / Pydantic)\n"
+                    "async def get_document(doc_id: int, current_user: User = Depends(get_current_user)):\n"
+                    "    doc = await db.documents.find_one({'id': doc_id})\n"
+                    "    if not doc or doc.tenant_id != current_user.tenant_id:\n"
+                    "        raise HTTPException(status_code=403, detail='Access to requested object denied')\n"
+                    "    return doc"
+                )
             else:
                 curl_cmd = f"curl -s -i -k '{endpoint}'"
                 req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"
