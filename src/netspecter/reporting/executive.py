@@ -654,6 +654,30 @@ class ExecutiveReportGenerator:
                     "        raise HTTPException(status_code=403, detail='Access to requested object denied')\n"
                     "    return doc"
                 )
+            elif "race condition" in title_lower or "toctou" in title_lower or "concurrency" in title_lower or "cwe-362" in str(f.cwe_id).lower():
+                curl_cmd = (
+                    f"# Single-Packet / Synchronized Burst Race Condition Demonstration (N=10)\n"
+                    f"for i in {{1..10}}; do\n"
+                    f"  curl -s -X POST '{endpoint}' -H 'Content-Type: application/json' -d '{{\"coupon\":\"SAVE50\"}}' &\n"
+                    f"done; wait"
+                )
+                req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{\"action\":\"redeem_coupon\",\"code\":\"PROMO2026\"}}"
+                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"status\":\"success\",\"discount_applied\":true,\"balance_credited\":50.00}"
+                biz_impact = (
+                    "Time-of-Check to Time-of-Use (TOCTOU) concurrency limit-overrun allowing attackers to multiply "
+                    "single-use promotional codes, duplicate financial payouts, or exhaust inventory without authorization."
+                )
+                rem_snippet = (
+                    "# PostgreSQL / SQLAlchemy Atomic Row-Level Locking Fix\n"
+                    "from sqlalchemy import select\n"
+                    "# Lock target row with FOR UPDATE to serialize concurrent transaction workers\n"
+                    "stmt = select(Account).where(Account.id == user_id).with_for_update()\n"
+                    "account = session.scalars(stmt).one()\n"
+                    "if account.coupon_used:\n"
+                    "    raise ValueError('Coupon already claimed')\n"
+                    "account.coupon_used = True\n"
+                    "session.commit()"
+                )
             else:
                 curl_cmd = f"curl -s -i -k '{endpoint}'"
                 req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"

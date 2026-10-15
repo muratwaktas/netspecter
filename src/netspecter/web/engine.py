@@ -24,6 +24,7 @@ from netspecter.web.idor_audit import audit_idor
 from netspecter.web.jwt_audit import audit_jwt
 from netspecter.web.nosqli_audit import audit_nosqli
 from netspecter.web.prototype_pollution import audit_endpoint_prototype_pollution
+from netspecter.web.race_audit import audit_race_condition
 from netspecter.web.redirect_audit import audit_open_redirect
 from netspecter.web.smuggling_audit import audit_request_smuggling
 from netspecter.web.sqli_audit import audit_sqli
@@ -93,6 +94,7 @@ async def audit_web_target(
     check_cache: bool = True,
     check_websocket: bool = True,
     check_idor: bool = True,
+    check_race: bool = True,
     timeout: float = 8.0,
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
@@ -264,6 +266,11 @@ async def audit_web_target(
             if check_idor:
                 idor_findings = await audit_idor(client, target_url, params=flat_params or None)
                 findings.extend(idor_findings)
+
+            # 20. Audit Concurrency & Race Conditions (TOCTOU)
+            if check_race:
+                race_findings = await audit_race_condition(client, target_url)
+                findings.extend(race_findings)
 
         except Exception as e:
             # If target unreachable, record error state
