@@ -24,10 +24,12 @@ from netspecter.web.prototype_pollution import audit_endpoint_prototype_pollutio
 from netspecter.web.redirect_audit import audit_open_redirect
 from netspecter.web.sqli_audit import audit_sqli
 from netspecter.web.ssl_audit import audit_tls_certificate
+from netspecter.web.ssrf_audit import audit_ssrf
 from netspecter.web.ssrf_validator import audit_ssrf_parameters
 from netspecter.web.ssti_audit import audit_ssti
 from netspecter.web.traversal_audit import audit_path_traversal
 from netspecter.web.xss_audit import audit_xss
+from netspecter.web.xxe_audit import audit_xxe
 
 
 def detect_tech_stack(headers: dict[str, str], body_sample: str) -> list[str]:
@@ -79,6 +81,8 @@ async def audit_web_target(
     check_sqli: bool = True,
     check_cmdi: bool = True,
     check_traversal: bool = True,
+    check_ssrf: bool = True,
+    check_xxe: bool = True,
     timeout: float = 8.0,
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
@@ -187,9 +191,22 @@ async def audit_web_target(
                         if len(flat_params) >= 5:
                             break
 
+            # 11a. Passive parameter naming SSRF validation
             if flat_params:
-                ssrf_findings = audit_ssrf_parameters(target_url, flat_params)
-                findings.extend(ssrf_findings)
+                ssrf_passive_findings = audit_ssrf_parameters(target_url, flat_params)
+                findings.extend(ssrf_passive_findings)
+
+            # 11b. Active multi-cloud SSRF probing
+            if check_ssrf and flat_params:
+                ssrf_active_findings = await audit_ssrf(client, target_url, params=flat_params)
+                findings.extend(ssrf_active_findings)
+
+            # 11c. Active XML External Entity (XXE) probing
+            if check_xxe:
+                xxe_findings = await audit_xxe(
+                    client, target_url, params=flat_params or None, response_body=resp.text
+                )
+                findings.extend(xxe_findings)
 
             # 12. Audit Cross-Site Scripting (Reflected & DOM XSS)
             if check_xss:

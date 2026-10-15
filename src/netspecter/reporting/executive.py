@@ -460,6 +460,32 @@ class ExecutiveReportGenerator:
                     "if ipaddress.ip_address(ip).is_private or ipaddress.ip_address(ip).is_loopback:\n"
                     "    raise PermissionError('Access to internal endpoints prohibited')"
                 )
+            elif "xxe" in title_lower or "xml external entity" in title_lower or "xml external entity" in cat_lower:
+                p = param_name or "xml"
+                curl_cmd = (
+                    f"curl -s -i -k -X POST '{endpoint}' -H 'Content-Type: application/xml' "
+                    "-d '<?xml version=\"1.0\"?><!DOCTYPE nspec [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><root><data>&xxe;</data></root>'"
+                )
+                req_sample = (
+                    f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/xml\n\n"
+                    "<?xml version=\"1.0\"?>\n<!DOCTYPE nspec [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>\n"
+                    "<root><data>&xxe;</data></root>"
+                )
+                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/xml\n\n<root><data>root:x:0:0:root:/root:/bin/bash\n...</data></root>"
+                biz_impact = (
+                    "Arbitrary local server file disclosure, internal SSRF network scanning via XML schemas, "
+                    "and potential denial-of-service via recursive entity expansion."
+                )
+                rem_snippet = (
+                    "# Python defusedxml & lxml Secure Parser Configuration\n"
+                    "# 1. Recommended: Use defusedxml for safe XML parsing\n"
+                    "import defusedxml.ElementTree as ET\n"
+                    "root = ET.fromstring(xml_payload)\n\n"
+                    "# 2. Hardening standard lxml parser\n"
+                    "from lxml import etree\n"
+                    "parser = etree.XMLParser(resolve_entities=False, no_network=True, dtd_validation=False)\n"
+                    "root = etree.fromstring(xml_payload, parser=parser)"
+                )
             elif "xss" in title_lower or "cross-site scripting" in cat_lower:
                 p = param_name or "q"
                 curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=%3Cscript%3Ealert(document.domain)%3C/script%3E'"

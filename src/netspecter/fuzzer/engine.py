@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import httpx
@@ -56,6 +57,7 @@ class AsyncFuzzEngine:
         transport: httpx.AsyncBaseTransport | None = None,
         waf_evasion: bool = False,
         waf_profile: str | None = None,
+        openapi_spec: dict[str, Any] | str | None = None,
     ) -> None:
         self.target_url = target_url.strip()
         self.crawl_report = crawl_report
@@ -71,6 +73,7 @@ class AsyncFuzzEngine:
         self.transport = transport
         self.waf_evasion = waf_evasion
         self.waf_profile = waf_profile
+        self.openapi_spec = openapi_spec
 
         self.requests_sent = 0
 
@@ -145,6 +148,17 @@ class AsyncFuzzEngine:
                                 form_inputs=input_dict,
                             )
                         )
+
+        # 3. Extract from OpenAPI / Swagger specification if provided
+        if self.openapi_spec:
+            from netspecter.crawler.openapi_parser import OpenApiParser
+
+            parser = OpenApiParser(self.target_url, self.openapi_spec)
+            for t in parser.extract_injection_targets():
+                sig = f"{t.method}:{t.url}:{t.param_name}"
+                if sig not in seen_signatures:
+                    seen_signatures.add(sig)
+                    targets.append(t)
 
         return targets
 
