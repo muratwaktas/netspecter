@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 from netspecter.core.models import WebAuditReport, WebFinding
 from netspecter.core.standards import evaluate_standards_compliance
 from netspecter.web.client import get_async_http_client
+from netspecter.web.cmdi_audit import audit_cmdi
 from netspecter.web.cookies import audit_cookies
 from netspecter.web.cors import audit_cors
 from netspecter.web.crlf_audit import audit_crlf_injection
@@ -21,9 +22,12 @@ from netspecter.web.headers import audit_security_headers
 from netspecter.web.jwt_audit import audit_jwt
 from netspecter.web.prototype_pollution import audit_endpoint_prototype_pollution
 from netspecter.web.redirect_audit import audit_open_redirect
+from netspecter.web.sqli_audit import audit_sqli
 from netspecter.web.ssl_audit import audit_tls_certificate
 from netspecter.web.ssrf_validator import audit_ssrf_parameters
 from netspecter.web.ssti_audit import audit_ssti
+from netspecter.web.traversal_audit import audit_path_traversal
+from netspecter.web.xss_audit import audit_xss
 
 
 def detect_tech_stack(headers: dict[str, str], body_sample: str) -> list[str]:
@@ -71,6 +75,10 @@ async def audit_web_target(
     check_standards: bool = True,
     check_prototype_pollution: bool = True,
     check_jwt: bool = True,
+    check_xss: bool = True,
+    check_sqli: bool = True,
+    check_cmdi: bool = True,
+    check_traversal: bool = True,
     timeout: float = 8.0,
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
@@ -166,10 +174,33 @@ async def audit_web_target(
 
             # 11. Audit SSRF parameters in target URL
             parsed_query = parse_qs(parsed.query)
+            flat_params: dict[str, str] = {}
             if parsed_query:
                 flat_params = {k: v[0] for k, v in parsed_query.items() if v}
                 ssrf_findings = audit_ssrf_parameters(target_url, flat_params)
                 findings.extend(ssrf_findings)
+
+            # 12. Audit Cross-Site Scripting (Reflected & DOM XSS)
+            if check_xss:
+                xss_findings = await audit_xss(
+                    client, target_url, response_body=resp.text, params=flat_params or None
+                )
+                findings.extend(xss_findings)
+
+            # 13. Audit SQL Injection (Error-Based & Boolean-Blind Differential)
+            if check_sqli and flat_params:
+                sqli_findings = await audit_sqli(client, target_url, params=flat_params)
+                findings.extend(sqli_findings)
+
+            # 14. Audit OS Command Injection (CMDi)
+            if check_cmdi and flat_params:
+                cmdi_findings = await audit_cmdi(client, target_url, params=flat_params)
+                findings.extend(cmdi_findings)
+
+            # 15. Audit Path Traversal & Local File Inclusion (LFI)
+            if check_traversal and flat_params:
+                trav_findings = await audit_path_traversal(client, target_url, params=flat_params)
+                findings.extend(trav_findings)
 
         except Exception as e:
             # If target unreachable, record error state

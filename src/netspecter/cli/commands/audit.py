@@ -50,6 +50,18 @@ def run_audit_command(
     no_standards: Annotated[
         bool, typer.Option("--no-standards", help="Skip enterprise security standards compliance evaluation")
     ] = False,
+    no_xss: Annotated[
+        bool, typer.Option("--no-xss", help="Skip Cross-Site Scripting (Reflected & DOM XSS) tests")
+    ] = False,
+    no_sqli: Annotated[
+        bool, typer.Option("--no-sqli", help="Skip Error-Based & Boolean-Blind SQL Injection tests")
+    ] = False,
+    no_cmdi: Annotated[
+        bool, typer.Option("--no-cmdi", help="Skip OS Command Injection tests")
+    ] = False,
+    no_traversal: Annotated[
+        bool, typer.Option("--no-traversal", help="Skip Path Traversal & Local File Inclusion tests")
+    ] = False,
     timeout: Annotated[
         float, typer.Option("--timeout", "-t", help="HTTP request timeout in seconds")
     ] = 8.0,
@@ -109,6 +121,10 @@ def run_audit_command(
                 check_ssti=not no_ssti,
                 check_redirects=not no_redirects,
                 check_standards=not no_standards,
+                check_xss=not no_xss,
+                check_sqli=not no_sqli,
+                check_cmdi=not no_cmdi,
+                check_traversal=not no_traversal,
                 timeout=timeout,
                 headers=headers,
                 cookies=cookie,
