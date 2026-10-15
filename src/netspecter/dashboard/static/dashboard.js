@@ -631,6 +631,39 @@
           cwe_id: 'CWE-200',
           description: 'Sensitive environment file accessible via web root containing internal hostnames.',
           remediation: 'Block web server ingress to dotfiles and configuration directories.'
+        },
+        {
+          id: 'VULN-006',
+          title: 'Error-Based SQL Injection in Parameter \'account_id\' (PostgreSQL)',
+          severity: 'CRITICAL',
+          category: 'SQL Injection',
+          endpoint: 'https://gateway.fintech-cloud.internal/api/v1/ledger?account_id=1001\'',
+          parameter: 'account_id',
+          cwe_id: 'CWE-89',
+          description: 'Parameter account_id caused PostgreSQL syntax error: unterminated quoted string. Raw input concatenated without prepared statements.',
+          remediation: 'Use parameterized queries / prepared statements with strict variable binding.'
+        },
+        {
+          id: 'VULN-007',
+          title: 'Reflected Cross-Site Scripting (XSS) in Parameter \'query\'',
+          severity: 'HIGH',
+          category: 'Cross-Site Scripting (XSS)',
+          endpoint: 'https://gateway.fintech-cloud.internal/search?query=nsxss<img+src=x+onerror=1>',
+          parameter: 'query',
+          cwe_id: 'CWE-79',
+          description: 'User input in parameter query reflects unencoded HTML tags and attributes directly into the DOM.',
+          remediation: 'Apply contextual HTML entity encoding and enforce a strict Content-Security-Policy (CSP).'
+        },
+        {
+          id: 'VULN-008',
+          title: 'Path Traversal / Local File Inclusion in Parameter \'doc\'',
+          severity: 'CRITICAL',
+          category: 'Path Traversal',
+          endpoint: 'https://gateway.fintech-cloud.internal/view?doc=../../../../etc/passwd',
+          parameter: 'doc',
+          cwe_id: 'CWE-22',
+          description: 'Directory traversal sequence permitted reading /etc/passwd root account record.',
+          remediation: 'Whitelist permitted filenames and resolve canonical absolute paths before file open operations.'
         }
       ],
       topology: {
@@ -1050,7 +1083,7 @@
       .map((f, idx) => {
         const sev = (f.severity || 'INFO').toUpperCase();
         const sevClass = `badge-${sev.toLowerCase()}`;
-        const targetUrl = f.url || f.host || 'N/A';
+        const targetUrl = f.endpoint || f.url || f.host || 'N/A';
 
         return `
         <tr>
@@ -1089,9 +1122,12 @@
     const sev = (f.severity || 'INFO').toUpperCase();
     titleEl.textContent = f.title || 'Security Finding Details';
 
-    let curlCmd = `curl -i -k -X GET "${f.url || 'https://target'}"`;
-    if (f.cve_id) {
-      curlCmd = `# Proof of Concept for ${f.cve_id}\ncurl -i -k "${f.url || 'https://target'}"`;
+    const targetUrl = f.endpoint || f.url || f.target_url || 'https://target';
+    let curlCmd = `curl -i -k -X GET "${targetUrl}"`;
+    if (f.parameter) {
+      curlCmd = `# Vulnerable Parameter: ${f.parameter}\ncurl -i -k -X GET "${targetUrl}"`;
+    } else if (f.cve_id) {
+      curlCmd = `# Proof of Concept for ${f.cve_id}\ncurl -i -k "${targetUrl}"`;
     }
 
     bodyEl.innerHTML = `
