@@ -15,6 +15,7 @@ from netspecter.web.sqli_audit import audit_sqli
 from netspecter.web.ssl_audit import audit_tls_certificate
 from netspecter.web.ssrf_audit import audit_ssrf
 from netspecter.web.traversal_audit import audit_path_traversal
+from netspecter.web.websocket_audit import audit_websocket_endpoint
 from netspecter.web.xss_audit import audit_xss
 from netspecter.web.xxe_audit import audit_xxe
 
@@ -31,6 +32,7 @@ __all__ = [
     "audit_ssrf",
     "audit_tls_certificate",
     "audit_web_target",
+    "audit_websocket_endpoint",
     "audit_xss",
     "audit_xxe",
     "detect_tech_stack",

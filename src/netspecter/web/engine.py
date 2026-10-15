@@ -30,6 +30,7 @@ from netspecter.web.ssrf_audit import audit_ssrf
 from netspecter.web.ssrf_validator import audit_ssrf_parameters
 from netspecter.web.ssti_audit import audit_ssti
 from netspecter.web.traversal_audit import audit_path_traversal
+from netspecter.web.websocket_audit import audit_websocket_endpoint
 from netspecter.web.xss_audit import audit_xss
 from netspecter.web.xxe_audit import audit_xxe
 
@@ -87,6 +88,7 @@ async def audit_web_target(
     check_xxe: bool = True,
     check_smuggling: bool = True,
     check_cache: bool = True,
+    check_websocket: bool = True,
     timeout: float = 8.0,
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
@@ -243,6 +245,11 @@ async def audit_web_target(
             if check_smuggling:
                 smuggling_findings = await audit_request_smuggling(target_url, timeout=min(timeout, 4.0))
                 findings.extend(smuggling_findings)
+
+            # 18. Audit WebSockets & Cross-Site WebSocket Hijacking (CSWSH)
+            if check_websocket:
+                ws_findings = await audit_websocket_endpoint(client, target_url)
+                findings.extend(ws_findings)
 
         except Exception as e:
             # If target unreachable, record error state

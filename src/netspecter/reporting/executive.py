@@ -596,6 +596,36 @@ class ExecutiveReportGenerator:
                     "# 2. Enforce strict dynamic cache control\n"
                     "response.headers['Cache-Control'] = 'no-store, no-cache, private, must-revalidate'"
                 )
+            elif "websocket" in title_lower or "cswsh" in title_lower or "websockets" in cat_lower:
+                curl_cmd = (
+                    f"curl -s -i -k -N -H 'Connection: Upgrade' -H 'Upgrade: websocket' "
+                    f"-H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "
+                    f"-H 'Origin: https://evil-attacker.corp' '{endpoint}'"
+                )
+                req_sample = (
+                    f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nUpgrade: websocket\nConnection: Upgrade\n"
+                    f"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\nSec-WebSocket-Version: 13\n"
+                    f"Origin: https://evil-attacker.corp"
+                )
+                res_sample = (
+                    "HTTP/1.1 101 Switching Protocols\nUpgrade: websocket\nConnection: Upgrade\n"
+                    "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+                )
+                biz_impact = (
+                    "Cross-Site WebSocket Hijacking allows an attacker's website to establish an unauthorized "
+                    "WebSocket connection using the victim's ambient cookies, intercepting real-time sensitive streams "
+                    "or issuing unauthorized commands in the user's session context."
+                )
+                rem_snippet = (
+                    "# Python WebSocket Server: Strict Origin Validation & Token Binding\n"
+                    "ALLOWED_ORIGINS = {'https://portal.enterprise.internal'}\n"
+                    "def on_websocket_handshake(request):\n"
+                    "    origin = request.headers.get('Origin')\n"
+                    "    if not origin or origin not in ALLOWED_ORIGINS:\n"
+                    "        return 403, 'Forbidden Cross-Origin Handshake'\n"
+                    "    # Verify single-use handshake ticket\n"
+                    "    verify_ws_ticket(request.query_params.get('ticket'))"
+                )
             else:
                 curl_cmd = f"curl -s -i -k '{endpoint}'"
                 req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"

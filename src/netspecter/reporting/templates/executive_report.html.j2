@@ -563,6 +563,74 @@
       margin-top: 1rem;
     }
 
+    /* Attack Graph & Vulnerability Chain Cards */
+    .chain-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 2rem;
+      position: relative;
+    }
+    .chain-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 0.75rem;
+    }
+    .chain-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .chain-narrative {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-bottom: 1.25rem;
+      line-height: 1.6;
+    }
+    .chain-steps-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .chain-step-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-color);
+      border-left: 3px solid var(--cyan);
+      border-radius: 6px;
+      padding: 1rem;
+    }
+    .chain-step-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+      font-size: 0.75rem;
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+    .chain-step-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 0.5rem;
+    }
+    .chain-step-action {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-bottom: 0.4rem;
+    }
+    .chain-step-consumed {
+      font-size: 0.75rem;
+      color: #fca5a5;
+      font-family: var(--font-mono);
+    }
+
     /* Print Specific Styling */
     @media print {
       body {
@@ -813,9 +881,52 @@
       </table>
     </div>
 
-    <!-- 6. Detailed Technical Finding Dossiers -->
+    {% if report.vulnerability_chains %}
+    <!-- 4. Correlated Multi-Stage Exploit Chains & Attack Paths -->
+    <div class="section-title section-break-page">
+      <span class="number">04</span> Correlated Multi-Stage Exploit Chains
+    </div>
+
+    {% for chain in report.vulnerability_chains %}
+    <div class="chain-card">
+      <div class="chain-header">
+        <div>
+          <div class="chain-title">{{ chain.title }}</div>
+          <div style="font-size: 0.8rem; color: #f87171; font-weight: 700; margin-top: 0.25rem;">
+            Combined Impact: {{ chain.combined_impact }}
+          </div>
+        </div>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+          <span class="badge badge-{{ chain.severity.value.lower() }}">{{ chain.severity.value }}</span>
+          <span class="cvss-pill" style="border-color: #ef4444; color: #ef4444">CVSS {{ chain.combined_cvss }}</span>
+        </div>
+      </div>
+
+      <div class="chain-narrative">{{ chain.attack_narrative }}</div>
+
+      <div class="chain-steps-container">
+        {% for step in chain.chain_steps %}
+        <div class="chain-step-card">
+          <div class="chain-step-header">
+            <span>PHASE {{ step.step_number }}</span>
+            <span class="badge badge-{{ step.finding_severity.value.lower() }}">{{ step.finding_severity.value }}</span>
+          </div>
+          <div class="chain-step-title">{{ step.finding_title }}</div>
+          <div class="chain-step-action"><strong>Action:</strong> {{ step.action }}</div>
+          <div class="chain-step-action"><strong>Technique:</strong> {{ step.technique }}</div>
+          {% if step.output_consumed %}
+          <div class="chain-step-consumed">&rarr; Yield: {{ step.output_consumed }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- 5. Detailed Technical Finding Dossiers -->
     <div class="section-title section-break-page" id="findings-section">
-      <span class="number">04</span> Technical Evidence & Proof-of-Concept Dossiers
+      <span class="number">{% if report.vulnerability_chains %}05{% else %}04{% endif %}</span> Technical Evidence & Proof-of-Concept Dossiers
     </div>
 
     {% for d in dossiers %}
