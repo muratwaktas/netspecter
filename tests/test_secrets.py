@@ -164,7 +164,7 @@ def test_to_web_finding_conversion() -> None:
     assert "Exposed GitHub Personal Access Token (Classic)" in wf.title
     assert wf.severity == RiskSeverity.CRITICAL
     assert "Secret Leak" in wf.category
-    assert "Shannon Entropy" in wf.evidence
+    assert wf.evidence is not None and "Shannon Entropy" in wf.evidence
     assert wf.cwe_id == "CWE-798"
 
 

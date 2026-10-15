@@ -42,6 +42,7 @@ class PostgresProbe(BaseProbe):
 
         ssl_supported = False
         server_reply = b""
+        reply_1 = b""
 
         try:
             # 1. Send PostgreSQL SSLRequest (8 bytes: length 8, code 80877103)

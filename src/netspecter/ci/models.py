@@ -140,18 +140,53 @@ class PolicyViolation(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    rule_name: str
-    severity: RiskSeverity
-    message: str
+    rule_name: str = ""
+    rule: str | None = None
+    severity: RiskSeverity = RiskSeverity.HIGH
+    message: str = ""
     finding_ref: str | None = None
     cwe_id: str | None = None
     endpoint: str | None = None
     remediation: str | None = None
 
-    @property
-    def rule(self) -> str:
-        """Alias for rule_name."""
-        return self.rule_name
+    def __init__(
+        self,
+        rule_name: str = "",
+        rule: str | None = None,
+        severity: RiskSeverity = RiskSeverity.HIGH,
+        message: str = "",
+        finding_ref: str | None = None,
+        cwe_id: str | None = None,
+        endpoint: str | None = None,
+        remediation: str | None = None,
+        **data: Any,
+    ) -> None:
+        if rule_name and not rule:
+            rule = rule_name
+        elif rule and not rule_name:
+            rule_name = rule
+        super().__init__(
+            rule_name=rule_name,
+            rule=rule,
+            severity=severity,
+            message=message,
+            finding_ref=finding_ref,
+            cwe_id=cwe_id,
+            endpoint=endpoint,
+            remediation=remediation,
+            **data,
+        )
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_rule(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            if "rule" in data and not data.get("rule_name"):
+                data["rule_name"] = data["rule"]
+            if "rule_name" in data and not data.get("rule"):
+                data["rule"] = data["rule_name"]
+        return data
 
 
 # Alias for backward compatibility and test convenience
@@ -166,6 +201,27 @@ class GateEvaluationResult(BaseModel):
     status: GateStatus = GateStatus.PASSED
     passed: bool = True
     exit_code: int = 0
+
+    def __init__(
+        self,
+        status: GateStatus = GateStatus.PASSED,
+        passed: bool = True,
+        exit_code: int = 0,
+        action: PipelineAction | str | None = None,
+        **data: Any,
+    ) -> None:
+        if action is not None:
+            if action == PipelineAction.FAIL or action == "fail":
+                passed = False
+                status = GateStatus.FAILED
+            elif action == PipelineAction.WARN or action == "warn":
+                status = GateStatus.WARNING
+        super().__init__(
+            status=status,
+            passed=passed,
+            exit_code=exit_code,
+            **data,
+        )
 
     @model_validator(mode="before")
     @classmethod
@@ -241,6 +297,7 @@ class GateEvaluationResult(BaseModel):
         self.violations.append(
             PolicyViolation(
                 rule_name=rule_name,
+                rule=rule_name,
                 severity=severity,
                 message=message,
                 finding_ref=finding_ref,

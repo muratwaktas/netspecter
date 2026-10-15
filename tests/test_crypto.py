@@ -8,6 +8,7 @@ letter grade evaluation, and CLI command execution.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -47,7 +48,7 @@ def create_synthetic_cert(
     sig_hash: hashes.HashAlgorithm | None = None,
 ) -> bytes:
     """Dynamically generates an X.509 certificate in DER binary format."""
-    hash_algo = sig_hash if sig_hash is not None else hashes.SHA256()
+    hash_algo: Any = sig_hash if sig_hash is not None else hashes.SHA256()
     private_key = rsa.generate_private_key(
         public_exponent=65537,
         key_size=key_size,
@@ -267,7 +268,7 @@ def test_audit_certificate_weak_sha1_signature() -> None:
         mock_cert = MagicMock()
         mock_cert.subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "sha1.com")])
         mock_cert.issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Valid CA")])
-        mock_cert.extensions.get_extension_for_oid.side_effect = x509.ExtensionNotFound(None, None)
+        mock_cert.extensions.get_extension_for_oid.side_effect = x509.ExtensionNotFound("Extension not found", x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
         mock_cert.not_valid_before_utc = datetime.now(UTC)
         mock_cert.not_valid_after_utc = datetime.now(UTC) + timedelta(days=90)
         mock_cert.public_key.return_value = rsa.generate_private_key(65537, 2048).public_key()

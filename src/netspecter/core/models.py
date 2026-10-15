@@ -62,6 +62,7 @@ class ServiceInfo(BaseModel):
     """Identified service, banner, and protocol fingerprint information."""
 
     name: str = "unknown"
+    port: int | None = None
     banner: str | None = None
     product: str | None = None
     version: str | None = None
@@ -97,13 +98,16 @@ class PortFinding(BaseModel):
     port: int
     protocol: str = "tcp"
     status: PortStatus = PortStatus.OPEN
-    service: ServiceInfo = Field(default_factory=ServiceInfo)
+    state: str | None = None
+    banner: str | None = None
+    service: Any = Field(default_factory=ServiceInfo)
     response_time_ms: float = 0.0
 
     @model_validator(mode="before")
     @classmethod
     def normalize_port_finding(cls, data: Any) -> Any:
         if isinstance(data, dict):
+            data = dict(data)
             if "state" in data and "status" not in data:
                 state_val = str(data.pop("state")).lower()
                 data["status"] = state_val
@@ -112,11 +116,13 @@ class PortFinding(BaseModel):
             elif isinstance(data.get("service"), str):
                 srv_name = data["service"]
                 banner_val = data.pop("banner", None)
-                data["service"] = {"name": srv_name, "banner": banner_val}
+                data["service"] = ServiceInfo(name=srv_name, banner=banner_val)
+            elif isinstance(data.get("service"), dict):
+                data["service"] = ServiceInfo(**data["service"])
             elif "banner" in data:
                 b_val = data.pop("banner")
-                if isinstance(data.get("service"), dict):
-                    data["service"].setdefault("banner", b_val)
+                if isinstance(data.get("service"), ServiceInfo):
+                    data["service"].banner = b_val
         return data
 
 
@@ -141,6 +147,7 @@ class HostFinding(BaseModel):
 
     ip: str
     hostname: str | None = None
+    host: str | None = None
     mac_address: str | None = None
     vendor: str | None = None
     is_up: bool = True
@@ -148,17 +155,55 @@ class HostFinding(BaseModel):
     os_match: str | None = None
     ports: list[PortFinding] = Field(default_factory=list)
 
+    def __init__(
+        self,
+        ip: str,
+        hostname: str | None = None,
+        host: str | None = None,
+        mac_address: str | None = None,
+        vendor: str | None = None,
+        is_up: bool = True,
+        is_alive: bool | None = None,
+        latency_ms: float = 0.0,
+        os_match: str | None = None,
+        os_guess: str | None = None,
+        ports: list[PortFinding] | None = None,
+        open_ports: list[Any] | None = None,
+        **data: Any,
+    ) -> None:
+        if is_alive is not None:
+            is_up = is_alive
+        if os_guess is not None and os_match is None:
+            os_match = os_guess
+        if open_ports is not None and ports is None:
+            ports = open_ports
+        if host is not None and hostname is None:
+            hostname = host
+        super().__init__(
+            ip=ip,
+            hostname=hostname,
+            host=host,
+            mac_address=mac_address,
+            vendor=vendor,
+            is_up=is_up,
+            latency_ms=latency_ms,
+            os_match=os_match,
+            ports=ports or [],
+            **data,
+        )
+
     @model_validator(mode="before")
     @classmethod
     def normalize_host_finding(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            if "host" in data and "hostname" not in data:
+            data = dict(data)
+            if "host" in data and not data.get("hostname"):
                 data["hostname"] = data.pop("host")
-            if "open_ports" in data and "ports" not in data:
+            if "open_ports" in data and not data.get("ports"):
                 data["ports"] = data.pop("open_ports")
             if "is_alive" in data and "is_up" not in data:
                 data["is_up"] = data.pop("is_alive")
-            if "os_guess" in data and "os_match" not in data:
+            if "os_guess" in data and not data.get("os_match"):
                 data["os_match"] = data.pop("os_guess")
         return data
 
@@ -236,14 +281,23 @@ class WebFinding(BaseModel):
     cwe_id: str | None = None
     rule_id: str | None = None
     target_url: str | None = None
+    url: str | None = None
+    cvss_score: float | None = None
+    cvss_vector: str | None = None
+    owasp_category: str | None = None
 
     @model_validator(mode="before")
     @classmethod
     def normalize_fields(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            if "target_url" in data and ("endpoint" not in data or data.get("endpoint") == "/"):
-                data["endpoint"] = data["target_url"]
-            if "owasp_category" in data and "owasp_tag" not in data:
+            data = dict(data)
+            url_val = data.get("url") or data.get("target_url")
+            endpoint_val = data.get("endpoint")
+            if url_val and (not endpoint_val or endpoint_val == "/"):
+                data["endpoint"] = url_val
+            elif not endpoint_val:
+                data["endpoint"] = "/"
+            if "owasp_category" in data and not data.get("owasp_tag"):
                 data["owasp_tag"] = data["owasp_category"]
             if "severity" in data and isinstance(data["severity"], str):
                 data["severity"] = data["severity"].upper()
@@ -350,18 +404,23 @@ class DnsAuditReport(BaseModel):
     mail_security: EmailSecurityAudit = Field(default_factory=EmailSecurityAudit)
     zone_transfer_vulnerable: bool = False
     zone_transfer_records_count: int = 0
-    subdomains: list[SubdomainFinding] = Field(default_factory=list)
+    subdomains: list[Any] = Field(default_factory=list)
+    spf_record: str | None = None
+    dmarc_record: str | None = None
 
     @model_validator(mode="before")
     @classmethod
     def normalize_dns_report(cls, data: Any) -> Any:
         if isinstance(data, dict):
+            data = dict(data)
             subs = data.get("subdomains")
             if isinstance(subs, list):
                 norm_subs = []
                 for s in subs:
                     if isinstance(s, str):
-                        norm_subs.append({"subdomain": s})
+                        norm_subs.append(SubdomainFinding(subdomain=s))
+                    elif isinstance(s, dict):
+                        norm_subs.append(SubdomainFinding(**s))
                     else:
                         norm_subs.append(s)
                 data["subdomains"] = norm_subs
@@ -502,6 +561,7 @@ class NetSpecterReport(BaseModel):
     template_report: Any | None = None
     crypto_audit: Any | None = None
     all_findings: list[WebFinding] = Field(default_factory=list)
+    web_findings: list[WebFinding] = Field(default_factory=list)
     vulnerability_chains: list[Any] = Field(default_factory=list)
     web_audit: Any | None = Field(default=None, exclude=True)
     crawl_report: Any | None = Field(default=None, exclude=True)

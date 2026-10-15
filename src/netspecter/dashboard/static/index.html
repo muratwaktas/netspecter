@@ -84,6 +84,10 @@
           <span class="nav-label">Payloads & Shells</span>
           <span class="badge-counter badge-success" id="sidebar-sessions-badge" style="display: none;">0</span>
         </button>
+        <button class="nav-item" data-view="standards">
+          <span class="nav-icon">🛡️</span>
+          <span class="nav-label">Standards & Crypto</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -1409,6 +1413,205 @@ Accept: application/json
                 <span class="terminal-prompt" id="terminal-prompt-str">shell&gt;</span>
                 <input type="text" class="terminal-input" id="terminal-cmd-input" placeholder="Enter shell command..." onkeydown="handleTerminalKey(event)">
                 <button class="btn btn-primary btn-sm" onclick="sendTerminalCommand()">Send</button>
+              </div>
+            </div>
+          </div>
+      <!-- Standards & Crypto Workbench View -->
+      <section class="view-panel" id="view-standards">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">🛡️ Security Standards & Crypto Workbench</h1>
+            <p class="view-subtitle">OWASP ASVS & Payload CMS Enterprise Hardening Matrix, JWT Security Inspector, and SSRF Boundary Validator</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="evaluateTargetCompliance()">
+              <span>⚖️ Run Compliance Audit</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Workbench Tab Pills -->
+        <div class="tab-pills-bar mb-3">
+          <button class="tab-pill active" id="tab-btn-standards-matrix" onclick="switchStandardsTab('standards-matrix')">
+            <span>📋 Enterprise Standards Matrix</span>
+          </button>
+          <button class="tab-pill" id="tab-btn-jwt-inspector" onclick="switchStandardsTab('jwt-inspector')">
+            <span>🔑 JWT Token Security Inspector</span>
+          </button>
+          <button class="tab-pill" id="tab-btn-ssrf-tester" onclick="switchStandardsTab('ssrf-tester')">
+            <span>🌐 SSRF Boundary & Cloud Metadata Tester</span>
+          </button>
+          <button class="tab-pill" id="tab-btn-redirect-tester" onclick="switchStandardsTab('redirect-tester')">
+            <span>🔀 Open Redirect & Prototype Filter</span>
+          </button>
+        </div>
+
+        <!-- Sub-View 1: Enterprise Standards Matrix -->
+        <div id="subview-standards-matrix" class="standards-subview">
+          <div class="grid grid-3 mb-3">
+            <div class="glass-panel stat-card">
+              <div class="stat-label">Standards Evaluated</div>
+              <div class="stat-value text-cyan" id="standards-total-count">7 Rules</div>
+              <div class="stat-sub">ASVS & Payload CMS</div>
+            </div>
+            <div class="glass-panel stat-card">
+              <div class="stat-label">Compliance Score</div>
+              <div class="stat-value text-green" id="standards-compliance-score">100%</div>
+              <div class="stat-sub">Baseline Alignment</div>
+            </div>
+            <div class="glass-panel stat-card">
+              <div class="stat-label">Identified Gaps</div>
+              <div class="stat-value text-red" id="standards-gap-count">0 Gaps</div>
+              <div class="stat-sub">Action Items Required</div>
+            </div>
+          </div>
+
+          <div class="glass-panel card-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">Hardening Checklist & Security Baseline</h3>
+              <div class="search-box-sm">
+                <input type="text" id="standards-search-input" placeholder="Filter rules by category, OWASP, CWE..." oninput="filterStandardsRules()">
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table" id="standards-rules-table">
+                <thead>
+                  <tr>
+                    <th>Rule ID</th>
+                    <th>Standard Title</th>
+                    <th>Category</th>
+                    <th>Level</th>
+                    <th>OWASP / CWE</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="standards-rules-tbody">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-View 2: JWT Token Inspector -->
+        <div id="subview-jwt-inspector" class="standards-subview" style="display: none;">
+          <div class="grid grid-2 gap-3 mb-3">
+            <div class="glass-panel card-panel">
+              <div class="panel-header">
+                <h3 class="panel-title">Encoded JSON Web Token (JWT)</h3>
+                <button class="btn btn-xs btn-outline" onclick="loadSampleJwt()">Load Sample Vulnerable Token</button>
+              </div>
+              <textarea class="form-control code-editor mb-2" id="jwt-input-token" rows="5" placeholder="Paste JWT token (eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...)" oninput="handleJwtInputChange()"></textarea>
+              <div class="d-flex justify-between align-center">
+                <span class="text-xs text-muted" id="jwt-length-counter">Length: 0 chars</span>
+                <button class="btn btn-primary btn-sm" onclick="runJwtAudit()">
+                  <span>🔍 Audit Token</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="glass-panel card-panel">
+              <div class="panel-header">
+                <h3 class="panel-title">Decoded JWT Payload & Header</h3>
+              </div>
+              <div class="code-box-split">
+                <div class="code-sub-label">Header:</div>
+                <pre class="code-block-sm text-cyan" id="jwt-decoded-header">{}</pre>
+                <div class="code-sub-label mt-2">Payload Claims:</div>
+                <pre class="code-block-sm text-green" id="jwt-decoded-payload">{}</pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-panel card-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">Cryptographic & RFC Verification Findings</h3>
+              <span class="badge" id="jwt-findings-count-badge">0 Issues</span>
+            </div>
+            <div id="jwt-findings-container" class="findings-list-wrapper">
+              <div class="empty-state">Paste a token above and click 'Audit Token' to inspect for None algorithm, weak secrets, and claim risks.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-View 3: SSRF Boundary & Cloud Metadata Tester -->
+        <div id="subview-ssrf-tester" class="standards-subview" style="display: none;">
+          <div class="glass-panel card-panel mb-3">
+            <div class="panel-header">
+              <h3 class="panel-title">SSRF URL Validation & Metadata Filter Test</h3>
+            </div>
+            <div class="d-flex gap-2 mb-2">
+              <input type="text" class="form-control" id="ssrf-test-url" placeholder="e.g. http://169.254.169.254/latest/meta-data/ or http://2130706433/admin">
+              <button class="btn btn-primary" onclick="testSsrfUrl()">
+                <span>🛡️ Test URL</span>
+              </button>
+            </div>
+            <div class="quick-cmd-bar">
+              <span class="text-xs text-muted mr-1">Presets:</span>
+              <button class="btn-chip" onclick="setSsrfPreset('http://169.254.169.254/latest/meta-data/')">AWS/Azure IMDS</button>
+              <button class="btn-chip" onclick="setSsrfPreset('http://metadata.google.internal/computeMetadata/v1/')">GCP Metadata</button>
+              <button class="btn-chip" onclick="setSsrfPreset('http://2130706433/admin')">Decimal Dword (127.0.0.1)</button>
+              <button class="btn-chip" onclick="setSsrfPreset('http://0x7f000001/admin')">Hex IP (127.0.0.1)</button>
+              <button class="btn-chip" onclick="setSsrfPreset('http://127.0.0.1.nip.io/api')">DNS Rebinding</button>
+              <button class="btn-chip" onclick="setSsrfPreset('file:///etc/passwd')">file:// Scheme</button>
+              <button class="btn-chip" onclick="setSsrfPreset('https://api.github.com/zen')">Legitimate Public API</button>
+            </div>
+          </div>
+
+          <div class="glass-panel card-panel" id="ssrf-result-card" style="display: none;">
+            <div class="panel-header">
+              <h3 class="panel-title">Validation Verdict</h3>
+              <span class="badge" id="ssrf-verdict-badge">SAFE</span>
+            </div>
+            <div class="p-3" id="ssrf-verdict-body">
+              <!-- Result details -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-View 4: Open Redirect & Prototype Pollution Tester -->
+        <div id="subview-redirect-tester" class="standards-subview" style="display: none;">
+          <div class="grid grid-2 gap-3 mb-3">
+            <!-- Panel 1: Safe Redirect Validator -->
+            <div class="glass-panel card-panel">
+              <div class="panel-header">
+                <h3 class="panel-title">Open Redirect & Scheme Validator</h3>
+              </div>
+              <div class="p-3">
+                <p class="text-xs text-muted mb-2">Tests destination URLs against protocol-relative (//evil.com), backslash bypasses (/\\evil.com), and pseudo-schemes (javascript:, data:).</p>
+                <div class="d-flex gap-2 mb-2">
+                  <input type="text" class="form-control" id="redirect-test-url" placeholder="e.g. //attacker.com or /\\attacker.com">
+                  <button class="btn btn-primary" onclick="testRedirectUrl()">
+                    <span>🔍 Test</span>
+                  </button>
+                </div>
+                <div class="quick-cmd-bar mb-2">
+                  <span class="text-xs text-muted mr-1">Presets:</span>
+                  <button class="btn-chip" onclick="setRedirectPreset('//attacker.com')">//attacker.com</button>
+                  <button class="btn-chip" onclick="setRedirectPreset('/\\\\attacker.com')">/\\attacker.com</button>
+                  <button class="btn-chip" onclick="setRedirectPreset('javascript:alert(1)')">javascript:</button>
+                  <button class="btn-chip" onclick="setRedirectPreset('/dashboard/overview')">Safe Relative</button>
+                </div>
+                <div id="redirect-verdict-box" class="glass-panel p-2 mt-2" style="display: none;"></div>
+              </div>
+            </div>
+
+            <!-- Panel 2: JSON Prototype Pollution Inspector -->
+            <div class="glass-panel card-panel">
+              <div class="panel-header">
+                <h3 class="panel-title">Prototype Pollution JSON Inspector</h3>
+                <button class="btn btn-xs btn-outline" onclick="loadSamplePollutionJson()">Load Sample</button>
+              </div>
+              <div class="p-3">
+                <p class="text-xs text-muted mb-2">Scans JSON payloads for __proto__, constructor, and prototype injection keys, and outputs a sanitized object.</p>
+                <textarea class="form-control code-editor mb-2" id="json-pollution-input" rows="4" placeholder='{"user": "guest", "__proto__": {"isAdmin": true}}'></textarea>
+                <div class="d-flex justify-between align-center mb-2">
+                  <button class="btn btn-primary btn-sm" onclick="runJsonPollutionAudit()">
+                    <span>🛡️ Inspect & Sanitize</span>
+                  </button>
+                </div>
+                <div id="json-pollution-results" class="glass-panel p-2 text-xs" style="display: none;"></div>
               </div>
             </div>
           </div>

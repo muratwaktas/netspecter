@@ -79,8 +79,8 @@ def test_takeover_models():
         evidence="Found 'There isn't a GitHub Pages site here'",
     )
     assert finding.status == TakeoverStatus.VULNERABLE
-    assert finding.fingerprint.name == "GitHub Pages"
-    assert "GitHub" in finding.evidence
+    assert finding.fingerprint is not None and finding.fingerprint.name == "GitHub Pages"
+    assert finding.evidence is not None and "GitHub" in finding.evidence
 
 
 # ============================================================================

@@ -134,6 +134,8 @@
       fetchC2Ttps();
     } else if (viewName === 'payloads') {
       refreshPayloadsWorkspace();
+    } else if (viewName === 'standards') {
+      fetchStandardsAndRules();
     }
   };
 
@@ -3435,4 +3437,399 @@
     if (!str) return '';
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
+
+  // ==========================================
+  // Security Standards & Crypto Workbench Suite
+  // ==========================================
+  const standardsState = {
+    rules: [],
+    activeTab: 'standards-matrix',
+    complianceReport: null,
+  };
+
+  async function fetchStandardsAndRules() {
+    try {
+      const resp = await fetch('/api/standards/rules');
+      if (!resp.ok) return;
+      const data = await resp.json();
+      standardsState.rules = data.rules || [];
+      renderStandardsRulesTable(standardsState.rules);
+      const totalEl = document.getElementById('standards-total-count');
+      if (totalEl) totalEl.textContent = `${data.total} Rules`;
+    } catch (e) {
+      console.error('Failed to load standards rules:', e);
+    }
+  }
+
+  function switchStandardsTab(tabName) {
+    standardsState.activeTab = tabName;
+    document.querySelectorAll('.tab-pill').forEach((btn) => {
+      if (btn.id === `tab-btn-${tabName}`) {
+        btn.classList.add('active');
+      } else {
+        btn.classList.remove('active');
+      }
+    });
+
+    document.querySelectorAll('.standards-subview').forEach((view) => {
+      if (view.id === `subview-${tabName}`) {
+        view.style.display = 'block';
+      } else {
+        view.style.display = 'none';
+      }
+    });
+  }
+
+  function renderStandardsRulesTable(rules) {
+    const tbody = document.getElementById('standards-rules-tbody');
+    if (!tbody) return;
+    if (!rules || !rules.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted p-3">No standards rules loaded.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = rules.map((r) => `
+      <tr>
+        <td><code>${escapeHtml(r.id)}</code></td>
+        <td class="font-semibold text-light">${escapeHtml(r.title)}</td>
+        <td><span class="badge badge-outline">${escapeHtml(r.category)}</span></td>
+        <td><span class="badge badge-info">${escapeHtml(r.level)}</span></td>
+        <td><span class="badge badge-warning text-xs">${escapeHtml(r.owasp_mapping.split('-')[0])}</span> <code class="text-xs text-muted">${escapeHtml(r.cwe_id)}</code></td>
+        <td><span class="badge badge-clean">Verified Baseline</span></td>
+        <td>
+          <button class="btn btn-xs btn-outline" onclick="showStandardDetails('${r.id}')">Details</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function filterStandardsRules() {
+    const query = (document.getElementById('standards-search-input')?.value || '').toLowerCase();
+    const filtered = standardsState.rules.filter((r) =>
+      r.id.toLowerCase().includes(query) ||
+      r.title.toLowerCase().includes(query) ||
+      r.category.toLowerCase().includes(query) ||
+      r.owasp_mapping.toLowerCase().includes(query) ||
+      r.cwe_id.toLowerCase().includes(query)
+    );
+    renderStandardsRulesTable(filtered);
+  }
+
+  window.showStandardDetails = function (ruleId) {
+    const rule = standardsState.rules.find((r) => r.id === ruleId);
+    if (!rule) return;
+    openDrawer(`Rule Details: ${rule.id}`, `
+      <div class="p-3">
+        <h4 class="text-cyan mb-2">${escapeHtml(rule.title)}</h4>
+        <div class="mb-3">
+          <span class="badge badge-outline mr-1">${escapeHtml(rule.category)}</span>
+          <span class="badge badge-info mr-1">${escapeHtml(rule.level)}</span>
+          <span class="badge badge-warning">${escapeHtml(rule.owasp_mapping)}</span>
+        </div>
+        <p class="text-light mb-3">${escapeHtml(rule.description)}</p>
+        <div class="glass-panel p-2 mb-3">
+          <strong class="text-muted text-xs d-block mb-1">MANDATORY REQUIREMENT:</strong>
+          <div class="text-green text-sm">${escapeHtml(rule.requirement)}</div>
+        </div>
+        <div class="glass-panel p-2">
+          <strong class="text-muted text-xs d-block mb-1">REMEDIATION GUIDANCE:</strong>
+          <div class="text-cyan text-sm">${escapeHtml(rule.remediation)}</div>
+        </div>
+      </div>
+    `);
+  };
+
+  async function evaluateTargetCompliance() {
+    const target = prompt('Enter target URL to evaluate standards compliance:', 'https://example.com');
+    if (!target) return;
+
+    try {
+      const resp = await fetch('/api/standards/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_url: target, findings: [] }),
+      });
+      if (!resp.ok) throw new Error('Compliance evaluation failed');
+      const data = await resp.json();
+      standardsState.complianceReport = data;
+
+      const scoreEl = document.getElementById('standards-compliance-score');
+      if (scoreEl) scoreEl.textContent = `${data.compliance_score_percent}%`;
+
+      const gapEl = document.getElementById('standards-gap-count');
+      if (gapEl) gapEl.textContent = `${data.failed_rules_count} Gaps`;
+
+      alert(`Compliance evaluation completed for ${target}.\nCompliance Score: ${data.compliance_score_percent}%\nPassed: ${data.passed_rules_count} / ${data.total_rules}`);
+    } catch (e) {
+      alert(`Error evaluating compliance: ${e.message}`);
+    }
+  }
+
+  function handleJwtInputChange() {
+    const val = (document.getElementById('jwt-input-token')?.value || '').trim();
+    const countEl = document.getElementById('jwt-length-counter');
+    if (countEl) countEl.textContent = `Length: ${val.length} chars`;
+
+    const parts = val.split('.');
+    if (parts.length >= 2) {
+      try {
+        const hDec = atob(parts[0].replace(/-/g, '+').replace(/_/g, '/'));
+        const pDec = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'));
+        const hObj = JSON.parse(hDec);
+        const pObj = JSON.parse(pDec);
+
+        const hEl = document.getElementById('jwt-decoded-header');
+        if (hEl) hEl.textContent = JSON.stringify(hObj, null, 2);
+
+        const pEl = document.getElementById('jwt-decoded-payload');
+        if (pEl) pEl.textContent = JSON.stringify(pObj, null, 2);
+      } catch (e) {
+        // Partial or invalid base64
+      }
+    }
+  }
+
+  function loadSampleJwt() {
+    // Sample vulnerable token with 'none' alg
+    const h = btoa(JSON.stringify({ alg: 'none', typ: 'JWT' })).replace(/=/g, '');
+    const p = btoa(JSON.stringify({ sub: '1234567890', name: 'admin', role: 'superuser', iat: 1516239022 })).replace(/=/g, '');
+    const token = `${h}.${p}.`;
+    const inputEl = document.getElementById('jwt-input-token');
+    if (inputEl) {
+      inputEl.value = token;
+      handleJwtInputChange();
+    }
+  }
+
+  async function runJwtAudit() {
+    const token = (document.getElementById('jwt-input-token')?.value || '').trim();
+    if (!token) {
+      alert('Please enter or paste a JWT token first.');
+      return;
+    }
+
+    try {
+      const resp = await fetch('/api/standards/jwt/audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      if (!resp.ok) throw new Error('JWT audit API error');
+      const data = await resp.json();
+
+      const badgeEl = document.getElementById('jwt-findings-count-badge');
+      if (badgeEl) badgeEl.textContent = `${data.findings_count} Issues Found`;
+
+      const container = document.getElementById('jwt-findings-container');
+      if (!container) return;
+
+      if (!data.findings || !data.findings.length) {
+        container.innerHTML = '<div class="glass-panel p-3 text-green">✔ No critical vulnerabilities identified in this token. Standard RFC baseline verified.</div>';
+        return;
+      }
+
+      container.innerHTML = data.findings.map((f) => `
+        <div class="finding-card mb-2 p-3 glass-panel">
+          <div class="d-flex justify-between align-center mb-1">
+            <strong class="text-light">${escapeHtml(f.title)}</strong>
+            <span class="badge ${f.severity === 'CRITICAL' ? 'badge-danger' : f.severity === 'HIGH' ? 'badge-warning' : 'badge-info'}">${escapeHtml(f.severity)}</span>
+          </div>
+          <div class="text-muted text-sm mb-1">${escapeHtml(f.description)}</div>
+          <div class="text-xs text-cyan mb-1"><strong>Evidence:</strong> ${escapeHtml(f.evidence)}</div>
+          <div class="text-xs text-green"><strong>Remediation:</strong> ${escapeHtml(f.remediation)}</div>
+        </div>
+      `).join('');
+    } catch (e) {
+      alert(`Failed to audit JWT: ${e.message}`);
+    }
+  }
+
+  async function testSsrfUrl() {
+    const url = (document.getElementById('ssrf-test-url')?.value || '').trim();
+    if (!url) {
+      alert('Please enter a target URL to test.');
+      return;
+    }
+
+    try {
+      const resp = await fetch('/api/standards/ssrf/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      if (!resp.ok) throw new Error('SSRF validation request failed');
+      const data = await resp.json();
+
+      const card = document.getElementById('ssrf-result-card');
+      const badge = document.getElementById('ssrf-verdict-badge');
+      const body = document.getElementById('ssrf-verdict-body');
+      if (card) card.style.display = 'block';
+
+      if (data.is_safe) {
+        if (badge) {
+          badge.className = 'badge badge-clean';
+          badge.textContent = 'PASS - SAFE DESTINATION';
+        }
+        if (body) {
+          body.innerHTML = `
+            <div class="text-green font-semibold mb-1">✔ Safe External Destination</div>
+            <div class="text-sm text-light">${escapeHtml(data.reason)}</div>
+          `;
+        }
+      } else {
+        if (badge) {
+          badge.className = 'badge badge-danger';
+          badge.textContent = `BLOCKED - ${data.severity || 'RISK'}`;
+        }
+        if (body) {
+          body.innerHTML = `
+            <div class="text-red font-semibold mb-1">⚠️ Forbidden / High-Risk Destination Detected</div>
+            <div class="text-sm text-light mb-2">${escapeHtml(data.reason)}</div>
+            <div class="text-xs text-cyan"><strong>Remediation:</strong> Disallow access to RFC 1918 private ranges, loopback addresses, and cloud metadata (169.254.169.254). Pin resolved IPs before HTTP connection.</div>
+          `;
+        }
+      }
+    } catch (e) {
+      alert(`Error validating SSRF URL: ${e.message}`);
+    }
+  }
+
+  function setSsrfPreset(url) {
+    const input = document.getElementById('ssrf-test-url');
+    if (input) {
+      input.value = url;
+      testSsrfUrl();
+    }
+  }
+
+  async function testRedirectUrl() {
+    const url = (document.getElementById('redirect-test-url')?.value || '').trim();
+    if (!url) {
+      alert('Please enter a destination URL to test.');
+      return;
+    }
+
+    try {
+      const resp = await fetch('/api/standards/redirect/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      if (!resp.ok) throw new Error('Redirect validation request failed');
+      const data = await resp.json();
+
+      const box = document.getElementById('redirect-verdict-box');
+      if (!box) return;
+      box.style.display = 'block';
+
+      if (data.is_safe) {
+        box.innerHTML = `
+          <div class="text-green font-semibold mb-1">✔ SAFE REDIRECT DESTINATION</div>
+          <div class="text-sm text-light">${escapeHtml(data.reason)}</div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="text-red font-semibold mb-1">⚠️ DANGEROUS / OPEN REDIRECT DETECTED</div>
+          <div class="text-sm text-light mb-1">${escapeHtml(data.reason)}</div>
+          <div class="text-xs text-cyan"><strong>Guidance:</strong> Only allow relative paths starting with single '/' or validate against a strict allowed-hosts whitelist.</div>
+        `;
+      }
+    } catch (e) {
+      alert(`Error validating redirect URL: ${e.message}`);
+    }
+  }
+
+  function setRedirectPreset(url) {
+    const input = document.getElementById('redirect-test-url');
+    if (input) {
+      input.value = url;
+      testRedirectUrl();
+    }
+  }
+
+  function loadSamplePollutionJson() {
+    const sample = {
+      user: "guest",
+      role: "viewer",
+      "__proto__": {
+        isAdmin: true,
+        canEditAll: true
+      },
+      nested: {
+        constructor: {
+          prototype: {
+            polluted: true
+          }
+        }
+      }
+    };
+    const el = document.getElementById('json-pollution-input');
+    if (el) {
+      el.value = JSON.stringify(sample, null, 2);
+    }
+  }
+
+  async function runJsonPollutionAudit() {
+    const val = (document.getElementById('json-pollution-input')?.value || '').trim();
+    if (!val) {
+      alert('Please enter a JSON payload to inspect.');
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(val);
+    } catch (e) {
+      alert('Invalid JSON syntax: ' + e.message);
+      return;
+    }
+
+    try {
+      const resp = await fetch('/api/standards/json/audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: parsed, sanitize: true }),
+      });
+      if (!resp.ok) throw new Error('JSON audit request failed');
+      const data = await resp.json();
+
+      const resBox = document.getElementById('json-pollution-results');
+      if (!resBox) return;
+      resBox.style.display = 'block';
+
+      if (data.issues_count > 0) {
+        resBox.innerHTML = `
+          <div class="text-red font-semibold mb-1">⚠️ ${data.issues_count} Prototype Pollution Issue(s) Found</div>
+          <ul class="mb-2 pl-3">
+            ${data.issues.map(i => `<li class="text-cyan">${escapeHtml(i.path)}: ${escapeHtml(i.reason)}</li>`).join('')}
+          </ul>
+          <div class="text-green font-semibold mb-1">✔ Sanitized JSON Payload:</div>
+          <pre class="code-block-sm text-green">${escapeHtml(JSON.stringify(data.sanitized, null, 2))}</pre>
+        `;
+      } else {
+        resBox.innerHTML = `
+          <div class="text-green font-semibold mb-1">✔ Clean Payload - No Prototype Pollution Keys Detected</div>
+          <pre class="code-block-sm text-light">${escapeHtml(JSON.stringify(parsed, null, 2))}</pre>
+        `;
+      }
+    } catch (e) {
+      alert(`Error auditing JSON: ${e.message}`);
+    }
+  }
+
+  // Export to global scope
+  window.fetchStandardsAndRules = fetchStandardsAndRules;
+  window.switchStandardsTab = switchStandardsTab;
+  window.filterStandardsRules = filterStandardsRules;
+  window.evaluateTargetCompliance = evaluateTargetCompliance;
+  window.loadSampleJwt = loadSampleJwt;
+  window.handleJwtInputChange = handleJwtInputChange;
+  window.runJwtAudit = runJwtAudit;
+  window.testSsrfUrl = testSsrfUrl;
+  window.setSsrfPreset = setSsrfPreset;
+  window.testRedirectUrl = testRedirectUrl;
+  window.setRedirectPreset = setRedirectPreset;
+  window.loadSamplePollutionJson = loadSamplePollutionJson;
+  window.runJsonPollutionAudit = runJsonPollutionAudit;
 })();
+

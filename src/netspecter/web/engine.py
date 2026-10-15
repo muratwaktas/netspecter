@@ -6,15 +6,21 @@ cookies, TLS parameters, sensitive endpoints, and CORS configurations.
 
 from __future__ import annotations
 
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from netspecter.core.models import WebAuditReport, WebFinding
+from netspecter.core.standards import evaluate_standards_compliance
 from netspecter.web.client import get_async_http_client
 from netspecter.web.cookies import audit_cookies
 from netspecter.web.cors import audit_cors
+from netspecter.web.crlf_audit import audit_crlf_injection
 from netspecter.web.disclosure import audit_information_disclosure
+from netspecter.web.graphql_audit import audit_graphql_endpoint
 from netspecter.web.headers import audit_security_headers
+from netspecter.web.redirect_audit import audit_open_redirect
 from netspecter.web.ssl_audit import audit_tls_certificate
+from netspecter.web.ssrf_validator import audit_ssrf_parameters
+from netspecter.web.ssti_audit import audit_ssti
 
 
 def detect_tech_stack(headers: dict[str, str], body_sample: str) -> list[str]:
@@ -55,6 +61,11 @@ async def audit_web_target(
     target_url: str,
     check_disclosure: bool = True,
     check_cors: bool = True,
+    check_graphql: bool = True,
+    check_crlf: bool = True,
+    check_ssti: bool = True,
+    check_redirects: bool = True,
+    check_standards: bool = True,
     timeout: float = 8.0,
     headers: list[str] | dict[str, str] | None = None,
     cookies: list[str] | str | dict[str, str] | None = None,
@@ -70,6 +81,7 @@ async def audit_web_target(
     if not target_url.startswith(("http://", "https://")):
         target_url = f"https://{target_url}"
 
+    parsed = urlparse(target_url)
     report = WebAuditReport(target_url=target_url)
     findings: list[WebFinding] = []
 
@@ -82,13 +94,15 @@ async def audit_web_target(
         cookies=cookies,
         max_retries=retries,
     ) as client:
+        resp_headers: dict[str, str] = {}
         try:
             resp = await client.get(target_url)
             report.status_code = resp.status_code
             report.server_banner = resp.headers.get("server")
+            resp_headers = dict(resp.headers)
 
             # Detect technologies
-            report.tech_stack = detect_tech_stack(dict(resp.headers), resp.text[:10000])
+            report.tech_stack = detect_tech_stack(resp_headers, resp.text[:10000])
 
             # 1. Audit Security Headers
             h_audits, h_findings = audit_security_headers(resp, target_url)
@@ -100,7 +114,7 @@ async def audit_web_target(
             report.cookies_audit = c_audits
             findings.extend(c_findings)
 
-            # 3. Audit CORS
+            # 3. Audit CORS (with PayloadsAllTheThings unanchored regex probes)
             if check_cors:
                 cors_findings = await audit_cors(client, target_url)
                 findings.extend(cors_findings)
@@ -110,17 +124,49 @@ async def audit_web_target(
                 disc_findings = await audit_information_disclosure(client, target_url)
                 findings.extend(disc_findings)
 
+            # 5. Audit GraphQL Introspection & Amplification
+            if check_graphql:
+                gql_findings = await audit_graphql_endpoint(client, target_url)
+                findings.extend(gql_findings)
+
+            # 6. Audit CRLF Injection / Response Splitting
+            if check_crlf:
+                crlf_findings = await audit_crlf_injection(client, target_url)
+                findings.extend(crlf_findings)
+
+            # 7. Audit Server-Side Template Injection (SSTI)
+            if check_ssti:
+                ssti_findings = await audit_ssti(client, target_url)
+                findings.extend(ssti_findings)
+
+            # 8. Audit Open Redirect vulnerabilities
+            if check_redirects:
+                redir_findings = await audit_open_redirect(client, target_url)
+                findings.extend(redir_findings)
+
+            # 8. Audit SSRF parameters in target URL
+            parsed_query = parse_qs(parsed.query)
+            if parsed_query:
+                flat_params = {k: v[0] for k, v in parsed_query.items() if v}
+                ssrf_findings = audit_ssrf_parameters(target_url, flat_params)
+                findings.extend(ssrf_findings)
+
         except Exception as e:
             # If target unreachable, record error state
             report.status_code = 0
             report.server_banner = f"Connection failed: {e}"
 
-        # 5. Audit TLS/SSL if HTTPS
+        # 8. Audit TLS/SSL if HTTPS
         parsed = urlparse(target_url)
         if parsed.scheme == "https":
             tls_info, tls_findings = await audit_tls_certificate(target_url, timeout=4.0)
             report.tls_audit = tls_info
             findings.extend(tls_findings)
+
+        # 9. Evaluate Enterprise Security Standards (ASVS & Payload CMS Hardening)
+        if check_standards:
+            comp_report = evaluate_standards_compliance(target_url, findings, resp_headers)
+            findings.extend(comp_report.findings)
 
     report.findings = findings
     return report

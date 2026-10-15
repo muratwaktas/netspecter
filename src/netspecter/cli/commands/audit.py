@@ -35,6 +35,21 @@ def run_audit_command(
     no_cors: Annotated[
         bool, typer.Option("--no-cors", help="Skip CORS misconfiguration probes")
     ] = False,
+    no_graphql: Annotated[
+        bool, typer.Option("--no-graphql", help="Skip checking for GraphQL endpoints and introspection")
+    ] = False,
+    no_crlf: Annotated[
+        bool, typer.Option("--no-crlf", help="Skip CRLF injection and response splitting tests")
+    ] = False,
+    no_ssti: Annotated[
+        bool, typer.Option("--no-ssti", help="Skip Server-Side Template Injection tests")
+    ] = False,
+    no_redirects: Annotated[
+        bool, typer.Option("--no-redirects", help="Skip Open Redirect vulnerability tests")
+    ] = False,
+    no_standards: Annotated[
+        bool, typer.Option("--no-standards", help="Skip enterprise security standards compliance evaluation")
+    ] = False,
     timeout: Annotated[
         float, typer.Option("--timeout", "-t", help="HTTP request timeout in seconds")
     ] = 8.0,
@@ -89,6 +104,11 @@ def run_audit_command(
                 target_url=url,
                 check_disclosure=not no_disclosure,
                 check_cors=not no_cors,
+                check_graphql=not no_graphql,
+                check_crlf=not no_crlf,
+                check_ssti=not no_ssti,
+                check_redirects=not no_redirects,
+                check_standards=not no_standards,
                 timeout=timeout,
                 headers=headers,
                 cookies=cookie,

@@ -32,6 +32,7 @@ class CipherSuiteStrength(StrEnum):
 
     RECOMMENDED = "RECOMMENDED"  # Modern AEAD (TLS 1.3, ChaCha20, AES-GCM with ECDHE)
     SECURE = "SECURE"  # Strong (AES-GCM/CBC with SHA256 and PFS)
+    STRONG = "SECURE"  # Alias for backward compatibility
     WEAK = "WEAK"  # Deprecated or vulnerable modes (CBC-SHA1, static RSA key exchange)
     INSECURE = "INSECURE"  # Broken algorithms (RC4, 3DES, DES, EXPORT, NULL, ANON)
     BROKEN = "INSECURE"
@@ -53,9 +54,13 @@ class TlsCipherFinding(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    protocol: TlsProtocolVersion
-    cipher_name: str
-    strength: CipherSuiteStrength
+    protocol: TlsProtocolVersion = TlsProtocolVersion.TLS1_2
+    cipher_name: str = ""
+    strength: CipherSuiteStrength = CipherSuiteStrength.SECURE
+    cipher_suite: str | None = None
+    protocol_version: str | None = None
+    risk_severity: Any = None
+    vulnerabilities: list[str] = Field(default_factory=list)
     key_exchange: str = "ECDHE"  # ECDHE, DHE, RSA, PSK, etc.
     encryption: str = "AES-GCM"  # AES-256-GCM, CHACHA20, 3DES-CBC, RC4, etc.
     mac: str = "AEAD"  # AEAD, SHA256, SHA384, SHA1, MD5
@@ -146,6 +151,9 @@ class TlsAuditReport(BaseModel):
 
     host: str = ""
     port: int = 443
+    target_host: str | None = None
+    target_port: int | None = None
+    insecure_ciphers_count: int | None = None
     supported_protocols: list[TlsProtocolVersion] = Field(default_factory=list)
     deprecated_protocols: list[TlsProtocolVersion] = Field(default_factory=list)
     ciphers: list[TlsCipherFinding] = Field(default_factory=list)

@@ -230,3 +230,35 @@ def audit_api_command(
     if output_sarif:
         export_sarif_report(netspecter_report, output_sarif)
         console.print(f"[green][+] GitHub SARIF report saved to:[/green] {output_sarif}")
+
+
+@app.command("jwt")
+def audit_jwt_command(
+    token: Annotated[
+        str,
+        typer.Argument(
+            help="JSON Web Token string (eyJ...) or path to file containing token."
+        ),
+    ],
+    weak_secrets: Annotated[
+        list[str] | None,
+        typer.Option("--secret", "-s", help="Additional custom secret key candidates to test"),
+    ] = None,
+) -> None:
+    """Audit JSON Web Token (JWT) against RFC 7519, CVE-2015-9235, and weak key vulnerabilities."""
+    from pathlib import Path
+
+    from netspecter.web.jwt_audit import audit_jwt
+
+    print_banner()
+    raw_token = token.strip()
+    if Path(raw_token).is_file():
+        raw_token = Path(raw_token).read_text(encoding="utf-8").strip()
+
+    print_target_header("JWT Token Analysis", "Cryptographic & RFC Verification")
+
+    findings = audit_jwt(raw_token, weak_secrets=weak_secrets)
+    if findings:
+        render_findings_table(findings)
+    else:
+        console.print("[bold green]✔ No critical JWT vulnerabilities detected. Token follows security baseline standards.[/bold green]")

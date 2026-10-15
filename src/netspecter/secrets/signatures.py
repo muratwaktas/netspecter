@@ -197,6 +197,38 @@ SECRET_RULES: list[SecretRule] = [
         description="Twilio Account SID identifier found.",
         remediation="Review Twilio console access controls and ensure corresponding Auth Tokens are secured.",
     ),
+    SecretRule(
+        name="Hugging Face User Access Token",
+        category=SecretCategory.PAYMENT_SAAS,
+        severity=RiskSeverity.HIGH,
+        pattern=re.compile(r"\bhf_[a-zA-Z0-9]{34,}\b"),
+        description="Hugging Face API Access Token exposed. Can grant access to private models, datasets, and inference endpoints.",
+        remediation="Revoke the token in Hugging Face Account Settings > Access Tokens.",
+    ),
+    SecretRule(
+        name="SendGrid API Key",
+        category=SecretCategory.PAYMENT_SAAS,
+        severity=RiskSeverity.HIGH,
+        pattern=re.compile(r"\bSG\.[a-zA-Z0-9_-]{22}\.[a-zA-Z0-9_-]{43}\b"),
+        description="SendGrid Email API Key exposed. May allow unauthorized transactional email sending, spoofing, and spam propagation.",
+        remediation="Revoke the API key in the SendGrid Dashboard under Settings > API Keys.",
+    ),
+    SecretRule(
+        name="Mailgun API Key",
+        category=SecretCategory.PAYMENT_SAAS,
+        severity=RiskSeverity.HIGH,
+        pattern=re.compile(r"\bkey-[0-9a-zA-Z]{32}\b"),
+        description="Mailgun API Private Key discovered. Can permit unauthorized domain email dispatch and account management.",
+        remediation="Roll the primary and secondary API keys in the Mailgun Control Panel.",
+    ),
+    SecretRule(
+        name="Postman API Key",
+        category=SecretCategory.PAYMENT_SAAS,
+        severity=RiskSeverity.HIGH,
+        pattern=re.compile(r"\bPMAK-[0-9a-fA-F]{24}-[0-9a-fA-F]{34}\b"),
+        description="Postman API Key exposed. Enables read/write access to internal workspace collections and environment variables.",
+        remediation="Delete and regenerate the API key in Postman Account Settings > API Keys.",
+    ),
     # =========================================================================
     # 4. CRYPTOGRAPHIC PRIVATE KEYS
     # =========================================================================

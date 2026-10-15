@@ -3,9 +3,11 @@ Tests for Web Security, Headers, and Cookie Auditing.
 """
 
 import httpx
+import pytest
 
 from netspecter.core.models import RiskSeverity
 from netspecter.web.cookies import audit_cookies
+from netspecter.web.disclosure import audit_information_disclosure
 from netspecter.web.engine import detect_tech_stack
 from netspecter.web.headers import audit_security_headers
 
@@ -80,3 +82,28 @@ def test_detect_tech_stack():
     assert any("Apache" in t for t in tech)
     assert any("PHP" in t for t in tech)
     assert any("React" in t for t in tech)
+
+
+
+
+@pytest.mark.asyncio
+async def test_audit_information_disclosure_mock() -> None:
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        url_str = str(request.url)
+        if "/.git/HEAD" in url_str:
+            return httpx.Response(200, text="ref: refs/heads/main\n")
+        if "/.env.local" in url_str:
+            return httpx.Response(200, text="DATABASE_URL=postgres://...\nSECRET=xyz\n")
+        if "/swagger.json" in url_str:
+            return httpx.Response(200, text='{"swagger": "2.0", "paths": {}}')
+        return httpx.Response(404, text="Not Found")
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        findings = await audit_information_disclosure(client, "https://example.com")
+        assert len(findings) >= 3
+        titles = [f.title for f in findings]
+        assert any(".git/HEAD" in t for t in titles)
+        assert any(".env.local" in t for t in titles)
+        assert any("Swagger" in t for t in titles)
+

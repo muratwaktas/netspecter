@@ -335,7 +335,7 @@ def test_api_security_auditor_rules() -> None:
     # 1. API1:2023 - BOLA candidate on /users/{userId}
     assert any("API1:2023" in tag for tag in finding_tags)
     bola = next(f for f in report.findings if "API1:2023" in (f.owasp_tag or ""))
-    assert "userId" in bola.evidence
+    assert bola.evidence is not None and "userId" in bola.evidence
 
     # 2. API2:2023 - Broken Authentication on /unprotected/transfer
     assert any("API2:2023" in tag for tag in finding_tags)
@@ -355,7 +355,7 @@ def test_api_security_auditor_rules() -> None:
     # 3. API3:2023 - Mass Assignment (BOPLA) on /users/{userId} PUT
     assert any("API3:2023" in tag for tag in finding_tags)
     mass_assign = next(f for f in report.findings if "API3:2023" in (f.owasp_tag or ""))
-    assert "role" in mass_assign.evidence or "is_admin" in mass_assign.evidence
+    assert mass_assign.evidence is not None and ("role" in mass_assign.evidence or "is_admin" in mass_assign.evidence)
 
     # 4. API4:2023 - Missing pagination on collection /accounts
     assert any("API4:2023" in tag for tag in finding_tags)
@@ -369,11 +369,11 @@ def test_api_security_auditor_rules() -> None:
     # 5. API7:2023 - SSRF vector on /webhooks/register
     assert any("API7:2023" in tag for tag in finding_tags)
     ssrf = next(f for f in report.findings if "API7:2023" in (f.owasp_tag or ""))
-    assert "webhook_url" in ssrf.evidence
+    assert ssrf.evidence is not None and "webhook_url" in ssrf.evidence
 
     # 6. API8:2023 - Sensitive query parameter (auth_token in URL query)
     assert any("API8:2023" in tag for tag in finding_tags)
-    token_query = next(f for f in report.findings if "auth_token" in f.evidence)
+    token_query = next(f for f in report.findings if f.evidence and "auth_token" in f.evidence)
     assert token_query.severity == RiskSeverity.MEDIUM
 
     # 7. API9:2023 - Deprecated and Internal endpoint
@@ -424,7 +424,7 @@ async def test_api_live_prober_unauthenticated_leak() -> None:
     assert len(findings) == 1
     finding = findings[0]
     assert "Live Unauthenticated API Endpoint" in finding.title
-    assert "admin@financecorp.com" in finding.evidence
+    assert finding.evidence is not None and "admin@financecorp.com" in finding.evidence
     assert finding.cwe_id == "CWE-306"
 
 

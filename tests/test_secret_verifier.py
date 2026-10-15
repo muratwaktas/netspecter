@@ -98,7 +98,7 @@ def test_secret_finding_live_valid_elevation() -> None:
     web_f = finding.to_web_finding()
     assert "[VERIFIED LIVE]" in web_f.title
     assert web_f.severity == RiskSeverity.CRITICAL
-    assert "Live Verification:" in web_f.evidence
+    assert web_f.evidence is not None and "Live Verification:" in web_f.evidence
 
 
 # ==============================================================================

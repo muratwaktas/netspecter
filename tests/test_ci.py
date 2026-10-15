@@ -17,6 +17,7 @@ from netspecter.ci.models import (
     GateEvaluationResult,
     GatePolicy,
     PipelineAction,
+    PolicyViolation,
 )
 from netspecter.ci.precommit import (
     run_precommit_scan,
@@ -230,7 +231,7 @@ def test_evaluator_prohibited_cwe_triggers_violation():
 
     assert result.passed is False
     assert result.exit_code == 1
-    assert any("prohibited_cwe" in v.rule for v in result.violations)
+    assert any(v.rule is not None and "prohibited_cwe" in v.rule for v in result.violations)
 
 
 def test_evaluator_prohibited_open_ports():
@@ -253,7 +254,7 @@ def test_evaluator_prohibited_open_ports():
     result = evaluator.evaluate(report)
 
     assert result.passed is False
-    assert any("prohibited_port" in v.rule for v in result.violations)
+    assert any(v.rule is not None and "prohibited_port" in v.rule for v in result.violations)
 
 
 def test_evaluator_secrets_detection():
@@ -274,8 +275,6 @@ def test_evaluator_secrets_detection():
         secret_report=SecretScanReport(
             target="https://target.corp",
             findings=[secret],
-            total_findings=1,
-            critical_count=1,
         ),
     )
 
@@ -284,7 +283,7 @@ def test_evaluator_secrets_detection():
     result = evaluator.evaluate(report)
 
     assert result.passed is False
-    assert any("exposed_secret" in v.rule for v in result.violations)
+    assert any(v.rule is not None and "exposed_secret" in v.rule for v in result.violations)
 
 
 def test_evaluator_broken_tls():
@@ -312,7 +311,7 @@ def test_evaluator_broken_tls():
     result = evaluator.evaluate(report)
 
     assert result.passed is False
-    assert any("broken_tls" in v.rule for v in result.violations)
+    assert any(v.rule is not None and "broken_tls" in v.rule for v in result.violations)
 
 
 def test_evaluator_baseline_comparison_only_break_on_new():
@@ -399,15 +398,11 @@ def test_github_formatter_pr_comment_structure():
         high_count=2,
     )
     eval_result.violations.append(
-        type(
-            "DummyViolation",
-            (),
-            {
-                "rule": "max_critical",
-                "severity": RiskSeverity.CRITICAL,
-                "message": "Found 1 critical issue(s), limit is 0",
-            },
-        )()
+        PolicyViolation(
+            rule_name="max_critical",
+            severity=RiskSeverity.CRITICAL,
+            message="Found 1 critical issue(s), limit is 0",
+        )
     )
 
     formatter = GitHubFormatter()
@@ -427,15 +422,11 @@ def test_github_actions_annotations(capsys):
         exit_code=1,
     )
     eval_result.violations.append(
-        type(
-            "DummyViolation",
-            (),
-            {
-                "rule": "cwe_block",
-                "severity": RiskSeverity.CRITICAL,
-                "message": "CWE-89 is forbidden",
-            },
-        )()
+        PolicyViolation(
+            rule_name="cwe_block",
+            severity=RiskSeverity.CRITICAL,
+            message="CWE-89 is forbidden",
+        )
     )
 
     formatter = GitHubFormatter()

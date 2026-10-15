@@ -100,5 +100,5 @@ async def test_audit_waf_target_with_origin_leak():
         assert not report.detected
         leak_findings = [f for f in findings if "Origin Server Disclosed" in f.title]
         assert len(leak_findings) == 1
-        assert "198.51.100.55" in leak_findings[0].evidence
+        assert leak_findings[0].evidence is not None and "198.51.100.55" in leak_findings[0].evidence
         assert leak_findings[0].severity == RiskSeverity.MEDIUM

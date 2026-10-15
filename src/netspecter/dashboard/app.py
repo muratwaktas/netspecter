@@ -30,6 +30,7 @@ from netspecter.dashboard.models import (
 )
 from netspecter.dashboard.payload_routes import payload_router
 from netspecter.dashboard.proxy_routes import proxy_router
+from netspecter.dashboard.standards_routes import standards_router
 from netspecter.dashboard.storage import scan_storage
 from netspecter.exploit.attack_graph import AttackGraph
 from netspecter.reporting.executive import (
@@ -73,6 +74,7 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
     app.include_router(intruder_router)
     app.include_router(c2_router)
     app.include_router(payload_router)
+    app.include_router(standards_router)
 
     # -------------------------------------------------------------------------
     # REST API Endpoints
