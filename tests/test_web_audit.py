@@ -134,12 +134,6 @@ async def test_safe_probe_exception_resilience():
 @pytest.mark.asyncio
 async def test_audit_web_target_unreachable_fast_exit():
     """Verify that if an endpoint fails to connect, audit_web_target exits quickly with status_code=0."""
-    def _dead_handler(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectTimeout("Port closed or dropped")
-
-    dead_transport = httpx.MockTransport(_dead_handler)
-    # Using a non-existent port URL with mock transport inside engine
-    # We can test audit_web_target directly with low timeout
     rep = await audit_web_target(
         "http://nonexistent-host-999.invalid:9999",
         timeout=0.1,

@@ -58,7 +58,7 @@ async def test_audit_idor_numeric_stepping_detected():
     assert f.severity == RiskSeverity.HIGH
     assert f.cwe_id == "CWE-639"
     assert f.parameter == "id"
-    assert "id=101" in f.evidence
+    assert "id=101" in (f.evidence or "")
     assert "https://target.corp/api/account" in f.endpoint
 
 

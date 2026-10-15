@@ -69,7 +69,7 @@ async def test_audit_nosqli_error_based_detected():
     assert f.severity == RiskSeverity.HIGH
     assert f.cwe_id == "CWE-943"
     assert f.parameter == "user"
-    assert "MongoDB" in f.evidence
+    assert "MongoDB" in (f.evidence or "")
 
 
 @pytest.mark.asyncio
@@ -102,7 +102,7 @@ async def test_audit_nosqli_boolean_blind_detected():
     assert len(blind_findings) == 1
     f = blind_findings[0]
     assert f.parameter == "q"
-    assert "HTTP 404" in f.evidence
+    assert "HTTP 404" in (f.evidence or "")
 
 
 @pytest.mark.asyncio

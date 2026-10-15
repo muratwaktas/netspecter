@@ -211,7 +211,7 @@ async def audit_idor(
                 pass
 
         # Strategy C: HTTP Parameter Pollution (HPP) Array Bypass
-        hpp_url = f"{test_url}&{param_name}=0" if "?" in test_url else f"{test_url}?{param_name}=0"
+        hpp_url = f"{target_url}&{param_name}=0" if "?" in target_url else f"{target_url}?{param_name}=0"
         try:
             resp_hpp = await client.get(hpp_url)
             if _looks_like_valid_data(resp_hpp) and resp_hpp.status_code == 200 and resp_hpp.text != baseline_text:

@@ -60,6 +60,7 @@ async def test_audit_websocket_cswsh_detected():
     mock_client = AsyncMock(spec=httpx.AsyncClient)
 
     def side_effect(url, headers=None, **kwargs):
+        headers = headers or {}
         key = headers.get("Sec-WebSocket-Key", "")
         accept = compute_websocket_accept(key)
 
@@ -86,7 +87,7 @@ async def test_audit_websocket_cswsh_detected():
     f = cswsh_findings[0]
     assert f.severity == RiskSeverity.HIGH
     assert f.cwe_id == "CWE-1385"
-    assert "evil-attacker.corp" in f.evidence
+    assert "evil-attacker.corp" in (f.evidence or "")
     assert "https://target.corp/ws" in f.endpoint
 
 
@@ -96,6 +97,7 @@ async def test_audit_websocket_origin_enforced_safe():
     mock_client = AsyncMock(spec=httpx.AsyncClient)
 
     def side_effect(url, headers=None, **kwargs):
+        headers = headers or {}
         origin = headers.get("Origin", "")
         key = headers.get("Sec-WebSocket-Key", "")
         version = headers.get("Sec-WebSocket-Version", "")
@@ -136,6 +138,7 @@ async def test_audit_websocket_insecure_transport():
     mock_client = AsyncMock(spec=httpx.AsyncClient)
 
     def side_effect(url, headers=None, **kwargs):
+        headers = headers or {}
         key = headers.get("Sec-WebSocket-Key", "")
         origin = headers.get("Origin", "")
 
