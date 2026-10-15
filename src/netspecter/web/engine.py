@@ -177,6 +177,17 @@ async def audit_web_target(
             flat_params: dict[str, str] = {}
             if parsed_query:
                 flat_params = {k: v[0] for k, v in parsed_query.items() if v}
+            else:
+                # Heuristically extract controllable input parameters from DOM forms when URL query is absent
+                form_inputs = re.findall(r'<input[^>]+name=["\']([^"\']+)["\']', resp.text, re.IGNORECASE)
+                for inp_name in form_inputs:
+                    inp_clean = inp_name.strip()
+                    if inp_clean and not any(skip in inp_clean.lower() for skip in ["csrf", "token", "__", "submit", "btn"]):
+                        flat_params[inp_clean] = "1"
+                        if len(flat_params) >= 5:
+                            break
+
+            if flat_params:
                 ssrf_findings = audit_ssrf_parameters(target_url, flat_params)
                 findings.extend(ssrf_findings)
 

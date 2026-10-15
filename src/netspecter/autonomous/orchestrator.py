@@ -38,6 +38,7 @@ from netspecter.templates.runner import TemplateEngine
 from netspecter.waf.engine import audit_waf_target
 from netspecter.waf.mutator import WafPayloadMutator
 from netspecter.web.disclosure import audit_information_disclosure
+from netspecter.web.engine import audit_web_target
 
 logger = logging.getLogger("netspecter.autonomous.orchestrator")
 
@@ -322,6 +323,19 @@ class AutonomousOrchestrator:
                 context.disclosed_files = disclosed_paths
             except Exception as e:
                 logger.debug("Disclosure audit error on %s: %s", context.primary_web_url, e)
+
+            # Deep Web Security & Injection Audit (Headers, CORS, XSS, SQLi, CMDi, LFI, SSTI, JWT)
+            try:
+                web_rep = await audit_web_target(
+                    context.primary_web_url,
+                    timeout=timeout,
+                )
+                report.web_audits.append(web_rep)
+                for f in web_rep.findings:
+                    context.all_findings.append(f)
+                    self._notify_finding(f)
+            except Exception as e:
+                logger.debug("Deep web audit error on %s: %s", context.primary_web_url, e)
 
             # Technology Stack Evaluation
             tech_decisions = self.decision_engine.evaluate_tech_stack_and_crawl(

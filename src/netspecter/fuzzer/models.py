@@ -21,6 +21,7 @@ class InjectionType(StrEnum):
     SQLI = "sqli"
     XSS = "xss"
     LFI = "lfi"
+    CMDI = "cmdi"
     OPEN_REDIRECT = "open_redirect"
     SSRF = "ssrf"
 
@@ -65,6 +66,11 @@ class VulnerabilityProof(BaseModel):
                 "CWE-22",
                 "Path Traversal / Local File Inclusion (LFI)",
             ),
+            InjectionType.CMDI: (
+                "A03:2021-Injection",
+                "CWE-78",
+                "OS Command Injection (CMDi)",
+            ),
             InjectionType.OPEN_REDIRECT: (
                 "A01:2021-Broken Access Control",
                 "CWE-601",
@@ -94,6 +100,10 @@ class VulnerabilityProof(BaseModel):
             InjectionType.LFI: (
                 "Validate input filenames against a strict allowlist. Avoid direct filesystem path concatenation, "
                 "and resolve canonical absolute paths ensuring they remain confined to the base document directory."
+            ),
+            InjectionType.CMDI: (
+                "Avoid invoking shell interpreters or system commands with user-supplied arguments. "
+                "Use safe platform APIs or parameter arrays without shell evaluation (e.g. subprocess with shell=False)."
             ),
             InjectionType.OPEN_REDIRECT: (
                 "Validate target redirect URLs against an internal allowlist of approved domains. "

@@ -237,6 +237,59 @@ async def test_fuzz_post_form_injection():
         assert "SQLite" in proof.evidence
 
 
+@pytest.mark.asyncio
+async def test_fuzz_cmdi_detection():
+    """Verify active OS command injection detection via arithmetic shell evaluation."""
+    from urllib.parse import unquote_plus
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url_decoded = unquote_plus(str(request.url))
+        if "1160" in url_decoded or "731+429" in url_decoded:
+            return httpx.Response(200, text="Execution result:\n1160\nProcess finished.")
+        return httpx.Response(200, text="Ping gateway: 0 packets lost.")
+
+    transport = httpx.MockTransport(handler)
+    engine = AsyncFuzzEngine(
+        target_url="https://vuln-network.test/diagnostics?cmd=ping",
+        enabled_modules=[InjectionType.CMDI],
+        transport=transport,
+    )
+
+    report = await engine.run()
+    assert len(report.vulnerabilities_found) == 1
+    proof = report.vulnerabilities_found[0]
+    assert proof.vuln_type == InjectionType.CMDI
+    assert proof.parameter == "cmd"
+    assert proof.severity == RiskSeverity.CRITICAL
+    assert len(report.findings) == 1
+    assert "OS Command Injection (CMDi)" in report.findings[0].title
+
+
+@pytest.mark.asyncio
+async def test_fuzz_sqli_ibm_db2_detection():
+    """Verify active SQL injection detection with IBM DB2 syntax error signature."""
+    from urllib.parse import unquote_plus
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url_decoded = unquote_plus(str(request.url))
+        if "'" in url_decoded:
+            return httpx.Response(500, text="[IBM][CLI Driver][DB2/LINUXX8664] SQLSTATE=42601 A character, token, or clause is invalid.")
+        return httpx.Response(200, text="Valid record found.")
+
+    transport = httpx.MockTransport(handler)
+    engine = AsyncFuzzEngine(
+        target_url="https://vuln-bank.test/account?id=10",
+        enabled_modules=[InjectionType.SQLI],
+        transport=transport,
+    )
+
+    report = await engine.run()
+    assert len(report.vulnerabilities_found) == 1
+    proof = report.vulnerabilities_found[0]
+    assert proof.vuln_type == InjectionType.SQLI
+    assert "IBM DB2" in proof.evidence
+
+
 def test_cli_fuzz_command_help():
     """Verify CLI fuzz command options and help flags."""
     runner = CliRunner()

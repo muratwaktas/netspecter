@@ -200,6 +200,10 @@ class AttackGraphBuilder:
                     "category": finding.category,
                     "cwe": finding.cwe_id,
                     "description": finding.description,
+                    "parameter": getattr(finding, "parameter", None),
+                    "endpoint": finding.endpoint,
+                    "evidence": getattr(finding, "evidence", None),
+                    "owasp_tag": getattr(finding, "owasp_tag", None),
                 },
             )
             # Edge from root or finding url/port
@@ -213,6 +217,24 @@ class AttackGraphBuilder:
                 )
                 if matching_nodes:
                     parent_id = matching_nodes[0]
+                else:
+                    try:
+                        from urllib.parse import urlparse
+
+                        parsed_ep = urlparse(finding.endpoint)
+                        if parsed_ep.netloc:
+                            ep_host = parsed_ep.netloc.split(":")[0].lower()
+                            if ep_host not in self.nodes:
+                                self.add_node(
+                                    node_id=ep_host,
+                                    label=ep_host,
+                                    node_type=AssetType.SUBDOMAIN if ep_host != apex else AssetType.DOMAIN,
+                                    risk_level=finding.severity,
+                                )
+                                self.add_edge(root_node.id, ep_host, "HOSTS_ENDPOINT")
+                            parent_id = ep_host
+                    except Exception:
+                        pass
             self.add_edge(parent_id, vuln_id, "HAS_VULNERABILITY")
 
         # Analyze critical attack paths

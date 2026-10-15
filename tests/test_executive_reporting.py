@@ -280,3 +280,46 @@ def test_dashboard_executive_export_api(tmp_path: Path):
     data = resp_exec_json.json()
     assert data["target"] == "corp.fintech-cloud.internal"
     assert "posture_score" in data
+
+
+def test_dossiers_enterprise_vulnerabilities():
+    """Verify dossier reproduction and remediation generation across enterprise vulnerabilities."""
+    report = NetSpecterReport(target="api.enterprise.corp", scan_type="web")
+    f_lfi = WebFinding(
+        category="Path Traversal",
+        title="Local File Inclusion in doc Parameter",
+        severity=RiskSeverity.CRITICAL,
+        endpoint="https://api.enterprise.corp/view",
+        parameter="doc",
+        remediation="Validate canonical path within base directory.",
+    )
+    f_cmdi = WebFinding(
+        category="Command Injection",
+        title="OS Shell Injection in host Parameter",
+        severity=RiskSeverity.CRITICAL,
+        endpoint="https://api.enterprise.corp/net",
+        parameter="host",
+        remediation="Avoid shell=True and pass argument list.",
+    )
+    f_jwt = WebFinding(
+        category="Broken Authentication",
+        title="Insecure JWT Token Missing Signature",
+        severity=RiskSeverity.HIGH,
+        endpoint="https://api.enterprise.corp/auth",
+    )
+    report.all_findings = [f_lfi, f_cmdi, f_jwt]
+    dossiers = ExecutiveReportGenerator.build_finding_dossiers(report)
+
+    d_lfi = next(d for d in dossiers if "Local File Inclusion" in d.title)
+    assert "doc=" in d_lfi.curl_command
+    assert "etc/passwd" in d_lfi.curl_command
+    assert "Canonical Absolute Path" in d_lfi.remediation_code_snippet
+
+    d_cmdi = next(d for d in dossiers if "OS Shell Injection" in d.title)
+    assert "host=" in d_cmdi.curl_command
+    assert ";id;#" in d_cmdi.curl_command
+    assert "subprocess" in d_cmdi.remediation_code_snippet
+
+    d_jwt = next(d for d in dossiers if "JWT" in d.title)
+    assert "Bearer" in d_jwt.curl_command
+    assert "RS256" in d_jwt.remediation_code_snippet

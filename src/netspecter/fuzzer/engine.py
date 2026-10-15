@@ -22,6 +22,8 @@ from netspecter.fuzzer.models import (
     VulnerabilityProof,
 )
 from netspecter.fuzzer.signatures import (
+    CMDI_PATTERNS,
+    CMDI_PAYLOADS,
     LFI_ERROR_PATTERNS,
     LFI_PAYLOADS,
     OPEN_REDIRECT_PAYLOADS,
@@ -348,6 +350,41 @@ class AsyncFuzzEngine:
                     )
         return None
 
+    async def _test_cmdi(
+        self, client: httpx.AsyncClient, target: InjectionTarget
+    ) -> VulnerabilityProof | None:
+        """Probe parameter for OS Command Injection."""
+        p_name_lower = target.param_name.lower()
+        is_candidate = any(kw in p_name_lower for kw in SENSITIVE_PARAMETER_KEYWORDS["cmdi"])
+        if not is_candidate:
+            return None
+
+        for payload in CMDI_PAYLOADS:
+            method, url, _, data = self._build_fuzzed_request(target, payload)
+            resp = await self._send_probe(client, method, url, data=data)
+            if not resp:
+                continue
+
+            resp_text = resp.text
+            for pat in CMDI_PATTERNS:
+                m = pat.search(resp_text)
+                if m:
+                    logger.warning(
+                        f"CMDi detected on {target.url} parameter '{target.param_name}'"
+                    )
+                    return VulnerabilityProof(
+                        vuln_type=InjectionType.CMDI,
+                        target_url=target.url,
+                        parameter=target.param_name,
+                        payload_sent=payload,
+                        evidence=f"OS shell execution indicator matched: '{m.group(0)}'",
+                        severity=RiskSeverity.CRITICAL,
+                        confidence="CONFIRMED",
+                        http_method=method,
+                        status_code=resp.status_code,
+                    )
+        return None
+
     async def _audit_target_parameter(
         self,
         client: httpx.AsyncClient,
@@ -376,7 +413,13 @@ class AsyncFuzzEngine:
                 if lfi_proof:
                     proofs.append(lfi_proof)
 
-            # 4. Open Redirect
+            # 4. OS Command Injection (CMDi)
+            if InjectionType.CMDI in self.enabled_modules:
+                cmdi_proof = await self._test_cmdi(client, target)
+                if cmdi_proof:
+                    proofs.append(cmdi_proof)
+
+            # 5. Open Redirect
             if InjectionType.OPEN_REDIRECT in self.enabled_modules:
                 redir_proof = await self._test_open_redirect(client, target)
                 if redir_proof:

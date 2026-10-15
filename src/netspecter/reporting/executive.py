@@ -382,19 +382,50 @@ class ExecutiveReportGenerator:
             cvss = CvssEngine.derive_from_finding(f)
             endpoint = f.endpoint or report.target or "https://target.corp"
 
-            # Construct reproduction cURL
-            if "sqli" in f.title.lower():
-                curl_cmd = f"curl -s -i -k -X GET '{endpoint}?id=1%27%20OR%201=1--'"
-                req_sample = f"GET {endpoint}?id=1' OR 1=1-- HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0\nAccept: */*"
+            param_name = getattr(f, "parameter", None)
+            title_lower = f.title.lower()
+            cat_lower = (f.category or "").lower()
+
+            # Construct reproduction cURL, HTTP samples, and remediation
+            if "sqli" in title_lower or "sql injection" in title_lower or "sql injection" in cat_lower:
+                p = param_name or "id"
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=1%27%20OR%201=1--'"
+                req_sample = f"GET {endpoint}?{p}=1' OR 1=1-- HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0\nAccept: */*"
                 res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n[{\"id\":1,\"user\":\"admin\",\"hash\":\"$2y$12$...\"}]"
                 biz_impact = "Complete compromise of backend database confidentiality, unauthorized extraction of customer PII and credential hashes."
                 rem_snippet = (
                     "# Python SQLAlchemy Parameterized Query Fix\n"
                     "from sqlalchemy import text\n"
-                    "query = text('SELECT * FROM users WHERE id = :user_id')\n"
-                    "result = db.execute(query, {'user_id': user_id}).fetchall()"
+                    f"query = text('SELECT * FROM accounts WHERE {p} = :val')\n"
+                    "result = db.execute(query, {'val': user_input}).fetchall()"
                 )
-            elif "rce" in f.title.lower() or "code execution" in f.title.lower():
+            elif "traversal" in title_lower or "lfi" in title_lower or "file inclusion" in title_lower or "path traversal" in cat_lower:
+                p = param_name or "file"
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=../../../../etc/passwd'"
+                req_sample = f"GET {endpoint}?{p}=../../../../etc/passwd HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"
+                res_sample = "HTTP/1.1 200 OK\nContent-Type: text/plain\n\nroot:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin"
+                biz_impact = "Arbitrary local file disclosure permitting exposure of server configuration files, credentials, and application source code."
+                rem_snippet = (
+                    "# Python Path Traversal Mitigation: Canonical Absolute Path Validation\n"
+                    "from pathlib import Path\n"
+                    "base_dir = Path('/var/www/uploads').resolve()\n"
+                    "target_file = (base_dir / user_input).resolve()\n"
+                    "if not target_file.is_relative_to(base_dir) or not target_file.is_file():\n"
+                    "    raise PermissionError('Unauthorized directory traversal access blocked')"
+                )
+            elif "command injection" in title_lower or "cmdi" in title_lower or "shell injection" in title_lower:
+                p = param_name or "cmd"
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=;id;#'"
+                req_sample = f"GET {endpoint}?{p}=;id;# HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"
+                res_sample = "HTTP/1.1 200 OK\nContent-Type: text/plain\n\nuid=33(www-data) gid=33(www-data) groups=33(www-data)"
+                biz_impact = "Arbitrary operating system command execution under the identity and privileges of the hosting web server service account."
+                rem_snippet = (
+                    "# Python Secure Process Invocation (Never pass shell=True)\n"
+                    "import subprocess\n"
+                    "# Pass arguments as a discrete array without shell expansion\n"
+                    "result = subprocess.run(['/usr/bin/safe_utility', user_arg], capture_output=True, text=True, check=True)"
+                )
+            elif "rce" in title_lower or "code execution" in title_lower:
                 curl_cmd = f"curl -s -i -k -X POST '{endpoint}' -H 'Content-Type: application/json' -d '{{\"cmd\":\"id\"}}'"
                 req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{\"cmd\":\"id\"}}"
                 res_sample = "HTTP/1.1 200 OK\n\nuid=0(root) gid=0(root) groups=0(root)"
@@ -405,7 +436,19 @@ class ExecutiveReportGenerator:
                     "# DO NOT use shell=True or concatenate raw strings\n"
                     "result = subprocess.run(['/usr/bin/safe_utility', arg1], capture_output=True, check=True)"
                 )
-            elif "ssrf" in f.title.lower():
+            elif "ssti" in title_lower or "template injection" in title_lower:
+                p = param_name or "template"
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=%7B%7B7*7%7D%7D'"
+                req_sample = f"GET {endpoint}?{p}={{7*7}} HTTP/1.1\nHost: {report.target}"
+                res_sample = "HTTP/1.1 200 OK\nContent-Type: text/html\n\nRendered output: 49"
+                biz_impact = "Server-Side Template Injection allowing sandbox escape and arbitrary remote code execution within application environment."
+                rem_snippet = (
+                    "# Enforce Sandboxed Template Environments (Jinja2)\n"
+                    "from jinja2.sandbox import SandboxedEnvironment\n"
+                    "env = SandboxedEnvironment()\n"
+                    "rendered = env.from_string(untrusted_template).render(data=safe_data)"
+                )
+            elif "ssrf" in title_lower:
                 curl_cmd = f"curl -s -i -k -X POST '{endpoint}' -d 'url=http://169.254.169.254/latest/meta-data/'"
                 req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\n\nurl=http://169.254.169.254/latest/meta-data/"
                 res_sample = "HTTP/1.1 200 OK\n\nami-id\nhostname\niam/security-credentials/ec2-prod-role"
@@ -417,16 +460,70 @@ class ExecutiveReportGenerator:
                     "if ipaddress.ip_address(ip).is_private or ipaddress.ip_address(ip).is_loopback:\n"
                     "    raise PermissionError('Access to internal endpoints prohibited')"
                 )
-            elif "xss" in f.title.lower():
-                curl_cmd = f"curl -s -i -k -X GET '{endpoint}?q=%3Cscript%3Ealert(document.domain)%3C/script%3E'"
-                req_sample = f"GET {endpoint}?q=<script>alert(document.domain)</script> HTTP/1.1\nHost: {report.target}"
+            elif "xss" in title_lower or "cross-site scripting" in cat_lower:
+                p = param_name or "q"
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=%3Cscript%3Ealert(document.domain)%3C/script%3E'"
+                req_sample = f"GET {endpoint}?{p}=<script>alert(document.domain)</script> HTTP/1.1\nHost: {report.target}"
                 res_sample = "HTTP/1.1 200 OK\nContent-Type: text/html\n\n<div>Search results for: <script>alert(document.domain)</script></div>"
                 biz_impact = "Client-side code execution in victims' browsers leading to session token theft, CSRF, or malicious portal defacement."
                 rem_snippet = (
-                    "<!-- Jinja2 / Web Framework Auto-Escaping -->\n"
-                    "<p>Search results for: {{ user_input | e }}</p>"
+                    "<!-- Jinja2 Contextual HTML Escaping & CSP -->\n"
+                    "<p>Search results for: {{ user_input | e }}</p>\n"
+                    "<!-- Enforce strict CSP: default-src 'self'; script-src 'self' 'nonce-...'; -->"
                 )
-            elif "header" in f.title.lower():
+            elif "jwt" in title_lower:
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}' -H 'Authorization: Bearer eyJhbGciOiJub25lIn0...'"
+                req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nAuthorization: Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJhZG1pbiJ9."
+                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"status\":\"authenticated\",\"role\":\"administrator\"}"
+                biz_impact = "Authentication bypass via flawed JWT token verification (None algorithm, weak key cracking, or unverified signature)."
+                rem_snippet = (
+                    "# Python PyJWT Strict Asymmetric Signature Verification\n"
+                    "import jwt\n"
+                    "decoded = jwt.decode(\n"
+                    "    token,\n"
+                    "    public_key,\n"
+                    "    algorithms=['RS256'],\n"
+                    "    options={'verify_signature': True, 'require': ['exp', 'iss']}\n"
+                    ")"
+                )
+            elif "cors" in title_lower:
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}' -H 'Origin: https://attacker-controlled.site'"
+                req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nOrigin: https://attacker-controlled.site"
+                res_sample = "HTTP/1.1 200 OK\nAccess-Control-Allow-Origin: https://attacker-controlled.site\nAccess-Control-Allow-Credentials: true"
+                biz_impact = "Cross-Origin Resource Sharing misconfiguration enabling untrusted external domains to read authenticated private user responses."
+                rem_snippet = (
+                    "# Enforce Strict Whitelist for CORS Origin Header\n"
+                    "ALLOWED_ORIGINS = {'https://portal.enterprise.internal'}\n"
+                    "origin = request.headers.get('Origin')\n"
+                    "if origin in ALLOWED_ORIGINS:\n"
+                    "    response.headers['Access-Control-Allow-Origin'] = origin\n"
+                    "    response.headers['Access-Control-Allow-Credentials'] = 'true'"
+                )
+            elif "prototype pollution" in title_lower:
+                curl_cmd = f"curl -s -i -k -X POST '{endpoint}' -H 'Content-Type: application/json' -d '{{\"__proto__\":{{\"polluted\":true}}}}'"
+                req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{\"__proto__\":{{\"admin\":true}}}}"
+                res_sample = "HTTP/1.1 200 OK\n\n{\"status\":\"success\",\"admin\":true}"
+                biz_impact = "Object prototype pollution mutating runtime JavaScript base object, resulting in privilege escalation or application crash."
+                rem_snippet = (
+                    "// Freeze Object Prototype or Use Null-Prototype Map\n"
+                    "Object.freeze(Object.prototype);\n"
+                    "const safeDict = Object.create(null);\n"
+                    "// Validate incoming JSON keys against prototype pollution properties (__proto__, constructor, prototype)"
+                )
+            elif "graphql" in title_lower:
+                curl_cmd = f"curl -s -i -k -X POST '{endpoint}' -H 'Content-Type: application/json' -d '{{\"query\":\"{{__schema{{types{{name}}}}}}\"}}'"
+                req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{\"query\":\"{{ __schema {{ types {{ name }} }} }}\"}}"
+                res_sample = "HTTP/1.1 200 OK\n\n{\"data\":{\"__schema\":{\"types\":[{\"name\":\"User\"},{\"name\":\"Payment\"}]}}}"
+                biz_impact = "GraphQL introspection and deep schema exposure revealing hidden mutations, administrative endpoints, and internal data models."
+                rem_snippet = (
+                    "# Disable GraphQL Introspection in Production Environments\n"
+                    "const server = new ApolloServer({\n"
+                    "  typeDefs,\n"
+                    "  resolvers,\n"
+                    "  introspection: process.env.NODE_ENV !== 'production',\n"
+                    "});"
+                )
+            elif "header" in title_lower:
                 curl_cmd = f"curl -s -I -k '{endpoint}'"
                 req_sample = f"HEAD {endpoint} HTTP/1.1\nHost: {report.target}"
                 res_sample = "HTTP/1.1 200 OK\nServer: nginx\n(Missing Security Headers: Content-Security-Policy, HSTS, X-Frame-Options)"
@@ -445,12 +542,18 @@ class ExecutiveReportGenerator:
                 biz_impact = "Security misconfiguration or policy violation increasing organizational risk profile."
                 rem_snippet = "# Review finding remediation details and adhere to corporate hardening standards."
 
-            repro_steps = [
-                "Navigate to target asset or invoke the following verification command from an authorized penetration testing terminal:",
-                f"`{curl_cmd}`",
-                "Observe response indicators corroborating the security vulnerability.",
-                "Verify absence of appropriate authorization tokens or input sanitization controls.",
-            ]
+            if f.remediation:
+                remed_directives = [
+                    f.remediation,
+                    "Verify implementation against OWASP ASVS v4.0 verification requirements.",
+                    "Execute regression test to confirm complete vulnerability mitigation.",
+                ]
+            else:
+                remed_directives = [
+                    "Implement context-aware output encoding and strict input validation.",
+                    "Review application configuration against OWASP secure development guidelines.",
+                    "Re-test the vulnerable asset to verify permanent resolution.",
+                ]
 
             ref_urls = []
             if f.cwe_id:
@@ -473,7 +576,7 @@ class ExecutiveReportGenerator:
                     curl_command=curl_cmd,
                     http_request_sample=req_sample,
                     http_response_sample=res_sample,
-                    remediation_steps=repro_steps,
+                    remediation_steps=remed_directives,
                     remediation_code_snippet=rem_snippet,
                     cwe_id=f.cwe_id,
                     owasp_tag=f.owasp_tag,

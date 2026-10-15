@@ -314,6 +314,8 @@ def test_attack_graph_builder_and_critical_paths():
     assert "198.51.100.10" in node_ids
     assert "198.51.100.10:5432" in node_ids
     assert "vuln:0" in node_ids
+    vuln_node = next(n for n in graph.nodes if n.id == "vuln:0")
+    assert vuln_node.properties.get("endpoint") == "http://198.51.100.10:5432"
 
     # 2. Critical path check
     assert len(graph.critical_paths) > 0
