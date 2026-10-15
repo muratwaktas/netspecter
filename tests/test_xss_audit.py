@@ -113,3 +113,36 @@ async def test_audit_xss_coordinator() -> None:
         )
         assert len(findings) >= 1
         assert any("DOM-Based" in f.title for f in findings)
+
+
+def test_detect_insecure_postmessage() -> None:
+    html = """
+    <html>
+      <head><title>Messaging</title></head>
+      <body>
+        <script>
+          window.addEventListener('message', function(e) {
+            eval(e.data);
+          });
+        </script>
+      </body>
+    </html>
+    """
+    findings = detect_dom_xss(html, "https://example.com/msg")
+    assert len(findings) >= 1
+    assert any("postMessage" in f.title for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_audit_javascript_pseudoprotocol() -> None:
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        from urllib.parse import parse_qs, urlparse
+
+        qs = parse_qs(urlparse(str(request.url)).query)
+        redir = qs.get("redirect", [""])[0]
+        return httpx.Response(200, text=f"<a href='{redir}'>Click to continue</a>")
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        findings = await audit_reflected_xss(client, "https://example.com/auth?redirect=home")
+        assert any("Pseudoprotocol" in f.title for f in findings)

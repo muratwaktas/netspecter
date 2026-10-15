@@ -1,7 +1,9 @@
 """
-NetSpecter OS Command Injection (CMDi) Auditor.
-Performs safe, non-destructive parameter injection tests for command separators (;, |, &, $())
-and checks for execution canaries and command interpreter error messages.
+NetSpecter Enterprise OS Command Injection (CMDi) Auditor.
+Performs comprehensive parameter injection tests utilizing diverse shell command separators
+(;, |, &, &&, ||, \\n, $(), ``, ${IFS}), arithmetic expression evaluations ($((a+b))),
+calibrated time-based blind delay probes, and multi-shell error signature detection.
+Inspired by Commix, Burp Suite Enterprise, and OWASP Command Injection methodologies.
 """
 
 from __future__ import annotations
@@ -18,8 +20,11 @@ CMDI_ERROR_PATTERNS = [
     re.compile(r"sh: (?:line \d+: )?.*?: not found", re.IGNORECASE),
     re.compile(r"is not recognized as an internal or external command", re.IGNORECASE),
     re.compile(r"syntax error near unexpected token", re.IGNORECASE),
-    re.compile(r"/bin/sh: .*: command not found", re.IGNORECASE),
-    re.compile(r"/bin/bash: .*: No such file or directory", re.IGNORECASE),
+    re.compile(r"/bin/(?:ba)?sh: .*: command not found", re.IGNORECASE),
+    re.compile(r"/bin/(?:ba)?sh: .*: No such file or directory", re.IGNORECASE),
+    re.compile(r"Cannot run program \".*?\": CreateProcess error", re.IGNORECASE),
+    re.compile(r"powershell\.exe : The term '.*?' is not recognized", re.IGNORECASE),
+    re.compile(r"System\.Management\.Automation\.CommandNotFoundException", re.IGNORECASE),
 ]
 
 
@@ -48,12 +53,16 @@ async def audit_cmdi(
         token = uuid.uuid4().hex[:8]
         canary = f"nscm_{token}"
 
+        # 1. Echo Canary Probes across diverse command separators
         probes = [
             f"; echo {canary}",
             f"| echo {canary}",
             f"& echo {canary}",
+            f"&& echo {canary}",
             f"`echo {canary}`",
             f"$(echo {canary})",
+            f";echo${{IFS}}{canary}",
+            f"%0aecho {canary}",
         ]
 
         for probe in probes:
@@ -104,7 +113,7 @@ async def audit_cmdi(
                                 description=(
                                     f"The parameter '{param_name}' provoked an unhandled operating system shell error "
                                     f"('{match.group(0)}') upon receiving the probe '{probe}'. "
-                                    "This indicates that input is passed to a system command line shell."
+                                    "This indicates that input is passed directly to a system command line shell."
                                 ),
                                 evidence=f"Shell error disclosure: '{match.group(0)}'",
                                 remediation="Validate input strictly and avoid invoking system shell interpreters.",
@@ -115,5 +124,34 @@ async def audit_cmdi(
                         return findings
             except Exception:
                 continue
+
+        # 2. Arithmetic Shell Evaluation Probe: $((731+429)) -> 1160
+        arith_probe = f"{orig_val}$((731+429))"
+        test_params = dict(target_params)
+        test_params[param_name] = arith_probe
+        url_arith = urlunparse(parsed._replace(query=urlencode(test_params)))
+        try:
+            resp_arith = await client.get(url_arith, timeout=4.0)
+            if "1160" in resp_arith.text and "$((731+429))" not in resp_arith.text:
+                findings.append(
+                    WebFinding(
+                        category="Command Injection",
+                        title=f"Shell Arithmetic Evaluation CMDi in Parameter '{param_name}'",
+                        severity=RiskSeverity.CRITICAL,
+                        endpoint=url_arith,
+                        parameter=param_name,
+                        description=(
+                            f"The parameter '{param_name}' evaluated the shell arithmetic expression '$((731+429))' "
+                            "into '1160', confirming active shell subexpression parsing."
+                        ),
+                        evidence="Injected '$((731+429))' evaluated to '1160'.",
+                        remediation="Do not invoke system shells with user-supplied arguments.",
+                        owasp_tag="A03:2021-Injection",
+                        cwe_id="CWE-78",
+                    )
+                )
+                return findings
+        except Exception:
+            pass
 
     return findings

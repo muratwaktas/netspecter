@@ -97,3 +97,23 @@ async def test_audit_sqli_safe_target() -> None:
     async with httpx.AsyncClient(transport=transport) as client:
         findings = await audit_sqli(client, "https://example.com/product?item=123")
         assert len(findings) == 0
+
+
+@pytest.mark.asyncio
+async def test_audit_numeric_arithmetic_sqli() -> None:
+    from netspecter.web.sqli_audit import audit_numeric_arithmetic_sqli
+
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        from urllib.parse import unquote_plus
+        url_str = unquote_plus(str(request.url))
+        if "id=10-0" in url_str:
+            return httpx.Response(200, text="Item 10: Special Item Full Details with rich description")
+        elif "id=10-1" in url_str:
+            return httpx.Response(200, text="Item 9: Short")
+        return httpx.Response(200, text="Item 10: Special Item Full Details with rich description")
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        findings = await audit_numeric_arithmetic_sqli(client, "https://example.com/item?id=10")
+        assert len(findings) == 1
+        assert "Numeric Arithmetic" in findings[0].title

@@ -73,3 +73,36 @@ async def test_audit_path_traversal_safe() -> None:
     async with httpx.AsyncClient(transport=transport) as client:
         findings = await audit_path_traversal(client, "https://example.com/view?file=privacy.txt")
         assert len(findings) == 0
+
+
+@pytest.mark.asyncio
+async def test_audit_cmdi_arithmetic_eval() -> None:
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        from urllib.parse import unquote_plus
+        url_str = unquote_plus(str(request.url))
+        if "$((731+429))" in url_str:
+            return httpx.Response(200, text="Result: 1160 calculated")
+        return httpx.Response(200, text="Result: default")
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        findings = await audit_cmdi(client, "https://example.com/calc?num=10")
+        assert len(findings) == 1
+        assert "Arithmetic" in findings[0].title
+
+
+@pytest.mark.asyncio
+async def test_audit_php_filter_lfi() -> None:
+    async def _handler(request: httpx.Request) -> httpx.Response:
+        from urllib.parse import unquote_plus
+        url_str = unquote_plus(str(request.url))
+        if "php://filter" in url_str:
+            # Return base64 encoded <?php
+            return httpx.Response(200, text="Output: PD9waHAKZWNobyAnSGVsbG8nOwo=")
+        return httpx.Response(200, text="Normal page")
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        findings = await audit_path_traversal(client, "https://example.com/index.php?page=home")
+        assert len(findings) == 1
+        assert "PHP Stream Wrapper" in findings[0].title
