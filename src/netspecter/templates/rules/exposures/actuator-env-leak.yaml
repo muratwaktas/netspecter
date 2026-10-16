@@ -1,0 +1,36 @@
+id: actuator-env-leak
+info:
+  name: Spring Boot Actuator Environment & Secret Keys Leak
+  author: NetSpecter Security Suite
+  severity: HIGH
+  description: |
+    Spring Boot Actuator '/env' or '/actuator/env' endpoint is publicly exposed,
+    leaking environment variables, active profiles, and database configuration properties.
+  reference:
+    - https://docs.spring.io/spring-boot/docs/current/actuator-api/htmlsingle/#env
+  tags:
+    - exposure
+    - actuator
+    - spring
+    - config
+  classification:
+    cwe-id: CWE-200
+  remediation: Restrict access to management.endpoints.web.exposure.include to 'health,info' only.
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/actuator/env"
+      - "{{BaseURL}}/env"
+
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "propertySources"
+          - "activeProfiles"
+      - type: status
+        status:
+          - 200

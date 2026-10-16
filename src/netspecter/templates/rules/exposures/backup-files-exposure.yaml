@@ -1,0 +1,40 @@
+id: backup-files-exposure
+info:
+  name: Sensitive Backup & Archive Files Exposure
+  author: NetSpecter Security Suite
+  severity: HIGH
+  description: |
+    Detects public exposure of database dumps, site source code archives, and temporary backup files
+    (e.g., .zip, .tar.gz, .sql, .bak) left inadvertently in web root directories.
+  tags:
+    - exposure
+    - backup
+    - archive
+    - database
+  classification:
+    cwe-id: CWE-530
+  remediation: Remove backup files from public web root and enforce restrictive file extension rules.
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/backup.zip"
+      - "{{BaseURL}}/backup.sql"
+      - "{{BaseURL}}/dump.sql"
+      - "{{BaseURL}}/database.sql"
+      - "{{BaseURL}}/site.tar.gz"
+      - "{{BaseURL}}/db.sql"
+
+    stop-at-first-match: true
+    matchers-condition: or
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "INSERT INTO"
+          - "CREATE TABLE"
+          - "MySQL dump"
+          - "PostgreSQL database dump"
+      - type: dsl
+        dsl:
+          - 'status_code == 200 && (contains(content_type, "application/zip") || contains(content_type, "application/x-gzip"))'
