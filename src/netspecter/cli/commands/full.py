@@ -46,6 +46,7 @@ from netspecter.cli.ui import (
     render_findings_table,
     render_fuzz_results_table,
     render_ports_table,
+    render_ransomware_table,
     render_remediation_bundle_table,
     render_secrets_table,
     render_takeover_findings_table,
@@ -55,6 +56,8 @@ from netspecter.cli.ui import (
     render_tls_ciphers_table,
     render_waf_table,
 )
+from netspecter.intel.ransomware import RansomwareThreatEngine
+
 from netspecter.cloud.engine import AsyncCloudAuditor
 from netspecter.core.models import NetSpecterReport
 from netspecter.crawler.engine import AsyncCrawlerEngine
@@ -613,14 +616,30 @@ def run_full_pipeline_command(
     except Exception:
         pass
 
-    # 13. Summarize and render findings
+    # 13. Threat Intelligence & Ransomware Cartel Correlation
+    detected_cve_ids = list({f.cve_id for f in report.all_findings if f.cve_id})
+    if detected_cve_ids:
+        intel_engine = RansomwareThreatEngine()
+        correlation = intel_engine.correlate_target_cves(
+            target=clean_host,
+            detected_cve_ids=detected_cve_ids,
+        )
+        report.threat_intel_correlation = correlation
+        if correlation.matched_ransomware_groups:
+            console.print(
+                f"\n[bold red]⚠️ Correlating {len(detected_cve_ids)} target CVEs with active global Ransomware Cartels...[/bold red]"
+            )
+            render_ransomware_table(correlation)
+
+    # 14. Summarize and render findings
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
 
     render_findings_table(report.all_findings)
     print_final_summary(report)
 
-    # 14. Autonomous Remediation & Patch Synthesis
+    # 15. Autonomous Remediation & Patch Synthesis
+
     if remediate and report.all_findings:
         console.print(
             f"\n[bold cyan]🛠️ Synthesizing Autonomous Remediation Patches & Ansible Playbook for {clean_host}...[/bold cyan]"

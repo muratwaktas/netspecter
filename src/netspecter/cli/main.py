@@ -23,6 +23,8 @@ from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.distributed import app as cluster_app
 from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.exploit import app as exploit_app
+from netspecter.cli.commands.intel import intel_app
+
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
 from netspecter.cli.commands.intruder import app as intruder_app
@@ -236,6 +238,17 @@ app.add_typer(
     name="bas",
     help="Enterprise Breach and Attack Simulation (BAS) & MITRE ATT&CK Adversary Emulation.",
 )
+app.add_typer(
+    intel_app,
+    name="intel",
+    help="Threat Intelligence, Brand Protection (Typosquatting) & Dark Web Breach Suite.",
+)
+app.add_typer(
+    intel_app,
+    name="osint",
+    help="Threat Intelligence, Brand Protection (Typosquatting) & Dark Web Breach Suite (alias).",
+)
+
 app.command(
     name="remediate",
     help="Autonomous Remediation & Patch Synthesizer: IaC playbooks, drop-in configs & hardened bash scripts.",

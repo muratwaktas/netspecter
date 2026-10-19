@@ -614,7 +614,30 @@ class ScanManager:
             except Exception as exc:
                 logger.debug("Autonomous remediation synthesis notice: %s", exc)
 
+            # Correlate target CVEs with active Ransomware Cartels
+            try:
+                from netspecter.intel.ransomware import RansomwareThreatEngine
+
+                detected_cves = list({f.cve_id for f in report.all_findings if f.cve_id})
+                if detected_cves:
+                    intel_engine = RansomwareThreatEngine()
+                    correlation = intel_engine.correlate_target_cves(
+                        target=report.target,
+                        detected_cve_ids=detected_cves,
+                    )
+                    report.threat_intel_correlation = correlation
+                    if correlation.matched_ransomware_groups:
+                        await self.emit_log(
+                            scan_id,
+                            f"🚨 THREAT INTEL ALERT: Target is weaponized by {correlation.total_associated_threat_actors} Ransomware Cartels! (Exposure Score: {correlation.ransomware_exposure_score}/10)",
+                            "ERROR",
+                            "ThreatIntel",
+                        )
+            except Exception as exc:
+                logger.debug("Threat intelligence correlation notice: %s", exc)
+
             report.calculate_summary()
+
 
             duration = time.perf_counter() - start_time
             await scan_storage.complete_scan(scan_id, report, duration)

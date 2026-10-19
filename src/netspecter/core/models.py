@@ -599,7 +599,10 @@ class NetSpecterReport(BaseModel):
     subdomains: list[str] = Field(default_factory=list)
     surface_graph: Any | None = None
     takeover_findings: list[Any] = Field(default_factory=list)
+    threat_intel_correlation: Any | None = None
+    typosquat_report: Any | None = None
     web_audit: Any | None = Field(default=None, exclude=True)
+
     crawl_report: Any | None = Field(default=None, exclude=True)
     scan_duration_seconds: float | None = Field(default=None, exclude=True)
     findings: list[Any] | None = Field(default=None, exclude=True)

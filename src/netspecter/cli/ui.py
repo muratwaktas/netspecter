@@ -2058,3 +2058,142 @@ def render_remediation_bundle_table(
         padding=(0, 2),
     )
     console.print(panel)
+
+
+def render_typosquat_table(report: Any) -> None:
+    """Renders high-visibility typosquatting and phishing risk matrix."""
+    table = Table(
+        title=f"Typosquatting & Brand Impersonation Matrix - {report.target_domain}",
+        border_style="cyan",
+        header_style="bold cyan",
+    )
+    table.add_column("Domain", style="bold white")
+    table.add_column("Category", style="cyan")
+    table.add_column("Status", justify="center")
+    table.add_column("IP Addresses", style="dim")
+    table.add_column("Web Status", justify="center")
+    table.add_column("Risk Score", justify="center")
+    table.add_column("Risk Level", justify="center")
+
+    registered = [d for d in report.domains if d.is_registered]
+    display_list = registered if registered else report.domains[:15]
+
+    for d in display_list:
+        status_text = Text("REGISTERED", style="bold red") if d.is_registered else Text("Available", style="dim green")
+        web_text = Text(str(d.http_status or "-"), style="bold yellow" if d.has_active_web else "dim")
+
+        if d.risk_level.value == "CRITICAL":
+            r_style = "bold red"
+        elif d.risk_level.value == "HIGH":
+            r_style = "bold orange3"
+        elif d.risk_level.value == "MEDIUM":
+            r_style = "bold yellow"
+        else:
+            r_style = "dim"
+
+        table.add_row(
+            d.domain,
+            d.permutation_type.value,
+            status_text,
+            ", ".join(d.ip_addresses) if d.ip_addresses else "-",
+            web_text,
+            str(d.risk_score),
+            Text(d.risk_level.value, style=r_style),
+        )
+
+    console.print()
+    console.print(table)
+
+    summary_panel = Panel(
+        f"[bold white]Target Domain:[/bold white]               [cyan]{report.target_domain}[/cyan]\n"
+        f"[bold white]Synthesized Permutations:[/bold white]    [white]{report.total_permutations_generated}[/white]\n"
+        f"[bold white]Active Registered Domains:[/bold white]   [bold red]{report.total_registered_domains}[/bold red]\n"
+        f"[bold white]Active Web Phishing Clones:[/bold white]  [bold yellow]{report.total_active_web_domains}[/bold yellow]\n"
+        f"[bold white]Critical Brand Threats:[/bold white]      [bold red]{report.critical_risk_count}[/bold red]",
+        title="[bold red]Brand Exposure Intelligence[/bold red]",
+        border_style="red" if report.critical_risk_count > 0 else "cyan",
+        padding=(0, 2),
+    )
+    console.print(summary_panel)
+
+
+def render_breach_table(result: Any) -> None:
+    """Renders dark web breach and credential exposure findings."""
+    table = Table(
+        title=f"Credential & Breach Exposure - {result.query}",
+        border_style="magenta",
+        header_style="bold magenta",
+    )
+    table.add_column("Source / Incident", style="bold white")
+    table.add_column("Domain", style="cyan")
+    table.add_column("Breach Date", style="yellow")
+    table.add_column("Exposed Records", justify="right", style="bold red")
+    table.add_column("Exposed Data Classes", style="dim")
+
+    for b in result.breaches:
+        pwn_str = f"{b.pwn_count:,}" if b.pwn_count else "Unknown"
+        table.add_row(
+            b.source_name,
+            b.domain,
+            b.breach_date,
+            pwn_str,
+            ", ".join(b.data_classes[:4]),
+        )
+
+    console.print()
+    console.print(table)
+
+    status_str = "[bold red]EXPOSED IN HISTORICAL BREACHES[/bold red]" if result.is_pwned else "[bold green]NO KNOWN LEAKS IDENTIFIED[/bold green]"
+    panel = Panel(
+        f"[bold white]Query Target:[/bold white]        [cyan]{result.query}[/cyan]\n"
+        f"[bold white]Exposure Status:[/bold white]     {status_str}\n"
+        f"[bold white]Incident Count:[/bold white]      [bold yellow]{result.breach_count}[/bold yellow]\n"
+        f"[bold white]Compromised Data:[/bold white]    [dim]{', '.join(result.exposed_data_classes) if result.exposed_data_classes else 'None'}[/dim]\n\n"
+        f"[bold yellow]Directive:[/bold yellow]           [white]{result.remediation_advice}[/white]",
+        title="[bold magenta]Dark Web & Credential Exposure Summary[/bold magenta]",
+        border_style="magenta",
+        padding=(0, 2),
+    )
+    console.print(panel)
+
+
+def render_ransomware_table(correlation: Any) -> None:
+    """Renders ransomware cartel correlation matrix and urgency directive."""
+    table = Table(
+        title=f"Active Ransomware Cartel Correlation - {correlation.target}",
+        border_style="red",
+        header_style="bold red",
+    )
+    table.add_column("Syndicate / Group", style="bold white")
+    table.add_column("Region", style="dim")
+    table.add_column("Weaponized Target CVEs", style="bold red")
+    table.add_column("Primary MITRE TTPs", style="yellow")
+    table.add_column("Extortion Model", style="dim")
+
+    for actor in correlation.matched_ransomware_groups:
+        weaponized_overlap = [c for c in actor.weaponized_cves if c in correlation.actively_targeted_cves]
+        table.add_row(
+            actor.actor_name,
+            actor.origin_region or "Global",
+            ", ".join(weaponized_overlap) if weaponized_overlap else ", ".join(actor.weaponized_cves[:2]),
+            "\n".join(actor.primary_ttps[:2]),
+            ", ".join(actor.extortion_tactics[:1]),
+        )
+
+    console.print()
+    console.print(table)
+
+    score_color = "bold red" if correlation.ransomware_exposure_score >= 7.0 else "bold yellow"
+    panel = Panel(
+        f"[bold white]Target Host / App:[/bold white]          [cyan]{correlation.target}[/cyan]\n"
+        f"[bold white]Active Cartel Exposure Score:[/bold white] [{score_color}]{correlation.ransomware_exposure_score} / 10.0[/{score_color}]\n"
+        f"[bold white]Correlated Cartels:[/bold white]            [bold red]{correlation.total_associated_threat_actors}[/bold red]\n"
+        f"[bold white]Actively Targeted CVEs:[/bold white]        [bold red]{', '.join(correlation.actively_targeted_cves) if correlation.actively_targeted_cves else 'None'}[/bold red]\n"
+        f"[bold white]CISA KEV Vulnerabilities:[/bold white]      [bold red]{', '.join(correlation.cisa_kev_active_cves) if correlation.cisa_kev_active_cves else 'None'}[/bold red]\n\n"
+        f"[bold yellow]Urgency Directive:[/bold yellow]\n[white]{correlation.urgency_recommendation}[/white]",
+        title="[bold red]Threat Actor & Ransomware Exposure Brief[/bold red]",
+        border_style="red",
+        padding=(0, 2),
+    )
+    console.print(panel)
+
