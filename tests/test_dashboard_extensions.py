@@ -196,7 +196,7 @@ def test_intruder_dashboard_endpoints(client: TestClient):
 
     # 2. Start an intruder job
     start_payload = {
-        "template_raw": "POST /api/v1/auth HTTP/1.1\r\nHost: target.local\r\n\r\n{\"user\":\"§admin§\"}",
+        "template_raw": 'POST /api/v1/auth HTTP/1.1\r\nHost: target.local\r\n\r\n{"user":"§admin§"}',
         "target_url": "https://target.corp.local/auth",
         "attack_mode": "sniper",
         "payloads": ["' OR 1=1--", "admin", "test"],
@@ -352,7 +352,9 @@ def test_payload_routes_endpoints(client: TestClient):
 
     # 4. Listener lifecycle
     test_port = 24446
-    start_res = client.post("/api/payloads/listeners/start", json={"port": test_port, "host": "127.0.0.1"})
+    start_res = client.post(
+        "/api/payloads/listeners/start", json={"port": test_port, "host": "127.0.0.1"}
+    )
     assert start_res.status_code == 200
     assert start_res.json()["success"] is True
 
@@ -371,5 +373,3 @@ def test_payload_routes_endpoints(client: TestClient):
     sess_res = client.get("/api/payloads/sessions")
     assert sess_res.status_code == 200
     assert "sessions" in sess_res.json()
-
-

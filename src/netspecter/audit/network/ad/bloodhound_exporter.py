@@ -45,31 +45,35 @@ class BloodHoundExporter:
             for edge in graph.edges_in.get(sid, []):
                 src_node = graph.nodes.get(edge.source_sid)
                 principal_type = src_node.node_type.value if src_node else "Base"
-                aces_list.append({
-                    "PrincipalSID": edge.source_sid,
-                    "PrincipalType": principal_type,
-                    "RightName": edge.label,
-                    "IsInherited": edge.is_inherited,
-                })
+                aces_list.append(
+                    {
+                        "PrincipalSID": edge.source_sid,
+                        "PrincipalType": principal_type,
+                        "RightName": edge.label,
+                        "IsInherited": edge.is_inherited,
+                    }
+                )
 
             if isinstance(node, ADUser):
-                users_data.append({
-                    "ObjectIdentifier": sid,
-                    "Properties": {
-                        "domain": node.domain.upper(),
-                        "name": f"{node.sam_account_name.upper()}@{node.domain.upper()}",
-                        "distinguishedname": node.distinguished_name,
-                        "admincount": node.admin_count > 0,
-                        "enabled": True,
-                        "hasspn": node.is_kerberoastable,
-                        "dontreqpreauth": node.dont_req_preauth,
-                        "unconstraineddelegation": node.unconstrained_delegation,
-                        "highvalue": node.is_high_value,
-                        "serviceprincipalnames": node.service_principal_names,
-                    },
-                    "Aces": aces_list,
-                    "HasLAPS": False,
-                })
+                users_data.append(
+                    {
+                        "ObjectIdentifier": sid,
+                        "Properties": {
+                            "domain": node.domain.upper(),
+                            "name": f"{node.sam_account_name.upper()}@{node.domain.upper()}",
+                            "distinguishedname": node.distinguished_name,
+                            "admincount": node.admin_count > 0,
+                            "enabled": True,
+                            "hasspn": node.is_kerberoastable,
+                            "dontreqpreauth": node.dont_req_preauth,
+                            "unconstraineddelegation": node.unconstrained_delegation,
+                            "highvalue": node.is_high_value,
+                            "serviceprincipalnames": node.service_principal_names,
+                        },
+                        "Aces": aces_list,
+                        "HasLAPS": False,
+                    }
+                )
 
             elif isinstance(node, ADGroup):
                 members_list = []
@@ -77,52 +81,60 @@ class BloodHoundExporter:
                     if edge.label == "MemberOf":
                         m_node = graph.nodes.get(edge.source_sid)
                         m_type = m_node.node_type.value if m_node else "Base"
-                        members_list.append({
-                            "ObjectIdentifier": edge.source_sid,
-                            "ObjectType": m_type,
-                        })
+                        members_list.append(
+                            {
+                                "ObjectIdentifier": edge.source_sid,
+                                "ObjectType": m_type,
+                            }
+                        )
 
-                groups_data.append({
-                    "ObjectIdentifier": sid,
-                    "Properties": {
-                        "domain": node.domain.upper(),
-                        "name": f"{node.sam_account_name.upper()}@{node.domain.upper()}",
-                        "distinguishedname": node.distinguished_name,
-                        "admincount": node.admin_count > 0,
-                        "highvalue": node.is_high_value,
-                    },
-                    "Members": members_list,
-                    "Aces": aces_list,
-                })
+                groups_data.append(
+                    {
+                        "ObjectIdentifier": sid,
+                        "Properties": {
+                            "domain": node.domain.upper(),
+                            "name": f"{node.sam_account_name.upper()}@{node.domain.upper()}",
+                            "distinguishedname": node.distinguished_name,
+                            "admincount": node.admin_count > 0,
+                            "highvalue": node.is_high_value,
+                        },
+                        "Members": members_list,
+                        "Aces": aces_list,
+                    }
+                )
 
             elif isinstance(node, ADComputer):
-                computers_data.append({
-                    "ObjectIdentifier": sid,
-                    "Properties": {
-                        "domain": node.domain.upper(),
-                        "name": f"{node.sam_account_name.upper()}@{node.domain.upper()}",
-                        "distinguishedname": node.distinguished_name,
-                        "dnshostname": node.dns_host_name,
-                        "operatingsystem": node.operating_system,
-                        "enabled": True,
-                        "unconstraineddelegation": node.unconstrained_delegation,
-                        "haslaps": node.laps_enabled,
-                        "highvalue": node.is_high_value,
-                    },
-                    "Aces": aces_list,
-                })
+                computers_data.append(
+                    {
+                        "ObjectIdentifier": sid,
+                        "Properties": {
+                            "domain": node.domain.upper(),
+                            "name": f"{node.sam_account_name.upper()}@{node.domain.upper()}",
+                            "distinguishedname": node.distinguished_name,
+                            "dnshostname": node.dns_host_name,
+                            "operatingsystem": node.operating_system,
+                            "enabled": True,
+                            "unconstraineddelegation": node.unconstrained_delegation,
+                            "haslaps": node.laps_enabled,
+                            "highvalue": node.is_high_value,
+                        },
+                        "Aces": aces_list,
+                    }
+                )
 
             elif isinstance(node, ADDomain):
-                domains_data.append({
-                    "ObjectIdentifier": sid,
-                    "Properties": {
-                        "name": node.domain.upper(),
-                        "distinguishedname": node.distinguished_name,
-                        "functionallevel": node.functional_level,
-                        "highvalue": True,
-                    },
-                    "Aces": aces_list,
-                })
+                domains_data.append(
+                    {
+                        "ObjectIdentifier": sid,
+                        "Properties": {
+                            "name": node.domain.upper(),
+                            "distinguishedname": node.distinguished_name,
+                            "functionallevel": node.functional_level,
+                            "highvalue": True,
+                        },
+                        "Aces": aces_list,
+                    }
+                )
 
         return {
             "users": {
@@ -134,7 +146,12 @@ class BloodHoundExporter:
                 "data": groups_data,
             },
             "computers": {
-                "meta": {"methods": 0, "type": "computers", "count": len(computers_data), "version": 4},
+                "meta": {
+                    "methods": 0,
+                    "type": "computers",
+                    "count": len(computers_data),
+                    "version": 4,
+                },
                 "data": computers_data,
             },
             "domains": {

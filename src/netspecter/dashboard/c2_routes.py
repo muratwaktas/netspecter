@@ -40,16 +40,18 @@ async def get_c2_profiles() -> dict[str, Any]:
     """Retrieves all embedded malleable C2 adversary profiles."""
     profiles = []
     for key, p in BUILTIN_MALLEABLE_PROFILES.items():
-        profiles.append({
-            "id": key,
-            "adversary_group": p.adversary_group,
-            "protocol": p.protocol.value,
-            "sleep_interval_sec": p.sleep_interval_sec,
-            "jitter_percent": p.jitter_percent,
-            "uri_paths": p.uri_paths,
-            "headers": p.http_headers,
-            "user_agent": p.user_agent,
-        })
+        profiles.append(
+            {
+                "id": key,
+                "adversary_group": p.adversary_group,
+                "protocol": p.protocol.value,
+                "sleep_interval_sec": p.sleep_interval_sec,
+                "jitter_percent": p.jitter_percent,
+                "uri_paths": p.uri_paths,
+                "headers": p.http_headers,
+                "user_agent": p.user_agent,
+            }
+        )
     return {"profiles": profiles}
 
 
@@ -91,15 +93,17 @@ async def get_lateral_ttps_catalog() -> dict[str, Any]:
     """Retrieves supported MITRE ATT&CK lateral movement techniques and EDR footprints."""
     techniques = []
     for tech, data in TECHNIQUE_FOOTPRINTS.items():
-        techniques.append({
-            "technique_id": tech.value,
-            "technique_name": data["name"],
-            "mitre_id": data["mitre_id"],
-            "process": data["process"],
-            "network": data["network"],
-            "detection_risk": data["risk"],
-            "probability": data["prob"],
-            "sysmon_events": data["sysmon_ids"],
-            "windows_events": data["windows_ids"],
-        })
+        techniques.append(
+            {
+                "technique_id": tech.value,
+                "technique_name": data["name"],
+                "mitre_id": data["mitre_id"],
+                "process": data["process"],
+                "network": data["network"],
+                "detection_risk": data["risk"],
+                "probability": data["prob"],
+                "sysmon_events": data["sysmon_ids"],
+                "windows_events": data["windows_ids"],
+            }
+        )
     return {"techniques": techniques}

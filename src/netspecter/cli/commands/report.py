@@ -45,7 +45,10 @@ def _load_report(input_path: Path) -> NetSpecterReport:
         raise typer.Exit(code=1) from exc
 
 
-@app.command(name="executive", help="Generate an enterprise C-Level Executive & Technical Pentest Report (HTML).")
+@app.command(
+    name="executive",
+    help="Generate an enterprise C-Level Executive & Technical Pentest Report (HTML).",
+)
 def generate_executive(
     input_file: Annotated[
         Path,
@@ -80,7 +83,9 @@ def generate_executive(
 
     report = _load_report(input_file)
     if not report.vulnerability_chains:
-        report.vulnerability_chains = VulnerabilityChainingEngine.correlate_findings(report.all_findings, report=report)
+        report.vulnerability_chains = VulnerabilityChainingEngine.correlate_findings(
+            report.all_findings, report=report
+        )
     exported_path = export_executive_report(report, output_file)
 
     summary_dict = generate_executive_summary_dict(report)
@@ -88,7 +93,11 @@ def generate_executive(
     posture_grade = summary_dict["posture_grade"]
     label = summary_dict["posture_label"]
 
-    grade_style = "bold green" if posture_score >= 80 else ("bold yellow" if posture_score >= 60 else "bold red")
+    grade_style = (
+        "bold green"
+        if posture_score >= 80
+        else ("bold yellow" if posture_score >= 60 else "bold red")
+    )
 
     console.print(
         Panel.fit(
@@ -107,7 +116,9 @@ def generate_executive(
         webbrowser.open(f"file://{Path(exported_path).resolve()}")
 
 
-@app.command(name="summary", help="Display an executive risk posture scorecard directly in the terminal.")
+@app.command(
+    name="summary", help="Display an executive risk posture scorecard directly in the terminal."
+)
 def terminal_summary(
     input_file: Annotated[
         Path,
@@ -139,7 +150,9 @@ def terminal_summary(
     kpi_table.add_row("Target Asset", str(report.target))
     kpi_table.add_row("Security Posture Score", f"[{grade_color}]{score}/100[/{grade_color}]")
     kpi_table.add_row("Executive Grade", f"[{grade_color}]{grade} ({label})[/{grade_color}]")
-    kpi_table.add_row("Estimated Breach Liability", f"[bold red]{summary_dict['financial_risk_usd']}[/bold red]")
+    kpi_table.add_row(
+        "Estimated Breach Liability", f"[bold red]{summary_dict['financial_risk_usd']}[/bold red]"
+    )
     kpi_table.add_row(
         "Finding Distribution",
         f"[red]Critical: {counts['critical']}[/red] | [dark_orange]High: {counts['high']}[/dark_orange] | "
@@ -159,7 +172,13 @@ def terminal_summary(
 
         for item in roadmap[:8]:
             sev = item["severity"]
-            sev_style = "red" if sev == "CRITICAL" else ("dark_orange" if sev == "HIGH" else ("yellow" if sev == "MEDIUM" else "green"))
+            sev_style = (
+                "red"
+                if sev == "CRITICAL"
+                else (
+                    "dark_orange" if sev == "HIGH" else ("yellow" if sev == "MEDIUM" else "green")
+                )
+            )
             road_table.add_row(
                 f"{item['sla_days']} Days",
                 item["title"][:40],
@@ -194,7 +213,11 @@ def calculate_cvss(
     table.add_row("Vector String", metrics.vector_string, "-")
     table.add_row("Attack Vector (AV)", metrics.av.label, f"{metrics.av.weight}")
     table.add_row("Attack Complexity (AC)", metrics.ac.label, f"{metrics.ac.weight}")
-    table.add_row("Privileges Required (PR)", metrics.pr.label, f"{metrics.pr.weight(metrics.scope.value == 'C')}")
+    table.add_row(
+        "Privileges Required (PR)",
+        metrics.pr.label,
+        f"{metrics.pr.weight(metrics.scope.value == 'C')}",
+    )
     table.add_row("User Interaction (UI)", metrics.ui.label, f"{metrics.ui.weight}")
     table.add_row("Scope (S)", metrics.scope.label, "-")
     table.add_row("Confidentiality (C)", metrics.conf.label, f"{metrics.conf.weight}")
@@ -205,7 +228,15 @@ def calculate_cvss(
     table.add_row("Impact Score", f"{metrics.impact_score}", "-")
     table.add_row("Exploitability Score", f"{metrics.exploitability_score}", "-")
 
-    sev_style = "bold red" if metrics.severity.value in ["HIGH", "CRITICAL"] else ("bold yellow" if metrics.severity.value == "MEDIUM" else "bold green")
-    table.add_row("CVSS Base Score", f"[{sev_style}]{metrics.base_score}[/{sev_style}]", f"[{sev_style}]{metrics.severity.value}[/{sev_style}]")
+    sev_style = (
+        "bold red"
+        if metrics.severity.value in ["HIGH", "CRITICAL"]
+        else ("bold yellow" if metrics.severity.value == "MEDIUM" else "bold green")
+    )
+    table.add_row(
+        "CVSS Base Score",
+        f"[{sev_style}]{metrics.base_score}[/{sev_style}]",
+        f"[{sev_style}]{metrics.severity.value}[/{sev_style}]",
+    )
 
     console.print(table)

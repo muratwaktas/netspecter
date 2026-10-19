@@ -100,7 +100,9 @@ class AsyncOobEngine:
 
     def generate_token(self, prefix: str = "oob") -> str:
         """Generates a random unique alphanumeric correlation token."""
-        clean_prefix = "".join(c for c in prefix.lower() if c in string.ascii_lowercase or c in string.digits)[:6]
+        clean_prefix = "".join(
+            c for c in prefix.lower() if c in string.ascii_lowercase or c in string.digits
+        )[:6]
         rand_part = secrets.token_hex(4)  # 8 chars
         return f"{clean_prefix}{rand_part}"
 

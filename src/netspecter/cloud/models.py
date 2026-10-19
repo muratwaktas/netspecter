@@ -22,6 +22,13 @@ class CloudProvider(StrEnum):
     AZURE = "Microsoft Azure"
     KUBERNETES = "Kubernetes"
     DOCKER = "Docker Engine"
+    HASHICORP = "HashiCorp Stack"
+    JENKINS = "Jenkins CI/CD"
+    SONARQUBE = "SonarQube"
+    PROMETHEUS = "Prometheus / Grafana"
+    ARGOCD = "ArgoCD / GitOps"
+    SPRING_BOOT = "Spring Boot Actuator"
+    SERVERLESS = "Cloud Serverless Functions"
     GENERIC = "Cloud / Identity"
 
 
@@ -30,6 +37,8 @@ class CloudFindingType(StrEnum):
 
     PUBLIC_STORAGE_BUCKET = "Public Cloud Storage Bucket"
     EXPOSED_CONTAINER_API = "Exposed Container / Orchestrator API"
+    EXPOSED_DEVOPS_CONTROL_PLANE = "Exposed DevOps & CI/CD Control Plane"
+    SERVERLESS_FUNCTION_MISCONFIG = "Serverless Function Public Misconfiguration"
     IMDS_METADATA_EXPOSURE = "Cloud Metadata Service (IMDS) Exposure"
     JWT_SECURITY_FLAW = "Insecure JSON Web Token (JWT)"
 
@@ -91,6 +100,8 @@ class CloudAuditReport(BaseModel):
     probed_buckets_count: int = 0
     public_buckets: list[BucketFinding] = Field(default_factory=list)
     container_findings: list[CloudFinding] = Field(default_factory=list)
+    devops_findings: list[CloudFinding] = Field(default_factory=list)
+    serverless_findings: list[CloudFinding] = Field(default_factory=list)
     imds_findings: list[CloudFinding] = Field(default_factory=list)
     jwt_findings: list[CloudFinding] = Field(default_factory=list)
     all_findings: list[CloudFinding] = Field(default_factory=list)

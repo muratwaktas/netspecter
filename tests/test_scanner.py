@@ -2,6 +2,8 @@
 Tests for Port Parsing, Service Signatures, and OS Fingerprinting.
 """
 
+import pytest
+
 from netspecter.scanner.os_detect import guess_os_by_ports, guess_os_by_ttl
 from netspecter.scanner.port_scanner import parse_port_range
 from netspecter.scanner.signatures import get_default_service
@@ -41,3 +43,33 @@ def test_os_detection_heuristics():
 
     assert "Windows" in (guess_os_by_ports([135, 445, 80]) or "")
     assert "Linux" in (guess_os_by_ports([22, 80, 443]) or "")
+
+
+@pytest.mark.asyncio
+async def test_scan_host_comprehensive_orchestration() -> None:
+    from unittest.mock import AsyncMock, patch
+
+    from netspecter.core.models import HostFinding, PortFinding, PortStatus
+    from netspecter.scanner.port_scanner import scan_host_comprehensive
+
+    mock_tcp_host = HostFinding(
+        ip="127.0.0.1",
+        ports=[PortFinding(port=80, protocol="tcp", status=PortStatus.OPEN)],
+    )
+    mock_udp_host = HostFinding(
+        ip="127.0.0.1",
+        ports=[PortFinding(port=53, protocol="udp", status=PortStatus.OPEN)],
+    )
+
+    with patch(
+        "netspecter.scanner.port_scanner.scan_host_ports", new=AsyncMock(return_value=mock_tcp_host)
+    ):
+        with patch(
+            "netspecter.scanner.port_scanner.scan_host_udp_ports",
+            new=AsyncMock(return_value=(mock_udp_host, [])),
+        ):
+            host, findings = await scan_host_comprehensive("127.0.0.1", scan_udp=True)
+            assert len(host.ports) == 2
+            protocols = {p.protocol for p in host.ports}
+            assert "tcp" in protocols
+            assert "udp" in protocols

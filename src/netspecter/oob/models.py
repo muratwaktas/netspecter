@@ -96,11 +96,31 @@ class OobFinding(BaseModel):
     def to_web_finding(self) -> WebFinding:
         """Converts to standardized NetSpecter WebFinding."""
         cwe_map = {
-            "blind_ssrf": ("CWE-918", "Blind Server-Side Request Forgery (SSRF)", RiskSeverity.HIGH),
-            "blind_xxe": ("CWE-611", "Blind XML External Entity (XXE) Injection", RiskSeverity.HIGH),
-            "blind_sqli": ("CWE-89", "Blind Out-of-Band SQL Injection (OOB SQLi)", RiskSeverity.CRITICAL),
-            "blind_rce": ("CWE-78", "Blind Remote Command Execution (OOB RCE)", RiskSeverity.CRITICAL),
-            "log4shell": ("CWE-502", "Apache Log4j JNDI Remote Code Execution (Log4Shell)", RiskSeverity.CRITICAL),
+            "blind_ssrf": (
+                "CWE-918",
+                "Blind Server-Side Request Forgery (SSRF)",
+                RiskSeverity.HIGH,
+            ),
+            "blind_xxe": (
+                "CWE-611",
+                "Blind XML External Entity (XXE) Injection",
+                RiskSeverity.HIGH,
+            ),
+            "blind_sqli": (
+                "CWE-89",
+                "Blind Out-of-Band SQL Injection (OOB SQLi)",
+                RiskSeverity.CRITICAL,
+            ),
+            "blind_rce": (
+                "CWE-78",
+                "Blind Remote Command Execution (OOB RCE)",
+                RiskSeverity.CRITICAL,
+            ),
+            "log4shell": (
+                "CWE-502",
+                "Apache Log4j JNDI Remote Code Execution (Log4Shell)",
+                RiskSeverity.CRITICAL,
+            ),
         }
         cwe_id, default_title, default_sev = cwe_map.get(
             self.vuln_type.lower(),

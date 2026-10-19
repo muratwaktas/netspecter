@@ -709,4 +709,3 @@ async def test_distributed_worker_url_port_scan_normalization():
         assert called_ip == "10.0.0.1"
 
     await broker.disconnect()
-

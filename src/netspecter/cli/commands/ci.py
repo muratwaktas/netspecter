@@ -186,7 +186,9 @@ def evaluate_gate_command(
     ] = None,
     gitlab_sast_out: Annotated[
         Path | None,
-        typer.Option("--gitlab-sast", help="Export evaluation findings into GitLab SAST JSON format."),
+        typer.Option(
+            "--gitlab-sast", help="Export evaluation findings into GitLab SAST JSON format."
+        ),
     ] = None,
     pr_comment_out: Annotated[
         Path | None,
@@ -230,7 +232,9 @@ def evaluate_gate_command(
             baseline_data = baseline_path.read_text(encoding="utf-8")
             baseline_report = NetSpecterReport.model_validate_json(baseline_data)
         except Exception as e:
-            console.print(f"[bold yellow]Warning: Failed to parse baseline report:[/bold yellow] {e}")
+            console.print(
+                f"[bold yellow]Warning: Failed to parse baseline report:[/bold yellow] {e}"
+            )
 
     # Build GatePolicy
     if policy_path and policy_path.exists():
@@ -241,7 +245,9 @@ def evaluate_gate_command(
             else:
                 policy = GatePolicy.model_validate_json(policy_content)
         except Exception as e:
-            console.print(f"[bold yellow]Failed to load policy file, using default policy:[/bold yellow] {e}")
+            console.print(
+                f"[bold yellow]Failed to load policy file, using default policy:[/bold yellow] {e}"
+            )
             policy = GatePolicy()
     else:
         policy = GatePolicy()
@@ -251,7 +257,9 @@ def evaluate_gate_command(
         try:
             policy.fail_on_severity = RiskSeverity(fail_on.lower())
         except ValueError:
-            console.print(f"[bold yellow]Invalid fail-on severity '{fail_on}', keeping '{policy.fail_on_severity.value}'.[/bold yellow]")
+            console.print(
+                f"[bold yellow]Invalid fail-on severity '{fail_on}', keeping '{policy.fail_on_severity.value}'.[/bold yellow]"
+            )
     if max_critical is not None:
         policy.max_critical = max_critical
     if max_high is not None:
@@ -276,7 +284,9 @@ def evaluate_gate_command(
     if gitlab_sast_out:
         gl_formatter = GitLabFormatter()
         gl_formatter.save_sast_report(current_report, gitlab_sast_out)
-        console.print(f"[green]✓ GitLab SAST report exported to:[/green] [cyan]{gitlab_sast_out}[/cyan]")
+        console.print(
+            f"[green]✓ GitLab SAST report exported to:[/green] [cyan]{gitlab_sast_out}[/cyan]"
+        )
 
     # GitHub Actions Integration
     if ci_ctx.platform == CIPlatform.GITHUB_ACTIONS:
@@ -292,7 +302,9 @@ def evaluate_gate_command(
         gh_formatter = GitHubFormatter()
         comment_md = gh_formatter.format_pr_comment(result)
         pr_comment_out.write_text(comment_md, encoding="utf-8")
-        console.print(f"[green]✓ PR markdown comment written to:[/green] [cyan]{pr_comment_out}[/cyan]")
+        console.print(
+            f"[green]✓ PR markdown comment written to:[/green] [cyan]{pr_comment_out}[/cyan]"
+        )
 
     raise typer.Exit(code=result.exit_code)
 
@@ -358,7 +370,9 @@ def init_ci_command(
     Generates turnkey CI/CD workflow templates and security gate policy files.
     """
     print_banner()
-    console.print("[bold cyan]Initializing NetSpecter CI/CD Security Gate configurations...[/bold cyan]\n")
+    console.print(
+        "[bold cyan]Initializing NetSpecter CI/CD Security Gate configurations...[/bold cyan]\n"
+    )
 
     prov = provider.lower()
 
@@ -376,7 +390,9 @@ def init_ci_command(
         precommit_file.write_text(DEFAULT_PRECOMMIT_CONFIG_YML, encoding="utf-8")
         console.print(f"[green]✓ Created Pre-commit config:[/green] [cyan]{precommit_file}[/cyan]")
     else:
-        console.print(f"[yellow]• Existing pre-commit config preserved:[/yellow] [cyan]{precommit_file}[/cyan]")
+        console.print(
+            f"[yellow]• Existing pre-commit config preserved:[/yellow] [cyan]{precommit_file}[/cyan]"
+        )
 
     # 3. GitHub Actions
     if prov in ["github", "all"]:
@@ -385,9 +401,13 @@ def init_ci_command(
         gh_file = gh_dir / "netspecter-security.yml"
         if not gh_file.exists():
             gh_file.write_text(DEFAULT_GITHUB_ACTION_YML, encoding="utf-8")
-            console.print(f"[green]✓ Created GitHub Action Workflow:[/green] [cyan]{gh_file}[/cyan]")
+            console.print(
+                f"[green]✓ Created GitHub Action Workflow:[/green] [cyan]{gh_file}[/cyan]"
+            )
         else:
-            console.print(f"[yellow]• Existing GitHub Action preserved:[/yellow] [cyan]{gh_file}[/cyan]")
+            console.print(
+                f"[yellow]• Existing GitHub Action preserved:[/yellow] [cyan]{gh_file}[/cyan]"
+            )
 
     # 4. GitLab CI
     if prov in ["gitlab", "all"]:
@@ -396,7 +416,9 @@ def init_ci_command(
             gitlab_file.write_text(DEFAULT_GITLAB_CI_YML, encoding="utf-8")
             console.print(f"[green]✓ Created GitLab CI snippet:[/green] [cyan]{gitlab_file}[/cyan]")
         else:
-            console.print(f"[yellow]• Existing GitLab CI config preserved:[/yellow] [cyan]{gitlab_file}[/cyan]")
+            console.print(
+                f"[yellow]• Existing GitLab CI config preserved:[/yellow] [cyan]{gitlab_file}[/cyan]"
+            )
 
     console.print(
         "\n[bold green]✨ NetSpecter CI/CD integration files initialized successfully![/bold green]\n"
@@ -413,7 +435,9 @@ def run_ci_scan_command(
     ] = None,
     fail_on: Annotated[
         str | None,
-        typer.Option("--fail-on", help="Break-build threshold ('critical', 'high', 'medium', 'low')."),
+        typer.Option(
+            "--fail-on", help="Break-build threshold ('critical', 'high', 'medium', 'low')."
+        ),
     ] = None,
     output_report: Annotated[
         Path,
@@ -425,7 +449,9 @@ def run_ci_scan_command(
     ] = Path("netspecter.sarif"),
     step_summary: Annotated[
         bool,
-        typer.Option("--github-summary/--no-github-summary", help="Publish summary to GitHub Actions."),
+        typer.Option(
+            "--github-summary/--no-github-summary", help="Publish summary to GitHub Actions."
+        ),
     ] = True,
 ):
     """
@@ -433,7 +459,9 @@ def run_ci_scan_command(
     Combines scanning and break-build gating in a single CI-native command.
     """
     print_banner()
-    console.print(f"[bold cyan]NetSpecter CI Auditor starting against target:[/bold cyan] [bold white]{target}[/bold white]\n")
+    console.print(
+        f"[bold cyan]NetSpecter CI Auditor starting against target:[/bold cyan] [bold white]{target}[/bold white]\n"
+    )
 
     from netspecter.crawler.engine import AsyncCrawlerEngine
     from netspecter.reporting.json_reporter import export_json_report

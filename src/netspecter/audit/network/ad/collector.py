@@ -50,7 +50,10 @@ class ADDataCollector:
             admin_count = 1 if props.get("admincount") else 0
 
             # 1. Determine entity type and create node
-            if meta_type == "users" or "user" in item.get("Properties", {}).get("objectclass", "").lower():
+            if (
+                meta_type == "users"
+                or "user" in item.get("Properties", {}).get("objectclass", "").lower()
+            ):
                 user_obj = ADUser(
                     object_sid=object_sid,
                     sam_account_name=sam_name,
@@ -65,8 +68,15 @@ class ADDataCollector:
                 )
                 graph.add_node(user_obj)
 
-            elif meta_type == "groups" or "group" in item.get("Properties", {}).get("objectclass", "").lower():
-                members = [m.get("ObjectIdentifier") for m in item.get("Members", []) if m.get("ObjectIdentifier")]
+            elif (
+                meta_type == "groups"
+                or "group" in item.get("Properties", {}).get("objectclass", "").lower()
+            ):
+                members = [
+                    m.get("ObjectIdentifier")
+                    for m in item.get("Members", [])
+                    if m.get("ObjectIdentifier")
+                ]
                 group_obj = ADGroup(
                     object_sid=object_sid,
                     sam_account_name=sam_name,
@@ -79,7 +89,10 @@ class ADDataCollector:
                 )
                 graph.add_node(group_obj)
 
-            elif meta_type == "computers" or "computer" in item.get("Properties", {}).get("objectclass", "").lower():
+            elif (
+                meta_type == "computers"
+                or "computer" in item.get("Properties", {}).get("objectclass", "").lower()
+            ):
                 comp_obj = ADComputer(
                     object_sid=object_sid,
                     sam_account_name=sam_name,
@@ -281,7 +294,10 @@ class ADDataCollector:
             sam_account_name="svc_mssql",
             distinguished_name="CN=SQL Service,OU=Services,DC=northwind,DC=corp",
             domain=domain_name,
-            service_principal_names=["MSSQLSvc/sql01.northwind.corp:1433", "MSSQLSvc/sql01.northwind.corp"],
+            service_principal_names=[
+                "MSSQLSvc/sql01.northwind.corp:1433",
+                "MSSQLSvc/sql01.northwind.corp",
+            ],
             is_kerberoastable=True,
         )
         graph.add_node(sql_user)

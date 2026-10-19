@@ -109,7 +109,9 @@ class InteractshClient:
 
         if resp.status_code not in (200, 201):
             msg = f"Failed to register on Interactsh server {self.server_url}: HTTP {resp.status_code} {resp.text}"
-            logger.error("interactsh_register_failed status=%d text=%s", resp.status_code, resp.text)
+            logger.error(
+                "interactsh_register_failed status=%d text=%s", resp.status_code, resp.text
+            )
             raise RuntimeError(msg)
 
         # Extract root domain from server host

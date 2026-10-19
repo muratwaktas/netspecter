@@ -42,10 +42,20 @@ def build_enterprise_mock_report() -> NetSpecterReport:
     )
 
     # Infrastructure hosts
-    p80 = PortFinding(port=80, status=PortStatus.OPEN, service=ServiceInfo(name="http", product="nginx/1.24"))
-    p443 = PortFinding(port=443, status=PortStatus.OPEN, service=ServiceInfo(name="https", product="nginx/1.24", ssl_enabled=True))
-    p3389 = PortFinding(port=3389, status=PortStatus.OPEN, service=ServiceInfo(name="rdp", product="Microsoft RDP"))
-    host = HostFinding(ip="10.100.4.15", hostname="gateway.fintech-cloud.internal", ports=[p80, p443, p3389])
+    p80 = PortFinding(
+        port=80, status=PortStatus.OPEN, service=ServiceInfo(name="http", product="nginx/1.24")
+    )
+    p443 = PortFinding(
+        port=443,
+        status=PortStatus.OPEN,
+        service=ServiceInfo(name="https", product="nginx/1.24", ssl_enabled=True),
+    )
+    p3389 = PortFinding(
+        port=3389, status=PortStatus.OPEN, service=ServiceInfo(name="rdp", product="Microsoft RDP")
+    )
+    host = HostFinding(
+        ip="10.100.4.15", hostname="gateway.fintech-cloud.internal", ports=[p80, p443, p3389]
+    )
     report.hosts = [host]
 
     # Findings across severities
@@ -110,7 +120,9 @@ def test_posture_score_calculation():
 def test_financial_and_regulatory_quantification():
     """Verify financial risk exposure modeling and compliance impact mappings."""
     report = build_enterprise_mock_report()
-    cost_range, reg_impacts, biz_risks = ExecutiveReportGenerator.quantify_financial_and_regulatory_risks(report)
+    cost_range, reg_impacts, biz_risks = (
+        ExecutiveReportGenerator.quantify_financial_and_regulatory_risks(report)
+    )
 
     assert "$" in cost_range
     assert "USD" in cost_range
@@ -179,8 +191,14 @@ def test_generate_and_export_executive_html(tmp_path: Path):
     assert "Spring4Shell Remote Code Execution" in content
     assert "Security Posture Radar" in content
     assert "<svg" in content
-    assert "Prioritized Remediation Roadmap &amp; SLAs" in content or "Prioritized Remediation Roadmap & SLAs" in content
-    assert "Technical Description &amp; Root Cause" in content or "Technical Description & Root Cause" in content
+    assert (
+        "Prioritized Remediation Roadmap &amp; SLAs" in content
+        or "Prioritized Remediation Roadmap & SLAs" in content
+    )
+    assert (
+        "Technical Description &amp; Root Cause" in content
+        or "Technical Description & Root Cause" in content
+    )
     assert "Engineering Remediation Directive" in content
 
 
@@ -265,6 +283,7 @@ def test_dashboard_executive_export_api(tmp_path: Path):
     # Seed storage with our enterprise report
     report = build_enterprise_mock_report()
     import asyncio
+
     asyncio.run(scan_storage.complete_scan(scan_id, report, duration_seconds=3.2))
 
     # 1. Test HTML Executive export
@@ -323,3 +342,37 @@ def test_dossiers_enterprise_vulnerabilities():
     d_jwt = next(d for d in dossiers if "JWT" in d.title)
     assert "Bearer" in d_jwt.curl_command
     assert "RS256" in d_jwt.remediation_code_snippet
+
+
+def test_executive_report_with_remediation_bundle(tmp_path: Path):
+    """Verify executive report embeds turnkey remediation scripts and Ansible playbook."""
+    report = NetSpecterReport(target="secure-perimeter.corp")
+    f_ssh = WebFinding(
+        category="Remote Code Execution",
+        title="OpenSSH RegreSSHion Race Condition (CVE-2024-6387)",
+        severity=RiskSeverity.CRITICAL,
+        endpoint="https://secure-perimeter.corp:22",
+        cve_id="CVE-2024-6387",
+        remediation="Update OpenSSH to >= 9.8p1 or set LoginGraceTime 0 in sshd_config",
+    )
+    f_apache = WebFinding(
+        category="Path Traversal",
+        title="Apache HTTP Server Path Traversal (CVE-2021-41773)",
+        severity=RiskSeverity.CRITICAL,
+        endpoint="https://secure-perimeter.corp/cgi-bin/.%2e/.%2e/bin/sh",
+        cve_id="CVE-2021-41773",
+        remediation="Upgrade Apache HTTP Server to 2.4.51 or enforce Require all denied.",
+    )
+    report.all_findings = [f_ssh, f_apache]
+
+    html = generate_executive_report(report)
+
+    assert (
+        "Autonomous Turnkey Remediation &amp; IaC Hardening Playbook" in html
+        or "Autonomous Turnkey Remediation & IaC Hardening Playbook" in html
+    )
+    assert "remediate_cve_2024_6387_regresshion.sh" in html
+    assert "site_remediation.yml" in html
+    assert "ansible-playbook" in html
+    assert "Verification Command" in html
+    assert "Safe Rollback" in html

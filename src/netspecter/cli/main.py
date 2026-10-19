@@ -11,11 +11,13 @@ from netspecter.cli.commands.ad import ad_app
 from netspecter.cli.commands.api import app as api_app
 from netspecter.cli.commands.audit import run_audit_command
 from netspecter.cli.commands.auto import run_auto_command
+from netspecter.cli.commands.bas import app as bas_app
 from netspecter.cli.commands.c2 import app as c2_app
 from netspecter.cli.commands.ci import app as ci_app
 from netspecter.cli.commands.cloud import app as cloud_app
 from netspecter.cli.commands.crawl import run_crawl_command
 from netspecter.cli.commands.crypto import app as crypto_app
+from netspecter.cli.commands.cve import app as cve_app
 from netspecter.cli.commands.dashboard import app as dashboard_app
 from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.distributed import app as cluster_app
@@ -28,9 +30,11 @@ from netspecter.cli.commands.network_audit import network_audit_app
 from netspecter.cli.commands.oob import oob_app
 from netspecter.cli.commands.payload import app as payload_app
 from netspecter.cli.commands.proxy import proxy_app
+from netspecter.cli.commands.remediate import run_remediate_command
 from netspecter.cli.commands.report import app as report_app
 from netspecter.cli.commands.scan import run_scan_command
 from netspecter.cli.commands.secret import app as secret_app
+from netspecter.cli.commands.simulate import run_simulate_command
 from netspecter.cli.commands.surface import app as surface_app
 from netspecter.cli.commands.template import app as template_app
 from netspecter.cli.commands.waf import run_waf_command
@@ -222,6 +226,24 @@ app.add_typer(
     name="shell",
     help="Weaponized Reverse Shells, Obfuscation & Live TCP Shell Listener (alias).",
 )
+app.add_typer(
+    cve_app,
+    name="cve",
+    help="Threat Intelligence, CVE Lookup, CISA KEV & EPSS Scoring.",
+)
+app.add_typer(
+    bas_app,
+    name="bas",
+    help="Enterprise Breach and Attack Simulation (BAS) & MITRE ATT&CK Adversary Emulation.",
+)
+app.command(
+    name="remediate",
+    help="Autonomous Remediation & Patch Synthesizer: IaC playbooks, drop-in configs & hardened bash scripts.",
+)(run_remediate_command)
+app.command(
+    name="patch",
+    help="Autonomous Remediation & Patch Synthesizer: IaC playbooks, drop-in configs & hardened bash scripts (alias).",
+)(run_remediate_command)
 app.command(
     name="full",
     help="Execute complete automated workflow: DNS -> WAF -> Crawl -> Host -> Ports -> Web Audits -> Report.",
@@ -230,6 +252,10 @@ app.command(
     name="auto",
     help="Autonomous security scanner: adaptive profiling, heuristic attack paths, and targeted exploits.",
 )(run_auto_command)
+app.command(
+    name="simulate",
+    help="Adversary multi-hop attack simulation, choke point discovery, What-If patch impact, and turnkey remediations.",
+)(run_simulate_command)
 
 
 if __name__ == "__main__":

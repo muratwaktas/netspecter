@@ -380,7 +380,150 @@ def test_cli_cloud_audit_command() -> None:
             "--no-buckets",
             "--no-containers",
             "--no-imds",
+            "--no-devops",
+            "--no-serverless",
         ],
     )
     assert result.exit_code == 0
     assert "NetSpecter Cloud & Container Audit" in result.stdout
+
+
+# ==============================================================================
+# 7. DEVOPS & CONTROL PLANE AUDITOR TESTS
+# ==============================================================================
+
+
+@pytest.mark.asyncio
+async def test_devops_consul_detection() -> None:
+    """Test detection of unauthenticated HashiCorp Consul API on port 8500."""
+    from netspecter.cloud.devops import DevOpsAuditor
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port == 8500 and request.url.path == "/v1/status/leader":
+            return httpx.Response(200, text='"10.0.1.50:8300"')
+        return httpx.Response(404, text="Not Found")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        auditor = DevOpsAuditor()
+        findings = await auditor.audit("cluster.corp.internal", client=client)
+
+    assert len(findings) >= 1
+    consul_f = next(f for f in findings if f.provider == CloudProvider.HASHICORP)
+    assert "Consul" in consul_f.title
+    assert consul_f.severity == RiskSeverity.CRITICAL
+    assert "10.0.1.50:8300" in consul_f.evidence
+
+
+@pytest.mark.asyncio
+async def test_devops_jenkins_script_console_detection() -> None:
+    """Test detection of Jenkins unauthenticated Groovy Script Console RCE."""
+    from netspecter.cloud.devops import DevOpsAuditor
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.port in (8080, 8443) and request.url.path == "/script":
+            return httpx.Response(
+                200,
+                text="<html><title>Script Console [Jenkins]</title>Type in a Groovy script to execute.</html>",
+            )
+        return httpx.Response(404, text="Not Found")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        auditor = DevOpsAuditor()
+        findings = await auditor.audit("ci.corp.internal", client=client)
+
+    assert len(findings) >= 1
+    jenkins_f = next(f for f in findings if f.provider == CloudProvider.JENKINS)
+    assert "Script Console" in jenkins_f.title
+    assert jenkins_f.severity == RiskSeverity.CRITICAL
+
+
+@pytest.mark.asyncio
+async def test_devops_spring_boot_actuator_env_detection() -> None:
+    """Test detection of Spring Boot Actuator /actuator/env credential leak."""
+    from netspecter.cloud.devops import DevOpsAuditor
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/actuator/env":
+            return httpx.Response(
+                200,
+                text='{"activeProfiles":["prod"],"propertySources":[{"name":"systemEnvironment","properties":{"DB_PASSWORD":{"value":"secret123"}}}]}',
+            )
+        return httpx.Response(404, text="Not Found")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        auditor = DevOpsAuditor()
+        findings = await auditor.audit("api.corp.internal", client=client)
+
+    assert len(findings) >= 1
+    spring_f = next(f for f in findings if f.provider == CloudProvider.SPRING_BOOT)
+    assert "Spring Boot" in spring_f.title
+    assert spring_f.severity == RiskSeverity.CRITICAL
+
+
+# ==============================================================================
+# 8. SERVERLESS & CLOUD FUNCTION AUDITOR TESTS
+# ==============================================================================
+
+
+def test_serverless_candidate_generation() -> None:
+    """Test generation of candidate serverless function URLs."""
+    from netspecter.cloud.serverless import ServerlessAuditor
+
+    candidates = ServerlessAuditor.generate_candidate_names("https://api.fintech-app.com")
+    assert "fintech-app" in candidates
+    assert "api-fintech-app" in candidates or "fintech-app-api" in candidates
+    assert "auth-fintech-app" in candidates or "fintech-app-auth" in candidates
+
+
+@pytest.mark.asyncio
+async def test_serverless_aws_lambda_url_detection() -> None:
+    """Test detection of unauthenticated AWS Lambda Function URL."""
+    from netspecter.cloud.serverless import ServerlessAuditor
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "on.aws" in str(request.url):
+            return httpx.Response(
+                200,
+                text='{"status":"ok","lambda_invoked":true}',
+                headers={"access-control-allow-origin": "*"},
+            )
+        return httpx.Response(404, text="Not Found")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        auditor = ServerlessAuditor()
+        findings = await auditor.audit(
+            "target-service", client=client, custom_candidates=["target-service"]
+        )
+
+    assert len(findings) >= 1
+    lambda_f = next(f for f in findings if f.provider == CloudProvider.AWS)
+    assert "Lambda Function URL" in lambda_f.title
+    assert lambda_f.finding_type == CloudFindingType.SERVERLESS_FUNCTION_MISCONFIG
+    assert "CORS policy allows wildcard" in lambda_f.description
+
+
+@pytest.mark.asyncio
+async def test_serverless_azure_kudu_detection() -> None:
+    """Test detection of exposed Azure App Service SCM / Kudu console."""
+    from netspecter.cloud.serverless import ServerlessAuditor
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "scm.azurewebsites.net" in str(request.url):
+            return httpx.Response(200, text='{"version":"100.0.1234.56"}')
+        return httpx.Response(404, text="Not Found")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        auditor = ServerlessAuditor()
+        findings = await auditor.audit(
+            "my-cloud-app", client=client, custom_candidates=["my-cloud-app"]
+        )
+
+    assert len(findings) >= 1
+    kudu_f = next(f for f in findings if "Kudu" in f.title)
+    assert kudu_f.provider == CloudProvider.AZURE
+    assert kudu_f.severity == RiskSeverity.CRITICAL

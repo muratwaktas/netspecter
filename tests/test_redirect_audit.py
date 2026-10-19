@@ -63,7 +63,9 @@ def test_is_safe_redirect_hostname_whitelisting() -> None:
 
     # Unanchored suffix attack (evil-example.com or example.com.evil.com)
     assert is_safe_redirect_url("https://evil-example.com", allowed_hosts=allowed)[0] is False
-    assert is_safe_redirect_url("https://example.com.attacker.com", allowed_hosts=allowed)[0] is False
+    assert (
+        is_safe_redirect_url("https://example.com.attacker.com", allowed_hosts=allowed)[0] is False
+    )
 
 
 @pytest.mark.asyncio

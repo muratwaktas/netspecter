@@ -80,6 +80,11 @@
           <span class="nav-label">Vulnerabilities Matrix</span>
           <span class="badge-counter" id="sidebar-vuln-count">0</span>
         </button>
+        <button class="nav-item" data-view="cve">
+          <span class="nav-icon">🔬</span>
+          <span class="nav-label">CVE & Threat Intel</span>
+          <span class="badge-counter badge-danger" id="sidebar-cve-badge" style="display: none;">0</span>
+        </button>
         <button class="nav-item" data-view="templates">
           <span class="nav-icon">📜</span>
           <span class="nav-label">Nuclei Templates</span>
@@ -118,6 +123,30 @@
         <button class="nav-item" data-view="standards">
           <span class="nav-icon">🛡️</span>
           <span class="nav-label">Standards & Crypto</span>
+        </button>
+        <button class="nav-item" data-view="bas">
+          <span class="nav-icon">⚔️</span>
+          <span class="nav-label">MITRE & BAS Emulation</span>
+          <span class="badge-counter badge-danger" id="sidebar-bas-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="remediation">
+          <span class="nav-icon">🛠️</span>
+          <span class="nav-label">Patch &amp; Remediation</span>
+          <span class="badge-counter badge-success" id="sidebar-remediation-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="easm">
+          <span class="nav-icon">🌐</span>
+          <span class="nav-label">EASM &amp; Surface Intel</span>
+          <span class="badge-counter badge-warning" id="sidebar-easm-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="surfgraph">
+          <span class="nav-icon">🗺️</span>
+          <span class="nav-label">Attack Surface Graph</span>
+        </button>
+        <button class="nav-item" data-view="drift">
+          <span class="nav-icon">📉</span>
+          <span class="nav-label">Surface Drift Monitor</span>
+          <span class="badge-counter badge-danger" id="sidebar-drift-badge" style="display: none;">!</span>
         </button>
       </nav>
 
@@ -490,6 +519,145 @@
                 <tr><td colspan="6" class="text-center py-4 text-muted">No findings registered yet. Run an audit to populate this matrix.</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Threat Intelligence & CVE Catalog Hub -->
+      <section class="view-panel" id="view-cve">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">Threat Intelligence & CVE Vulnerability Hub</h1>
+            <p class="view-subtitle">Real-time CISA KEV actively exploited catalog, EPSS predictive exploit scoring, and live banner vulnerability matching</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary btn-sm" id="btn-cve-sync" onclick="syncThreatFeeds()">🔄 Sync Threat Feeds</button>
+          </div>
+        </div>
+
+        <!-- Threat Intel KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card glass-panel border-glow">
+            <div class="kpi-icon icon-critical">🚨</div>
+            <div class="kpi-body">
+              <span class="kpi-label">CISA KEV Actively Exploited</span>
+              <div class="kpi-value text-critical" id="cve-kpi-kev">0</div>
+              <span class="kpi-trend text-muted">Mandatory federal action</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-score">⚡</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Weaponized Exploits</span>
+              <div class="kpi-value text-warning" id="cve-kpi-weaponized">0</div>
+              <span class="kpi-trend">Public PoC / In-the-wild</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-hosts">🎯</div>
+            <div class="kpi-body">
+              <span class="kpi-label">High EPSS (>50% Likelihood)</span>
+              <div class="kpi-value text-purple" id="cve-kpi-epss">0</div>
+              <span class="kpi-trend">Predictive exploitation index</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-ports">📚</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Indexed CVE Catalog</span>
+              <div class="kpi-value text-cyan" id="cve-kpi-total">0</div>
+              <span class="kpi-trend">NVD & vendor advisories</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Software Banner & Version Vulnerability Evaluator Sandbox -->
+        <div class="glass-panel card-panel mt-4">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">🔬 Software Banner & Version Vulnerability Evaluator</h3>
+              <span class="text-xs text-muted">Test any raw service banner or product/version expression to immediately match against known CVE signatures, KEV status, and EPSS scores.</span>
+            </div>
+            <span class="panel-badge badge-primary">Version Matcher</span>
+          </div>
+          <div class="p-3">
+            <div class="grid-3col mb-3">
+              <div>
+                <label class="form-label" for="cve-eval-product">Product / Software:</label>
+                <input type="text" class="form-control form-control-sm" id="cve-eval-product" placeholder="e.g. OpenSSH, Apache, Nginx, Tomcat" value="OpenSSH">
+              </div>
+              <div>
+                <label class="form-label" for="cve-eval-version">Version String:</label>
+                <input type="text" class="form-control form-control-sm" id="cve-eval-version" placeholder="e.g. 8.9p1, 2.4.49, 9.0.30" value="8.9p1">
+              </div>
+              <div>
+                <label class="form-label" for="cve-eval-service">Network Service:</label>
+                <select class="form-select form-select-sm" id="cve-eval-service">
+                  <option value="ssh">SSH (Port 22)</option>
+                  <option value="http">HTTP/HTTPS (Port 80/443)</option>
+                  <option value="ajp">AJP (Port 8009)</option>
+                  <option value="smb">SMB (Port 445)</option>
+                  <option value="dns">DNS (Port 53)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group mb-3">
+              <label class="form-label" for="cve-eval-banner">Or Raw Service Banner (Optional):</label>
+              <input type="text" class="form-control form-control-sm" id="cve-eval-banner" placeholder="e.g. SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6">
+            </div>
+            <div class="d-flex justify-between align-items-center">
+              <button class="btn btn-primary btn-sm" id="btn-run-cve-eval" onclick="runCveVersionEvaluation()">🚀 Evaluate Vulnerabilities</button>
+              <div class="quick-cmd-bar">
+                <span class="text-xs text-muted mr-1">Presets:</span>
+                <button class="btn-chip" onclick="setCvePreset('OpenSSH', '8.9p1', 'ssh')">OpenSSH 8.9p1 (RegreSSHion)</button>
+                <button class="btn-chip" onclick="setCvePreset('Apache', '2.4.49', 'http')">Apache 2.4.49 (Path Traversal)</button>
+                <button class="btn-chip" onclick="setCvePreset('Tomcat', '9.0.30', 'ajp')">Tomcat 9.0.30 (Ghostcat)</button>
+              </div>
+            </div>
+            <div id="cve-eval-result" class="glass-panel p-3 mt-3" style="display: none;"></div>
+          </div>
+        </div>
+
+        <!-- CVE Catalog Search & Filter Table -->
+        <div class="glass-panel card-panel mt-4">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">🔍 Comprehensive Threat Intelligence Catalog</h3>
+              <span class="text-xs text-muted">Search through indexed CVE records with live CVSS v3.1, EPSS exploit likelihood, and CISA Known Exploited Vulnerabilities flags.</span>
+            </div>
+          </div>
+          <div class="p-3">
+            <div class="d-flex gap-2 mb-3 align-items-center flex-wrap">
+              <input type="text" class="form-control form-control-sm" id="cve-search-input" placeholder="Search by CVE-ID, keyword (e.g. ssh, apache, rce), product..." style="min-width: 250px; flex: 1;">
+              <div class="d-flex align-items-center gap-1" style="font-size: 0.8rem;">
+                <label for="cve-min-cvss">Min CVSS:</label>
+                <input type="number" id="cve-min-cvss" value="0.0" min="0" max="10" step="0.5" class="form-input form-input-sm" style="width: 60px;">
+              </div>
+              <label class="terminal-checkbox text-xs" style="cursor: pointer;">
+                <input type="checkbox" id="cve-filter-kev">
+                <span>CISA KEV Only</span>
+              </label>
+              <button class="btn btn-primary btn-sm" onclick="fetchCveCatalog()">Filter</button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table" id="cve-catalog-table">
+                <thead>
+                  <tr>
+                    <th>CVE Identifier</th>
+                    <th>Product / Component</th>
+                    <th>CVSS v3.1</th>
+                    <th>EPSS Exploit Prob.</th>
+                    <th>CISA KEV</th>
+                    <th>Weaponized</th>
+                    <th>Description</th>
+                  </tr>
+                </thead>
+                <tbody id="cve-catalog-tbody">
+                  <tr><td colspan="7" class="text-center py-4 text-muted">Loading intelligence records...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -899,6 +1067,47 @@
           </div>
           <pre class="code-block font-mono" id="ag-mermaid-code" style="max-height: 240px; overflow-y: auto;">flowchart TD
     %% Attack graph not yet loaded</pre>
+        </div>
+
+        <!-- What-If Attack Severing & Risk Mitigation Simulator -->
+        <div class="glass-panel card-panel mt-4">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">🧪 Interactive "What-If" Patch & Attack Severing Simulator</h3>
+              <span class="text-xs text-muted">Simulate patching a specific CVE or hardening a pivot node to measure graph impact, severed paths, and risk reduction in real time.</span>
+            </div>
+            <span class="panel-badge badge-warning">Predictive Sandbox</span>
+          </div>
+          <div class="p-3">
+            <div class="d-flex gap-2 mb-3">
+              <input type="text" class="form-control" id="ag-whatif-input" placeholder="Enter CVE (e.g. CVE-2024-6387) or Node ID (e.g. 10.0.0.10:22) to simulate patch...">
+              <button class="btn btn-primary btn-sm" id="btn-ag-run-whatif" style="white-space: nowrap;">⚡ Simulate Patch</button>
+            </div>
+            <div id="ag-whatif-result" class="glass-panel p-3" style="display: none;"></div>
+          </div>
+        </div>
+
+        <!-- Turnkey Autonomous Remediations & Playbook -->
+        <div class="glass-panel card-panel mt-4">
+          <div class="panel-header">
+            <div>
+              <h3 class="panel-title">🛠️ Turnkey Remediation Artifacts & Idempotent Playbook</h3>
+              <span class="text-xs text-muted">Auto-synthesized hardened bash scripts, rollback routines, and Ansible orchestration derived from choke point analysis.</span>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-xs btn-secondary" id="btn-copy-ag-playbook" onclick="copyActiveRemediationScript()">📋 Copy Active</button>
+              <button class="btn btn-xs btn-primary" id="btn-download-ag-playbook" onclick="downloadActiveRemediationScript()">💾 Download</button>
+            </div>
+          </div>
+          <div class="p-3">
+            <div class="d-flex gap-2 mb-3 align-items-center">
+              <label class="text-xs text-muted">Select Generated Patch:</label>
+              <select id="ag-patch-select" class="form-select form-select-sm" style="max-width: 380px;">
+                <option value="__ansible__">Ansible Playbook (site_remediation.yml)</option>
+              </select>
+            </div>
+            <pre class="code-block font-mono" id="ag-remediation-code" style="max-height: 320px; overflow-y: auto;"># Turnkey remediations will be synthesized upon graph computation.</pre>
+          </div>
         </div>
       </section>
 
@@ -1643,6 +1852,389 @@ Accept: application/json
                   </button>
                 </div>
                 <div id="json-pollution-results" class="glass-panel p-2 text-xs" style="display: none;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 12: MITRE ATT&CK & Adversary Emulation (BAS) -->
+      <section class="view-panel" id="view-bas">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">MITRE ATT&CK Enterprise Matrix & Adversary Emulation (BAS)</h1>
+            <p class="view-subtitle">Autonomous breach and attack simulation, EDR/SIEM detection validation, and turnkey Sigma defense engineering</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-secondary" id="bas-export-sigma-btn" onclick="downloadCampaignSigma()" style="display: none;">
+              <span>📜 Export Sigma Pack</span>
+            </button>
+            <button class="btn btn-primary" id="bas-run-btn" onclick="runBasEmulation()">
+              <span>🚀 Launch Adversary Emulation</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Simulation Control Bar -->
+        <div class="glass-panel card-panel p-3 mb-3">
+          <div class="grid grid-4 gap-2 align-end">
+            <div>
+              <label class="form-label text-xs">Adversary Threat Profile</label>
+              <select class="form-control text-sm" id="bas-profile-select">
+                <option value="apt29">APT29 (Cozy Bear / Nobelium)</option>
+                <option value="fin7">FIN7 (Carbanak / Sangria Tempest)</option>
+                <option value="sandworm">Sandworm (APT44 / Voodoo Bear)</option>
+                <option value="lazarus">Lazarus Group (APT38 / Hidden Cobra)</option>
+                <option value="lockbit3">LockBit 3.0 (Ransomware Precursor)</option>
+                <option value="full_spectrum">Full Spectrum (All 14 Tactics Baseline)</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs">Correlate Audit Scan</label>
+              <select class="form-control text-sm" id="bas-scan-select" onchange="onBasScanSelectChanged()">
+                <option value="">-- Manual Target Input --</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs">Target Host / IP Scope</label>
+              <input type="text" class="form-control text-sm" id="bas-target-input" placeholder="e.g. 192.168.1.50 or target.corp">
+            </div>
+            <div class="d-flex align-center gap-2 mb-1">
+              <label class="toggle-switch">
+                <input type="checkbox" id="bas-dryrun-toggle" checked>
+                <span class="slider"></span>
+              </label>
+              <span class="text-xs text-muted">Safe Dry-Run Mode</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Executive Scorecard Cards -->
+        <div class="kpi-grid mb-3">
+          <div class="kpi-card glass-panel border-glow">
+            <div class="kpi-icon icon-score">🛡️</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Detection Posture Score</span>
+              <div class="kpi-value text-purple" id="bas-kpi-detection-score">0.0%</div>
+              <span class="kpi-trend text-muted">Weighted detection & logging rate</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-hosts">🛑</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Prevention Efficiency</span>
+              <div class="kpi-value text-cyan" id="bas-kpi-prevention-score">0.0%</div>
+              <span class="kpi-trend">Blocked by WAF / EDR controls</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-ports">🎯</div>
+            <div class="kpi-body">
+              <span class="kpi-label">TTPs Exercised</span>
+              <div class="kpi-value text-warning" id="bas-kpi-total-ttps">0</div>
+              <span class="kpi-trend">MITRE techniques tested</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-critical">🚨</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Defense Blind Spots</span>
+              <div class="kpi-value text-critical" id="bas-kpi-blindspots">0</div>
+              <span class="kpi-trend text-muted">No telemetry or alerts fired</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon icon-vulns">📜</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Sigma Defense Rules</span>
+              <div class="kpi-value text-success" id="bas-kpi-sigma-rules">0</div>
+              <span class="kpi-trend">Ready-to-deploy detection rules</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Executive Narrative Alert Box (shown after emulation) -->
+        <div class="glass-panel card-panel p-3 mb-3" id="bas-narrative-box" style="display: none; border-left: 4px solid var(--primary-accent);">
+          <div class="d-flex align-center gap-2 mb-1">
+            <span class="badge badge-primary">EXECUTIVE NARRATIVE</span>
+            <span class="text-xs text-muted" id="bas-narrative-meta"></span>
+          </div>
+          <p class="text-sm mb-0" id="bas-narrative-text"></p>
+        </div>
+
+        <!-- Sub-View Navigation Tabs -->
+        <div class="tab-nav mb-3">
+          <button class="tab-item active" id="bas-tab-btn-matrix" onclick="switchBasTab('matrix')">🗺️ MITRE Matrix Grid</button>
+          <button class="tab-item" id="bas-tab-btn-timeline" onclick="switchBasTab('timeline')">⏱️ Kill-Chain Timeline</button>
+          <button class="tab-item" id="bas-tab-btn-sigma" onclick="switchBasTab('sigma')">📜 Sigma Defense Rules</button>
+          <button class="tab-item" id="bas-tab-btn-compliance" onclick="switchBasTab('compliance')">⚖️ Compliance Gap Matrix</button>
+        </div>
+
+        <!-- Tab 1: MITRE Matrix Grid -->
+        <div id="subview-bas-matrix" class="bas-subview">
+          <!-- Filter & Legend Bar -->
+          <div class="glass-panel p-2 mb-2 d-flex justify-between align-center flex-wrap gap-2">
+            <div class="d-flex align-center gap-2">
+              <input type="text" class="form-control text-xs" id="bas-matrix-filter" placeholder="Filter techniques (e.g. PowerShell, T1190)..." oninput="filterBasMatrix()" style="width: 260px;">
+              <span class="text-xs text-muted" id="bas-matrix-count-badge">Showing 29 techniques</span>
+            </div>
+            <div class="d-flex align-center gap-2 text-xs">
+              <span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #10b981; border: 1px solid #10b981;">BLOCKED</span>
+              <span class="badge" style="background: rgba(245, 158, 11, 0.2); color: #f59e0b; border: 1px solid #f59e0b;">DETECTED</span>
+              <span class="badge" style="background: rgba(59, 130, 246, 0.2); color: #3b82f6; border: 1px solid #3b82f6;">LOGGED</span>
+              <span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid #ef4444;">BLIND SPOT</span>
+              <span class="badge" style="background: rgba(148, 163, 184, 0.1); color: #94a3b8; border: 1px solid #475569;">UNTESTED</span>
+            </div>
+          </div>
+
+          <!-- 14-Tactic Grid Container -->
+          <div class="bas-matrix-scroll-wrapper" style="overflow-x: auto; padding-bottom: 12px;">
+            <div class="bas-matrix-grid" id="bas-matrix-grid" style="display: flex; gap: 8px; min-width: 2200px;">
+              <!-- Populated dynamically via dashboard.js -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Execution Timeline -->
+        <div id="subview-bas-timeline" class="bas-subview" style="display: none;">
+          <div class="glass-panel card-panel p-3">
+            <div class="panel-header mb-2">
+              <h3 class="panel-title">Adversary Kill-Chain Step-by-Step Execution</h3>
+              <span class="badge badge-info" id="bas-timeline-count">0 Steps</span>
+            </div>
+            <div id="bas-timeline-container" class="timeline-container">
+              <p class="text-sm text-muted p-3">No simulation campaign has been executed yet. Click "Launch Adversary Emulation" above to test the target.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Sigma Defense Rules -->
+        <div id="subview-bas-sigma" class="bas-subview" style="display: none;">
+          <div class="glass-panel card-panel p-3">
+            <div class="panel-header mb-2 d-flex justify-between align-center">
+              <div>
+                <h3 class="panel-title">Automated Sigma Detection Defense Pack</h3>
+                <p class="text-xs text-muted mb-0">Production-ready SIEM detection rules generated specifically to close discovered blind spots</p>
+              </div>
+              <div class="d-flex gap-2">
+                <button class="btn btn-sm btn-secondary" onclick="copyBasSigmaPack()">📋 Copy All Rules</button>
+                <button class="btn btn-sm btn-primary" onclick="downloadCampaignSigma()">💾 Download YAML</button>
+              </div>
+            </div>
+            <pre class="code-block text-xs" id="bas-sigma-yaml-viewer" style="max-height: 550px; overflow-y: auto; background: #0b0f19; color: #a5f3fc; padding: 12px; border-radius: 6px; border: 1px solid #1e293b;"># Run an adversary emulation to generate the tailored Sigma defense pack.</pre>
+          </div>
+        </div>
+
+        <!-- Tab 4: Compliance Gap Analysis -->
+        <div id="subview-bas-compliance" class="bas-subview" style="display: none;">
+          <div class="glass-panel card-panel p-3 mb-3">
+            <div class="panel-header mb-2">
+              <h3 class="panel-title">Regulatory Framework Readiness & Control Failure Analysis</h3>
+              <p class="text-xs text-muted mb-0">Automated audit mapping against PCI-DSS v4.0, ISO/IEC 27001:2022, SOC 2 Type II, NIST CSF 2.0, and HIPAA</p>
+            </div>
+            <div id="bas-compliance-cards-grid" class="grid grid-3 gap-2 mb-3">
+              <!-- Dynamically populated compliance scorecards -->
+            </div>
+            <div class="table-responsive">
+              <table class="table" id="bas-compliance-failures-table">
+                <thead>
+                  <tr>
+                    <th>Framework</th>
+                    <th>Control ID</th>
+                    <th>Control Title</th>
+                    <th>Affecting Technique</th>
+                    <th>Emulation Verdict</th>
+                    <th>Technical Gap Description</th>
+                  </tr>
+                </thead>
+                <tbody id="bas-compliance-tbody">
+                  <tr>
+                    <td colspan="6" class="text-center text-muted p-3">No compliance failures recorded yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Autonomous Remediation & Patch Synthesizer -->
+      <section class="view-panel" id="view-remediation">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">🛠️ Autonomous Remediation & Patch Synthesizer</h1>
+            <p class="view-subtitle">Machine-executable mitigation scripts (Bash), hardened web configs (Nginx/Apache), and unified Ansible IaC playbooks</p>
+          </div>
+          <div class="header-actions">
+            <div class="d-flex gap-2 align-center">
+              <label class="text-xs text-muted mb-0">Scope Scan:</label>
+              <select id="remediation-scan-select" class="form-select form-select-sm" style="background: #0f172a; color: #fff; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px;">
+                <option value="latest">Latest Completed Assessment</option>
+              </select>
+              <button class="btn btn-secondary btn-sm" id="btn-remediation-reload" onclick="loadRemediationBundle()">🔄 Refresh</button>
+              <button class="btn btn-secondary btn-sm" id="btn-remediation-export-disk" onclick="exportRemediationToDisk()">📦 Export to Disk</button>
+              <button class="btn btn-primary btn-sm" id="btn-remediation-download-playbook" onclick="downloadAnsiblePlaybook()">⚡ Download Playbook</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI Cards Grid -->
+        <div class="kpi-grid">
+          <div class="kpi-card glass-panel border-glow">
+            <div class="kpi-icon text-cyan">🛠️</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Synthesized Patches</span>
+              <div class="kpi-value text-cyan" id="remediation-kpi-total">0</div>
+              <span class="kpi-trend text-muted">Ready-to-apply fixes</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon text-success">💻</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Bash Mitigations</span>
+              <div class="kpi-value text-success" id="remediation-kpi-bash">0</div>
+              <span class="kpi-trend">Executable shell scripts</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon text-warning">🌐</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Config Hardening</span>
+              <div class="kpi-value text-warning" id="remediation-kpi-configs">0</div>
+              <span class="kpi-trend">Nginx, Apache, Tomcat</span>
+            </div>
+          </div>
+          <div class="kpi-card glass-panel">
+            <div class="kpi-icon text-purple">⚡</div>
+            <div class="kpi-body">
+              <span class="kpi-label">Ansible Automation</span>
+              <div class="kpi-value text-purple" id="remediation-kpi-playbook" style="font-size: 1.1rem; padding-top: 6px;">Ready</div>
+              <span class="kpi-trend">Unified site_remediation.yml</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabs Navigation -->
+        <div class="tab-nav mb-3">
+          <button class="tab-item active" id="rem-tab-btn-workbench" onclick="switchRemediationTab('workbench')">🛠️ Patch Catalog & Inspector</button>
+          <button class="tab-item" id="rem-tab-btn-playbook" onclick="switchRemediationTab('playbook')">⚡ Unified Ansible Playbook</button>
+          <button class="tab-item" id="rem-tab-btn-adhoc" onclick="switchRemediationTab('adhoc')">🎯 Ad-Hoc Patch Generator</button>
+        </div>
+
+        <!-- Tab 1: Patch Workbench -->
+        <div id="subview-rem-workbench" class="rem-subview">
+          <div class="grid-2col" style="grid-template-columns: 420px 1fr; gap: 16px;">
+            <!-- Left: Patch List -->
+            <div class="glass-panel card-panel p-3">
+              <div class="panel-header mb-2 d-flex justify-between align-center">
+                <h3 class="panel-title">Synthesized Fixes</h3>
+                <span class="badge badge-info" id="remediation-patch-badge">0 Fixes</span>
+              </div>
+              <div class="search-box mb-2">
+                <input type="text" id="remediation-search-input" placeholder="Filter by CVE, service, or filename..." oninput="filterRemediationList()" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 4px; padding: 6px 10px; color: #fff; font-size: 0.8rem;">
+              </div>
+              <div id="remediation-patches-list" class="patch-list-container" style="max-height: 580px; overflow-y: auto;">
+                <p class="text-xs text-muted p-2">Loading patches...</p>
+              </div>
+            </div>
+
+            <!-- Right: Code Studio & Inspector -->
+            <div class="glass-panel card-panel p-3">
+              <div class="panel-header mb-2 d-flex justify-between align-center">
+                <div>
+                  <h3 class="panel-title" id="remediation-active-title">Select a patch to inspect</h3>
+                  <div class="text-xs text-muted mt-1" id="remediation-active-meta">Select a patch from the catalog on the left</div>
+                </div>
+                <div class="d-flex gap-2">
+                  <button class="btn btn-xs btn-secondary" onclick="copyCurrentPatchCode()">📋 Copy Code</button>
+                  <button class="btn btn-xs btn-primary" onclick="downloadCurrentPatchFile()">💾 Download File</button>
+                </div>
+              </div>
+
+              <!-- Code Box -->
+              <div class="mb-3">
+                <div class="d-flex justify-between align-center px-2 py-1" style="background: #111827; border-top-left-radius: 6px; border-top-right-radius: 6px; border: 1px solid #1f2937; border-bottom: none;">
+                  <span class="text-xs font-mono text-cyan" id="remediation-active-filename">artifact.sh</span>
+                  <span class="badge badge-success text-xs" id="remediation-active-type">BASH_SCRIPT</span>
+                </div>
+                <pre class="code-block font-mono text-xs" id="remediation-code-viewer" style="margin: 0; max-height: 380px; overflow-y: auto; background: #070a13; border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; border: 1px solid #1f2937; color: #a5f3fc; padding: 12px;"># Select a patch to view executable code</pre>
+              </div>
+
+              <!-- Verification & Rollback Instructions -->
+              <div class="grid-2col gap-2 mb-2" style="grid-template-columns: 1fr 1fr;">
+                <div class="glass-panel p-2" style="background: rgba(6, 182, 212, 0.05); border: 1px solid rgba(6, 182, 212, 0.2); border-radius: 6px;">
+                  <div class="d-flex justify-between align-center mb-1">
+                    <strong class="text-cyan text-xs">🔍 Verification Command</strong>
+                    <button class="btn btn-xs btn-secondary py-0 px-1" onclick="copyVerificationCommand()">Copy</button>
+                  </div>
+                  <pre class="font-mono text-xs p-1 mb-0" id="remediation-verify-cmd" style="background: #090d16; border-radius: 4px; overflow-x: auto; color: #67e8f9;">-</pre>
+                </div>
+                <div class="glass-panel p-2" style="background: rgba(239, 68, 68, 0.05); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 6px;">
+                  <div class="d-flex justify-between align-center mb-1">
+                    <strong class="text-danger text-xs">⏪ Safe Rollback Command</strong>
+                    <button class="btn btn-xs btn-secondary py-0 px-1" onclick="copyRollbackCommand()">Copy</button>
+                  </div>
+                  <pre class="font-mono text-xs p-1 mb-0" id="remediation-rollback-cmd" style="background: #090d16; border-radius: 4px; overflow-x: auto; color: #fca5a5;">-</pre>
+                </div>
+              </div>
+
+              <div class="glass-panel p-2 text-xs text-muted" id="remediation-instructions-box" style="border: 1px solid #1e293b; border-radius: 6px;">
+                <strong>Operator Deployment Instructions:</strong> <span id="remediation-instructions-text">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Ansible Playbook -->
+        <div id="subview-rem-playbook" class="rem-subview" style="display: none;">
+          <div class="glass-panel card-panel p-3">
+            <div class="panel-header mb-2 d-flex justify-between align-center">
+              <div>
+                <h3 class="panel-title">Idempotent Unified Ansible Playbook (site_remediation.yml)</h3>
+                <p class="text-xs text-muted mb-0">Automates system hardening, SSH cipher deprecation, and web perimeter rules across your server fleet</p>
+              </div>
+              <div class="d-flex gap-2">
+                <button class="btn btn-sm btn-secondary" onclick="copyAnsiblePlaybook()">📋 Copy YAML</button>
+                <button class="btn btn-sm btn-primary" onclick="downloadAnsiblePlaybook()">💾 Download site_remediation.yml</button>
+              </div>
+            </div>
+            <pre class="code-block text-xs font-mono" id="remediation-playbook-viewer" style="max-height: 560px; overflow-y: auto; background: #070a13; border: 1px solid #1e293b; border-radius: 6px; padding: 14px; color: #fde047;"># Loading playbook...</pre>
+          </div>
+        </div>
+
+        <!-- Tab 3: Ad-Hoc Patch Generator -->
+        <div id="subview-rem-adhoc" class="rem-subview" style="display: none;">
+          <div class="glass-panel card-panel p-3 mb-3">
+            <div class="panel-header mb-2">
+              <h3 class="panel-title">On-The-Fly Remediation Synthesizer</h3>
+              <p class="text-xs text-muted mb-0">Instantly generate hardened configuration patches and Ansible playbooks for specific CVEs or infrastructure components</p>
+            </div>
+            <div class="grid-2col gap-3 mb-3">
+              <div>
+                <label class="text-xs text-muted mb-1 d-block">Target Scope / Hostname:</label>
+                <input type="text" id="adhoc-rem-target" class="form-input mb-2" value="corp-production.local" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 12px; color: #fff; font-size: 0.85rem;">
+
+                <label class="text-xs text-muted mb-1 d-block">CVE Identifiers (comma separated):</label>
+                <input type="text" id="adhoc-rem-cves" class="form-input mb-3" placeholder="e.g. CVE-2024-6387, CVE-2023-48795, CVE-2023-44487" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 12px; color: #fff; font-size: 0.85rem;">
+
+                <div class="d-flex gap-2">
+                  <button class="btn btn-primary" onclick="generateAdhocRemediation()">⚡ Synthesize Instant Fixes</button>
+                </div>
+              </div>
+
+              <div>
+                <label class="text-xs text-muted mb-1 d-block">Quick-Select Hardening Presets:</label>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                  <button class="btn btn-xs btn-secondary" onclick="setAdhocPreset('CVE-2024-6387')">OpenSSH RegreSSHion (CVE-2024-6387)</button>
+                  <button class="btn btn-xs btn-secondary" onclick="setAdhocPreset('CVE-2023-48795')">SSH Terrapin (CVE-2023-48795)</button>
+                  <button class="btn btn-xs btn-secondary" onclick="setAdhocPreset('CVE-2023-44487')">HTTP/2 Rapid Reset (CVE-2023-44487)</button>
+                  <button class="btn btn-xs btn-secondary" onclick="setAdhocPreset('CVE-2021-41773')">Apache Path Traversal (CVE-2021-41773)</button>
+                  <button class="btn btn-xs btn-secondary" onclick="setAdhocPreset('CVE-2018-1000115')">Memcached DDoS Amplification</button>
+                  <button class="btn btn-xs btn-secondary" onclick="setAdhocPreset('docker')">Docker Daemon API Exposure</button>
+                  <button class="btn btn-xs btn-secondary" onclick="setAdhocPreset('elastic')">Elasticsearch Cluster Hardening</button>
+                  <button class="btn btn-xs btn-secondary" onclick="setAdhocPreset('perimeter')">Perimeter Dotfiles & CORS Hardening</button>
+                </div>
+                <div class="text-xs text-muted">Click any preset to prefill vulnerability identifiers for immediate patch generation.</div>
               </div>
             </div>
           </div>

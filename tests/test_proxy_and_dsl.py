@@ -158,7 +158,10 @@ def test_safe_dsl_evaluator_functions() -> None:
     assert SafeDslEvaluator.evaluate("status_code == 200", resp) is True
     assert SafeDslEvaluator.evaluate("contains(body, 'administrator')", resp) is True
     assert SafeDslEvaluator.evaluate("starts_with(to_lower(header), 'server: nginx')", resp) is True
-    assert SafeDslEvaluator.evaluate("md5('password') == '5f4dcc3b5aa765d61d8327deb882cf99'", resp) is True
+    assert (
+        SafeDslEvaluator.evaluate("md5('password') == '5f4dcc3b5aa765d61d8327deb882cf99'", resp)
+        is True
+    )
     assert SafeDslEvaluator.evaluate("base64_decode(base64('admin')) == 'admin'", resp) is True
     assert SafeDslEvaluator.evaluate("regex('nginx/[0-9.]+', header)", resp) is True
 

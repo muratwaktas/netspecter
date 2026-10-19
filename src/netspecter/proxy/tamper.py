@@ -27,7 +27,9 @@ class PendingInterceptItem:
 
     def __init__(self, request: ProxyRequest) -> None:
         self.request = request
-        self.future: asyncio.Future[tuple[InterceptDecision, ProxyRequest | None]] = asyncio.Future()
+        self.future: asyncio.Future[tuple[InterceptDecision, ProxyRequest | None]] = (
+            asyncio.Future()
+        )
         self.created_at = asyncio.get_event_loop().time()
 
 
@@ -86,10 +88,14 @@ class TamperEngine:
                 logger.info("tamper_rule_dropped_request rule=%s url=%s", rule.name, req.url)
                 return req, True
 
-            elif rule.action == TamperAction.INJECT_HEADER and rule.header_name and rule.header_value:
+            elif (
+                rule.action == TamperAction.INJECT_HEADER and rule.header_name and rule.header_value
+            ):
                 req.headers[rule.header_name] = rule.header_value
                 modified = True
-                logger.debug("injected_request_header rule=%s header=%s", rule.name, rule.header_name)
+                logger.debug(
+                    "injected_request_header rule=%s header=%s", rule.name, rule.header_name
+                )
 
             elif rule.action == TamperAction.REMOVE_HEADER and rule.header_name:
                 low_name = rule.header_name.lower()
@@ -97,22 +103,32 @@ class TamperEngine:
                 for k in to_remove:
                     del req.headers[k]
                     modified = True
-                logger.debug("removed_request_header rule=%s header=%s", rule.name, rule.header_name)
+                logger.debug(
+                    "removed_request_header rule=%s header=%s", rule.name, rule.header_name
+                )
 
-            elif rule.action == TamperAction.MODIFY_HEADER and rule.header_name and rule.header_value:
+            elif (
+                rule.action == TamperAction.MODIFY_HEADER and rule.header_name and rule.header_value
+            ):
                 low_name = rule.header_name.lower()
                 for k in list(req.headers.keys()):
                     if k.lower() == low_name:
                         req.headers[k] = rule.header_value
                         modified = True
-                logger.debug("modified_request_header rule=%s header=%s", rule.name, rule.header_name)
+                logger.debug(
+                    "modified_request_header rule=%s header=%s", rule.name, rule.header_name
+                )
 
             elif rule.action == TamperAction.REPLACE_BODY and rule.replace_value is not None:
                 req.body = rule.replace_value.encode("utf-8")
                 req.headers["Content-Length"] = str(len(req.body))
                 modified = True
 
-            elif rule.action == TamperAction.REGEX_REPLACE and rule.search_pattern and rule.replace_value is not None:
+            elif (
+                rule.action == TamperAction.REGEX_REPLACE
+                and rule.search_pattern
+                and rule.replace_value is not None
+            ):
                 text = req.text_body()
                 try:
                     new_text = re.sub(rule.search_pattern, rule.replace_value, text)
@@ -149,18 +165,26 @@ class TamperEngine:
                     del resp.headers[k]
                     modified = True
 
-            elif rule.action == TamperAction.INJECT_HEADER and rule.header_name and rule.header_value:
+            elif (
+                rule.action == TamperAction.INJECT_HEADER and rule.header_name and rule.header_value
+            ):
                 resp.headers[rule.header_name] = rule.header_value
                 modified = True
 
-            elif rule.action == TamperAction.MODIFY_HEADER and rule.header_name and rule.header_value:
+            elif (
+                rule.action == TamperAction.MODIFY_HEADER and rule.header_name and rule.header_value
+            ):
                 low_name = rule.header_name.lower()
                 for k in list(resp.headers.keys()):
                     if k.lower() == low_name:
                         resp.headers[k] = rule.header_value
                         modified = True
 
-            elif rule.action == TamperAction.REGEX_REPLACE and rule.search_pattern and rule.replace_value is not None:
+            elif (
+                rule.action == TamperAction.REGEX_REPLACE
+                and rule.search_pattern
+                and rule.replace_value is not None
+            ):
                 text = resp.text_body()
                 try:
                     new_text = re.sub(rule.search_pattern, rule.replace_value, text)

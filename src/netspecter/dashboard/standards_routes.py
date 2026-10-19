@@ -164,4 +164,3 @@ async def audit_json_endpoint(req: JsonAuditRequest) -> dict[str, Any]:
         "issues": issues,
         "sanitized": sanitized,
     }
-

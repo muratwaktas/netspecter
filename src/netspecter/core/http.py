@@ -138,7 +138,9 @@ class ResilientAsyncClient(httpx.AsyncClient):
                             retry_delay = float(retry_after)
                         except (ValueError, TypeError):
                             jitter = random.uniform(0.1, 0.35)
-                            retry_delay = min(self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0)
+                            retry_delay = min(
+                                self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0
+                            )
                     else:
                         jitter = random.uniform(0.1, 0.35)
                         retry_delay = min(self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0)
@@ -162,14 +164,24 @@ class ResilientAsyncClient(httpx.AsyncClient):
                 httpx.RemoteProtocolError,
             ) as exc:
                 is_timeout = isinstance(
-                    exc, (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout)
+                    exc,
+                    (
+                        httpx.ConnectTimeout,
+                        httpx.ReadTimeout,
+                        httpx.WriteTimeout,
+                        httpx.PoolTimeout,
+                    ),
                 )
                 effective_retries = (
-                    min(self.max_retries, self.max_timeout_retries) if is_timeout else self.max_retries
+                    min(self.max_retries, self.max_timeout_retries)
+                    if is_timeout
+                    else self.max_retries
                 )
                 if attempt <= effective_retries:
                     jitter = random.uniform(0.1, 0.35)
-                    exc_delay: float = min(self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0)
+                    exc_delay: float = min(
+                        self.backoff_factor * (2 ** (attempt - 1)) + jitter, 10.0
+                    )
                     logger.debug(
                         f"Transient network glitch ({type(exc).__name__}) contacting {request.url}. "
                         f"Retrying in {exc_delay:.2f}s (attempt {attempt}/{effective_retries})..."

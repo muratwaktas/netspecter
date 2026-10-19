@@ -84,7 +84,10 @@ async def audit_crlf_injection(
 
                 # Check if injected canary header was accepted and reflected into HTTP headers
                 headers_lower = {k.lower(): v.lower() for k, v in resp.headers.items()}
-                if CRLF_CANARY_HEADER in headers_lower and CRLF_CANARY_VALUE in headers_lower[CRLF_CANARY_HEADER]:
+                if (
+                    CRLF_CANARY_HEADER in headers_lower
+                    and CRLF_CANARY_VALUE in headers_lower[CRLF_CANARY_HEADER]
+                ):
                     findings.append(
                         WebFinding(
                             category="CRLF Injection / HTTP Response Splitting",

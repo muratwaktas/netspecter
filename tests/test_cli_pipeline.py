@@ -25,6 +25,7 @@ def test_cli_full_command_options():
     assert "--sarif" in result.output
     assert "--cloud" in result.output
     assert "--tls" in result.output
+    assert "--remediate" in result.output
 
 
 def test_cli_audit_command_options():

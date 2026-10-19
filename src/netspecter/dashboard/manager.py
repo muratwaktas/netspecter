@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from fastapi import WebSocket
 
+from netspecter.cloud.engine import AsyncCloudAuditor
 from netspecter.core.models import (
     CrawlAuditReport,
     NetSpecterReport,
@@ -30,7 +31,10 @@ from netspecter.dashboard.models import (
     ScanStatus,
 )
 from netspecter.dashboard.storage import scan_storage
-from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
+from netspecter.scanner.port_scanner import (
+    parse_port_range,
+    scan_host_comprehensive,
+)
 from netspecter.secrets.engine import AsyncSecretScanner
 from netspecter.templates.loader import TemplateLoader
 from netspecter.templates.runner import TemplateEngine
@@ -94,7 +98,9 @@ class ScanManager:
                 except Exception:
                     await self.unregister_listener(ws)
 
-    async def emit_log(self, scan_id: str, message: str, level: str = "INFO", phase: str = "general") -> None:
+    async def emit_log(
+        self, scan_id: str, message: str, level: str = "INFO", phase: str = "general"
+    ) -> None:
         """Emit and store an execution log message."""
         log = LogMessage(level=level, message=message, phase=phase)
         await scan_storage.append_log(scan_id, log)
@@ -151,32 +157,164 @@ class ScanManager:
 
         try:
             await self.emit_progress(scan_id, 5, "Resolving Target")
-            await self.emit_log(scan_id, f"Beginning NetSpecter audit on {target} ({host})", "INFO", "Init")
+            await self.emit_log(
+                scan_id, f"Beginning NetSpecter audit on {target} ({host})", "INFO", "Init"
+            )
+
+            # -------------------------------------------------------------
+            # Phase 0.5: External Attack Surface & Subdomain Reconnaissance (EASM)
+            # -------------------------------------------------------------
+            if request.include_surface and request.profile in (
+                ScanProfile.FULL,
+                ScanProfile.SURFACE_RECON,
+            ):
+                is_ip = False
+                try:
+                    import ipaddress
+
+                    ipaddress.ip_address(host)
+                    is_ip = True
+                except ValueError:
+                    is_ip = False
+
+                if not is_ip and host not in ("localhost", "127.0.0.1"):
+                    await self.emit_progress(scan_id, 10, "External Attack Surface (EASM)")
+                    await self.emit_log(
+                        scan_id,
+                        f"Querying Certificate Transparency & ASN routing for {host}...",
+                        "INFO",
+                        "Surface",
+                    )
+                    try:
+                        from netspecter.surface.asn import AsnLookupEngine
+                        from netspecter.surface.ct_logs import CertificateTransparencyEngine
+                        from netspecter.surface.takeover import SubdomainTakeoverDetector
+
+                        ct_engine = CertificateTransparencyEngine()
+                        ct_records = await ct_engine.query_domain(host)
+                        extracted_subs = ct_engine.extract_subdomains(ct_records, host)
+                        all_subs = list(dict.fromkeys(extracted_subs + request.subdomains))
+                        report.subdomains = all_subs
+
+                        await self.emit_log(
+                            scan_id,
+                            f"🌐 Discovered {len(all_subs)} unique subdomains via Certificate Transparency.",
+                            "SUCCESS",
+                            "Surface",
+                        )
+
+                        # ASN Lookup
+                        try:
+                            asn_engine = AsnLookupEngine()
+                            asn_rec = await asn_engine.lookup(host)
+                            if asn_rec:
+                                await self.emit_log(
+                                    scan_id,
+                                    f"📡 ASN Routing: AS{asn_rec.asn} ({asn_rec.org or 'Unknown'}), BGP CIDR: {asn_rec.cidr}",
+                                    "INFO",
+                                    "Surface",
+                                )
+                        except Exception as asn_err:
+                            logger.debug("ASN lookup notice: %s", asn_err)
+
+                        # Subdomain Takeover Probing
+                        if all_subs:
+                            takeover_detector = SubdomainTakeoverDetector()
+                            subs_to_probe = all_subs[:20]  # Audit top candidate subdomains
+                            takeover_results = await takeover_detector.scan_domains(
+                                subs_to_probe, concurrency=request.concurrency
+                            )
+                            for tf in takeover_results:
+                                if getattr(tf, "status", None) and str(tf.status) in (
+                                    "vulnerable",
+                                    "potential",
+                                ):
+                                    report.takeover_findings.append(tf)
+                                    wf = tf.to_web_finding()
+                                    report.all_findings.append(wf)
+                                    await self.emit_finding(scan_id, wf)
+                                    await self.emit_log(
+                                        scan_id,
+                                        f"🚨 SUBDOMAIN TAKEOVER [{tf.status.value.upper()}]: {tf.subdomain} -> {tf.service_name}",
+                                        "ERROR" if tf.status.value == "vulnerable" else "WARNING",
+                                        "Takeover",
+                                    )
+                    except Exception as surf_exc:
+                        await self.emit_log(
+                            scan_id,
+                            f"Attack surface reconnaissance notice: {surf_exc}",
+                            "INFO",
+                            "Surface",
+                        )
 
             # -------------------------------------------------------------
             # Phase 1: Port and Service Discovery
             # -------------------------------------------------------------
             if request.profile in (ScanProfile.FULL, ScanProfile.QUICK, ScanProfile.PORT_ONLY):
                 await self.emit_progress(scan_id, 15, "Port & Service Discovery")
-                port_spec = "top20" if request.profile == ScanProfile.QUICK else (request.ports or "top20")
+                port_spec = (
+                    "top20" if request.profile == ScanProfile.QUICK else (request.ports or "top20")
+                )
                 ports = parse_port_range(port_spec)
-                await self.emit_log(scan_id, f"Probing {len(ports)} TCP ports on {host}...", "INFO", "Network")
+                await self.emit_log(
+                    scan_id, f"Probing {len(ports)} TCP ports on {host}...", "INFO", "Network"
+                )
 
                 try:
-                    host_finding = await scan_host_ports(
+                    host_finding, extra_findings = await scan_host_comprehensive(
                         host,
-                        ports=ports,
+                        tcp_ports=ports,
+                        scan_udp=(request.profile == ScanProfile.FULL),
                         concurrency=request.concurrency,
                         grab_banner=True,
                     )
                     report.hosts = [host_finding]
+                    for ef in extra_findings:
+                        report.all_findings.append(ef)
+                        await self.emit_finding(scan_id, ef)
+
                     open_count = len(host_finding.open_ports)
                     await self.emit_log(
                         scan_id,
-                        f"Port scan completed. Discovered {open_count} open service ports.",
+                        f"Port scan completed. Discovered {open_count} open service ports (TCP{'+UDP' if request.profile == ScanProfile.FULL else ''}).",
                         "SUCCESS",
                         "Network",
                     )
+
+                    # Automated CVE & Threat Intelligence Correlation
+                    from netspecter.scanner.probes.vuln_correlator import correlate_service_cves
+
+                    for p in host_finding.open_ports:
+                        if p.service:
+                            matched_cves, srv_findings = correlate_service_cves(
+                                service_name=p.service.name,
+                                product=p.service.product,
+                                version=p.service.version,
+                                target_ip=host,
+                                port=p.port,
+                                metadata=p.service.metadata
+                                or ({"banner": p.service.banner} if p.service.banner else {}),
+                                include_catalog=True,
+                            )
+                            if matched_cves and not p.service.cves:
+                                p.service.cves = matched_cves
+                            for f in srv_findings:
+                                report.all_findings.append(f)
+                                await self.emit_finding(scan_id, f)
+                                cve_tag = getattr(f, "cve_id", None) or "CVE"
+                                is_kev = getattr(f, "is_cisa_kev", False)
+                                kev_str = " [CISA KEV EXPLOITED]" if is_kev else ""
+                                await self.emit_log(
+                                    scan_id,
+                                    f"🚨 THREAT INTEL: [{cve_tag}] {f.title}{kev_str}",
+                                    "ERROR" if is_kev else "WARNING",
+                                    "ThreatIntel",
+                                )
+                    # If target was provided without explicit scheme, dynamically switch base_url to HTTPS if port 443 is open
+                    if "://" not in target and any(
+                        p.port in (443, 8443) for p in host_finding.open_ports
+                    ):
+                        base_url = f"https://{host}"
                 except Exception as exc:
                     await self.emit_log(scan_id, f"Port scan failed: {exc}", "WARNING", "Network")
 
@@ -185,9 +323,14 @@ class ScanManager:
             # -------------------------------------------------------------
             if request.profile in (ScanProfile.FULL, ScanProfile.QUICK):
                 await self.emit_progress(scan_id, 35, "Cryptographic Audit")
-                await self.emit_log(scan_id, f"Auditing TLS/SSL certificate chains on {host}:443...", "INFO", "Crypto")
+                await self.emit_log(
+                    scan_id,
+                    f"Auditing TLS/SSL certificate chains on {host}:443...",
+                    "INFO",
+                    "Crypto",
+                )
                 try:
-                    tls_cert, ssl_findings = await audit_tls_certificate(base_url)
+                    tls_cert, ssl_findings = await audit_tls_certificate(f"https://{host}")
                     if tls_cert:
                         report.tls_audit = tls_cert
                         grade = tls_cert.grade or "A"
@@ -201,7 +344,9 @@ class ScanManager:
                         report.all_findings.append(sf)
                         await self.emit_finding(scan_id, sf)
                 except Exception as exc:
-                    await self.emit_log(scan_id, f"SSL audit skipped/failed: {exc}", "INFO", "Crypto")
+                    await self.emit_log(
+                        scan_id, f"SSL audit skipped/failed: {exc}", "INFO", "Crypto"
+                    )
 
             # -------------------------------------------------------------
             # Phase 3: Web Crawler & Application Discovery
@@ -209,7 +354,9 @@ class ScanManager:
             crawl_report: CrawlAuditReport | None = None
             if request.profile in (ScanProfile.FULL, ScanProfile.SECRETS_ONLY):
                 await self.emit_progress(scan_id, 50, "Web Surface Crawling")
-                await self.emit_log(scan_id, f"Crawling web endpoints on {base_url}...", "INFO", "Web")
+                await self.emit_log(
+                    scan_id, f"Crawling web endpoints on {base_url}...", "INFO", "Web"
+                )
                 try:
                     crawler = AsyncCrawlerEngine(
                         target_url=base_url,
@@ -225,23 +372,59 @@ class ScanManager:
                         "SUCCESS",
                         "Web",
                     )
+
+                    # Evaluate Web Server Banner against CVE Threat Intelligence
+                    if crawl_report.server_banner:
+                        from netspecter.cve.database import CveDatabase
+
+                        web_cve_res = CveDatabase.get_instance().evaluate_service(
+                            target_endpoint=host,
+                            port=parsed.port or (443 if parsed.scheme == "https" else 80),
+                            service_name="http",
+                            banner=crawl_report.server_banner,
+                        )
+                        for f in web_cve_res.findings:
+                            if not any(f.title == ef.title for ef in report.all_findings):
+                                report.all_findings.append(f)
+                                await self.emit_finding(scan_id, f)
+                                cve_tag = getattr(f, "cve_id", None) or "CVE"
+                                await self.emit_log(
+                                    scan_id,
+                                    f"🚨 WEB THREAT INTEL: [{cve_tag}] {f.title}",
+                                    "ERROR" if getattr(f, "is_cisa_kev", False) else "WARNING",
+                                    "ThreatIntel",
+                                )
                 except Exception as exc:
-                    await self.emit_log(scan_id, f"Crawler encountered notice: {exc}", "INFO", "Web")
+                    await self.emit_log(
+                        scan_id, f"Crawler encountered notice: {exc}", "INFO", "Web"
+                    )
 
             # -------------------------------------------------------------
             # Phase 4: Nuclei YAML Security Templates & CVE Audit
             # -------------------------------------------------------------
             if request.profile in (ScanProfile.FULL, ScanProfile.TEMPLATES_CVE):
                 await self.emit_progress(scan_id, 70, "Nuclei CVE Vulnerability Audit")
-                await self.emit_log(scan_id, "Loading community YAML vulnerability templates...", "INFO", "Templates")
+                await self.emit_log(
+                    scan_id,
+                    "Loading community YAML vulnerability templates...",
+                    "INFO",
+                    "Templates",
+                )
 
                 all_tmpls = TemplateLoader.load_builtin_templates()
                 if request.template_tags:
-                    all_tmpls = TemplateLoader.filter_templates(all_tmpls, tags=request.template_tags)
+                    all_tmpls = TemplateLoader.filter_templates(
+                        all_tmpls, tags=request.template_tags
+                    )
                 if request.template_ids:
                     all_tmpls = TemplateLoader.filter_templates(all_tmpls, ids=request.template_ids)
 
-                await self.emit_log(scan_id, f"Evaluating {len(all_tmpls)} declarative CVE templates against {base_url}...", "INFO", "Templates")
+                await self.emit_log(
+                    scan_id,
+                    f"Evaluating {len(all_tmpls)} declarative CVE templates against {base_url}...",
+                    "INFO",
+                    "Templates",
+                )
 
                 try:
                     tmpl_engine = TemplateEngine(
@@ -257,13 +440,19 @@ class ScanManager:
                         await self.emit_log(
                             scan_id,
                             f"🚨 VULNERABILITY CONFIRMED: [{match.template_id}] Severity: {match.severity.value}",
-                            "ERROR" if match.severity in (RiskSeverity.CRITICAL, RiskSeverity.HIGH) else "WARNING",
+                            "ERROR"
+                            if match.severity in (RiskSeverity.CRITICAL, RiskSeverity.HIGH)
+                            else "WARNING",
                             "Templates",
                         )
                         await self.broadcast_event(
                             scan_id,
                             "finding",
-                            {"id": match.template_id, "title": match.template_name, "severity": match.severity.value},
+                            {
+                                "id": match.template_id,
+                                "title": match.template_name,
+                                "severity": match.severity.value,
+                            },
                         )
 
                     await self.emit_log(
@@ -273,14 +462,24 @@ class ScanManager:
                         "Templates",
                     )
                 except Exception as exc:
-                    await self.emit_log(scan_id, f"Template execution issue: {exc}", "WARNING", "Templates")
+                    await self.emit_log(
+                        scan_id, f"Template execution issue: {exc}", "WARNING", "Templates"
+                    )
 
             # -------------------------------------------------------------
             # Phase 5: Secrets & Leaked Credentials Scanner
             # -------------------------------------------------------------
-            if request.include_secrets and request.profile in (ScanProfile.FULL, ScanProfile.SECRETS_ONLY):
+            if request.include_secrets and request.profile in (
+                ScanProfile.FULL,
+                ScanProfile.SECRETS_ONLY,
+            ):
                 await self.emit_progress(scan_id, 85, "Secrets & Token Discovery")
-                await self.emit_log(scan_id, "Auditing client endpoints for leaked tokens and private keys...", "INFO", "Secrets")
+                await self.emit_log(
+                    scan_id,
+                    "Auditing client endpoints for leaked tokens and private keys...",
+                    "INFO",
+                    "Secrets",
+                )
 
                 try:
                     secret_scanner = AsyncSecretScanner(
@@ -303,7 +502,9 @@ class ScanManager:
                         await self.emit_log(
                             scan_id,
                             log_msg,
-                            "ERROR" if sec.severity in (RiskSeverity.CRITICAL, RiskSeverity.HIGH) else "WARNING",
+                            "ERROR"
+                            if sec.severity in (RiskSeverity.CRITICAL, RiskSeverity.HIGH)
+                            else "WARNING",
                             "Secrets",
                         )
                         await self.broadcast_event(
@@ -319,12 +520,100 @@ class ScanManager:
                         "Secrets",
                     )
                 except Exception as exc:
-                    await self.emit_log(scan_id, f"Secret scanning notice: {exc}", "INFO", "Secrets")
+                    await self.emit_log(
+                        scan_id, f"Secret scanning notice: {exc}", "INFO", "Secrets"
+                    )
+
+            # -------------------------------------------------------------
+            # Phase 5.5: Cloud Storage, Container, DevOps & Serverless
+            # -------------------------------------------------------------
+            if request.profile == ScanProfile.FULL:
+                await self.emit_progress(scan_id, 90, "Cloud, DevOps & Serverless Audit")
+                await self.emit_log(
+                    scan_id,
+                    "Auditing cloud buckets, container orchestrators, DevOps control planes, and serverless URLs...",
+                    "INFO",
+                    "Cloud",
+                )
+                try:
+                    cloud_auditor = AsyncCloudAuditor()
+                    cloud_rep = await cloud_auditor.audit(
+                        target=request.target,
+                        check_buckets=True,
+                        check_containers=True,
+                        check_devops=True,
+                        check_serverless=True,
+                        check_imds=True,
+                    )
+                    report.cloud_audit = cloud_rep
+                    for cf in cloud_rep.all_findings:
+                        wf = cf.to_web_finding()
+                        report.all_findings.append(wf)
+                        await self.emit_log(
+                            scan_id,
+                            f"☁️ CLOUD/DEVOPS EXPOSURE: {cf.title} ({cf.provider.value})",
+                            "ERROR"
+                            if cf.severity in (RiskSeverity.CRITICAL, RiskSeverity.HIGH)
+                            else "WARNING",
+                            "Cloud",
+                        )
+                        await self.broadcast_event(
+                            scan_id,
+                            "finding",
+                            {"id": cf.id, "title": cf.title, "severity": cf.severity.value},
+                        )
+
+                    await self.emit_log(
+                        scan_id,
+                        f"Cloud audit complete. Discovered {len(cloud_rep.all_findings)} infrastructure observations.",
+                        "SUCCESS",
+                        "Cloud",
+                    )
+                except Exception as exc:
+                    await self.emit_log(scan_id, f"Cloud audit notice: {exc}", "INFO", "Cloud")
 
             # -------------------------------------------------------------
             # Phase 6: Finalization & Summary Metrics
             # -------------------------------------------------------------
-            await self.emit_progress(scan_id, 95, "Synthesizing Risk Graph")
+            await self.emit_progress(scan_id, 95, "Synthesizing Risk Graph & Attack Chains")
+
+            # Correlate multi-stage attack chains
+            try:
+                from netspecter.exploit.chaining import VulnerabilityChainingEngine
+
+                report.vulnerability_chains = VulnerabilityChainingEngine.correlate_findings(
+                    report.all_findings, report=report
+                )
+            except Exception as exc:
+                logger.debug("Attack chaining synthesis notice: %s", exc)
+
+            # Synthesize cyber attack graph
+            try:
+                from netspecter.surface.graph import AttackGraphBuilder
+
+                report.surface_graph = AttackGraphBuilder.build_graph(report)
+            except Exception as exc:
+                logger.debug("Surface attack graph synthesis notice: %s", exc)
+
+            # Synthesize autonomous remediation patches
+            try:
+                from netspecter.remediation.engine import AutonomousRemediationEngine
+
+                if report.all_findings:
+                    rem_bundle = AutonomousRemediationEngine.synthesize_patches(
+                        findings=report.all_findings,
+                        target=report.target,
+                    )
+                    report.remediation_bundle = rem_bundle
+                    await self.emit_log(
+                        scan_id,
+                        f"🛠️ Synthesized {rem_bundle.total_patches} machine-executable remediation fixes & Ansible playbook.",
+                        "SUCCESS",
+                        "Remediation",
+                    )
+            except Exception as exc:
+                logger.debug("Autonomous remediation synthesis notice: %s", exc)
+
             report.calculate_summary()
 
             duration = time.perf_counter() - start_time
@@ -337,7 +626,9 @@ class ScanManager:
                 "SUCCESS",
                 "Complete",
             )
-            await self.broadcast_event(scan_id, "completed", {"duration_seconds": round(duration, 2)})
+            await self.broadcast_event(
+                scan_id, "completed", {"duration_seconds": round(duration, 2)}
+            )
 
         except asyncio.CancelledError:
             logger.info(f"Scan [{scan_id}] task was cancelled.")

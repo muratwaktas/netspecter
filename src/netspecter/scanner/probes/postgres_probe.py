@@ -52,7 +52,7 @@ class PostgresProbe(BaseProbe):
 
             reply_1 = await asyncio.wait_for(reader.read(1), timeout=timeout)
             if reply_1 in (b"S", b"N"):
-                ssl_supported = (reply_1 == b"S")
+                ssl_supported = reply_1 == b"S"
 
                 # 2. Send StartupMessage (Protocol 3.0, user='netspecter', database='postgres')
                 params = b"user\x00netspecter\x00database\x00postgres\x00\x00"

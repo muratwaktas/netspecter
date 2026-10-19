@@ -31,7 +31,7 @@ BUILTIN_WORDLISTS: dict[str, list[str]] = {
         "admin' --",
         "admin' #",
         "' OR '1'='1' --",
-        "\" OR \"1\"=\"1",
+        '" OR "1"="1',
         "' UNION SELECT NULL, NULL--",
         "1' ORDER BY 1--",
         "1' ORDER BY 10--",
@@ -50,10 +50,10 @@ BUILTIN_WORDLISTS: dict[str, list[str]] = {
     ],
     "xss_polyglots": [
         "<script>alert(1)</script>",
-        "\"><img src=x onerror=alert(1)>",
+        '"><img src=x onerror=alert(1)>',
         "javascript:alert(1)",
         "'\"><svg/onload=alert(1)>",
-        "<iframe src=\"javascript:alert(1)\">",
+        '<iframe src="javascript:alert(1)">',
         "'\"><details/open/ontoggle=alert(1)>",
         "{{constructor.constructor('alert(1)')()}}",
     ],
@@ -116,7 +116,9 @@ class PayloadEngine:
                 processed = base64.b64encode(processed.encode("utf-8")).decode("utf-8")
             elif pt == PayloadProcessorType.BASE64_DECODE:
                 try:
-                    processed = base64.b64decode(processed.encode("utf-8")).decode("utf-8", errors="ignore")
+                    processed = base64.b64decode(processed.encode("utf-8")).decode(
+                        "utf-8", errors="ignore"
+                    )
                 except Exception:
                     pass
             elif pt == PayloadProcessorType.HEX_ENCODE:
@@ -145,7 +147,11 @@ class PayloadEngine:
             if config.wordlist_path:
                 p = Path(config.wordlist_path)
                 if p.is_file():
-                    return [line.strip() for line in p.read_text(encoding="utf-8", errors="ignore").splitlines() if line.strip()]
+                    return [
+                        line.strip()
+                        for line in p.read_text(encoding="utf-8", errors="ignore").splitlines()
+                        if line.strip()
+                    ]
                 elif config.wordlist_path in BUILTIN_WORDLISTS:
                     return list(BUILTIN_WORDLISTS[config.wordlist_path])
             if config.items:

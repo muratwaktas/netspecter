@@ -34,6 +34,15 @@ class AttackGraphBuilder:
         builder = cls(target=report.target)
         return builder.build_from_report(report, takeover_findings)
 
+    @classmethod
+    def build_graph(
+        cls,
+        report: NetSpecterReport,
+        takeover_findings: list[TakeoverFinding] | None = None,
+    ) -> AttackSurfaceGraph:
+        """Convenience factory alias to build an attack graph directly from a report."""
+        return cls.from_report(report, takeover_findings)
+
     def add_node(
         self,
         node_id: str,
@@ -129,7 +138,9 @@ class AttackGraphBuilder:
                 self.add_edge(ip_node.id, port_id, "EXPOSES")
 
         # 3. Web & Technology findings
-        crawl_techs = getattr(report.crawl_audit, "technologies", None) if report.crawl_audit else None
+        crawl_techs = (
+            getattr(report.crawl_audit, "technologies", None) if report.crawl_audit else None
+        )
         if crawl_techs:
             for tech in crawl_techs:
                 t_name = getattr(tech, "name", str(tech))
@@ -228,7 +239,9 @@ class AttackGraphBuilder:
                                 self.add_node(
                                     node_id=ep_host,
                                     label=ep_host,
-                                    node_type=AssetType.SUBDOMAIN if ep_host != apex else AssetType.DOMAIN,
+                                    node_type=AssetType.SUBDOMAIN
+                                    if ep_host != apex
+                                    else AssetType.DOMAIN,
                                     risk_level=finding.severity,
                                 )
                                 self.add_edge(root_node.id, ep_host, "HOSTS_ENDPOINT")

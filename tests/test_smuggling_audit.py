@@ -21,7 +21,9 @@ from netspecter.web.smuggling_audit import (
 class MockSocketStream:
     """Mock socket pair simulating front-end and back-end proxy delays."""
 
-    def __init__(self, delay: float = 0.0, response_data: bytes = b"HTTP/1.1 200 OK\r\n\r\n") -> None:
+    def __init__(
+        self, delay: float = 0.0, response_data: bytes = b"HTTP/1.1 200 OK\r\n\r\n"
+    ) -> None:
         self.delay = delay
         self.response_data = response_data
         self.written_data = b""
@@ -61,7 +63,9 @@ def test_payload_construction() -> None:
 
 @pytest.mark.asyncio
 async def test_cl_te_differential_timing_detection() -> None:
-    async def mock_connect(host: str, port: int, use_ssl: bool, timeout: float) -> tuple[MockSocketStream, MockSocketStream]:
+    async def mock_connect(
+        host: str, port: int, use_ssl: bool, timeout: float
+    ) -> tuple[MockSocketStream, MockSocketStream]:
         stream = MockSocketStream(response_data=b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
 
         # When reading, if stream receives CL.TE probe, introduce differential delay
@@ -94,7 +98,9 @@ async def test_cl_te_differential_timing_detection() -> None:
 
 @pytest.mark.asyncio
 async def test_te_cl_differential_timing_detection() -> None:
-    async def mock_connect(host: str, port: int, use_ssl: bool, timeout: float) -> tuple[MockSocketStream, MockSocketStream]:
+    async def mock_connect(
+        host: str, port: int, use_ssl: bool, timeout: float
+    ) -> tuple[MockSocketStream, MockSocketStream]:
         stream = MockSocketStream(response_data=b"HTTP/1.1 200 OK\r\n\r\n")
         original_write = stream.write
 
@@ -122,9 +128,13 @@ async def test_te_cl_differential_timing_detection() -> None:
 
 @pytest.mark.asyncio
 async def test_smuggling_safe_server_no_differential() -> None:
-    async def mock_connect(host: str, port: int, use_ssl: bool, timeout: float) -> tuple[MockSocketStream, MockSocketStream]:
+    async def mock_connect(
+        host: str, port: int, use_ssl: bool, timeout: float
+    ) -> tuple[MockSocketStream, MockSocketStream]:
         # Fast normal HTTP/1.1 response without any backend hangs
-        stream = MockSocketStream(delay=0.01, response_data=b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK")
+        stream = MockSocketStream(
+            delay=0.01, response_data=b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK"
+        )
         return stream, stream
 
     findings = await audit_request_smuggling(

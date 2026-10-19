@@ -19,7 +19,9 @@ from netspecter.autonomous.models import (
 class DecisionEngine:
     """Heuristic rule-based reasoning engine for autonomous security auditing."""
 
-    def evaluate_initial_target(self, target: str, context: TargetContext) -> list[AutonomousDecision]:
+    def evaluate_initial_target(
+        self, target: str, context: TargetContext
+    ) -> list[AutonomousDecision]:
         """Analyzes initial target input and decides first reconnaissance steps."""
         decisions: list[AutonomousDecision] = []
 
@@ -68,7 +70,7 @@ class DecisionEngine:
             port = port_finding.port
             srv = port_finding.service
             srv_name = (srv.name if srv else "").lower()
-            product = (srv.product.lower() if (srv and srv.product) else "")
+            product = srv.product.lower() if (srv and srv.product) else ""
 
             # 1. Web Service Triggers (HTTP / HTTPS / Custom Web)
             if (
@@ -76,8 +78,16 @@ class DecisionEngine:
                 or "http" in srv_name
             ):
                 has_web = True
-                scheme = "https" if (port in (443, 8443) or "https" in srv_name or (srv and srv.ssl_enabled)) else "http"
-                web_url = f"{scheme}://{context.raw_target}:{port}" if port not in (80, 443) else f"{scheme}://{context.raw_target}"
+                scheme = (
+                    "https"
+                    if (port in (443, 8443) or "https" in srv_name or (srv and srv.ssl_enabled))
+                    else "http"
+                )
+                web_url = (
+                    f"{scheme}://{context.raw_target}:{port}"
+                    if port not in (80, 443)
+                    else f"{scheme}://{context.raw_target}"
+                )
                 if web_url not in context.web_candidates:
                     context.web_candidates.append(web_url)
 
@@ -129,7 +139,10 @@ class DecisionEngine:
                 decisions.append(d)
 
         if has_web:
-            context.primary_web_url = context.web_candidates[0] if context.web_candidates else None
+            https_cand = next((u for u in context.web_candidates if u.startswith("https://")), None)
+            context.primary_web_url = https_cand or (
+                context.web_candidates[0] if context.web_candidates else None
+            )
             d_web = context.add_decision(
                 phase=AutonomousPhase.PERIMETER_WAF_TLS,
                 trigger=f"Discovered active web service(s): {', '.join(context.web_candidates)}",
@@ -151,10 +164,14 @@ class DecisionEngine:
 
         return decisions
 
-    def evaluate_tls_sans(self, san_domains: list[str], context: TargetContext) -> list[AutonomousDecision]:
+    def evaluate_tls_sans(
+        self, san_domains: list[str], context: TargetContext
+    ) -> list[AutonomousDecision]:
         """Harvests new domain attack surface from TLS certificate SANs."""
         decisions: list[AutonomousDecision] = []
-        new_domains = [d for d in san_domains if d not in context.discovered_domains and not d.startswith("*")]
+        new_domains = [
+            d for d in san_domains if d not in context.discovered_domains and not d.startswith("*")
+        ]
 
         if new_domains:
             context.discovered_domains.extend(new_domains)

@@ -58,6 +58,7 @@ class CloudBucketAuditor:
             example.com -> ['example', 'example-com', 'example-static', 'example-backup', ...]
         """
         clean = re.sub(r"^https?://", "", target).split("/")[0].split(":")[0].lower()
+        clean = re.sub(r"^www\.", "", clean)
         parts = clean.split(".")
         base_name = parts[0] if parts else clean
 

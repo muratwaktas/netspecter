@@ -75,7 +75,12 @@ TAKEOVER_SIGNATURES: list[TakeoverFingerprint] = [
         service_name="Microsoft Azure App Service",
         name="Microsoft Azure App Service",
         cname_patterns=["azurewebsites.net", "azureedge.net", "trafficmanager.net", "cloudapp.net"],
-        cname_signatures=["azurewebsites.net", "azureedge.net", "trafficmanager.net", "cloudapp.net"],
+        cname_signatures=[
+            "azurewebsites.net",
+            "azureedge.net",
+            "trafficmanager.net",
+            "cloudapp.net",
+        ],
         response_fingerprints=[
             "404 Web Site not found",
             "Custom domain error",
@@ -298,7 +303,9 @@ class SubdomainTakeoverDetector:
     ) -> list[TakeoverFinding]:
         """Scans batch of subdomains and returns verified or potential findings."""
         findings = await self.scan_domains(subdomains, concurrency=concurrency)
-        return [f for f in findings if f.status in (TakeoverStatus.VULNERABLE, TakeoverStatus.POTENTIAL)]
+        return [
+            f for f in findings if f.status in (TakeoverStatus.VULNERABLE, TakeoverStatus.POTENTIAL)
+        ]
 
     async def _resolve_cname(self, domain: str) -> str | None:
         """Asynchronously resolves the final CNAME target for a domain."""

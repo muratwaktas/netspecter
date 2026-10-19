@@ -75,9 +75,13 @@ def audit_cookies(
             if not has_secure:
                 issues.append("RFC 6265bis __Host- prefix violation: Missing 'Secure' attribute")
             if domain_val:
-                issues.append(f"RFC 6265bis __Host- prefix violation: 'Domain={domain_val}' cannot be specified")
+                issues.append(
+                    f"RFC 6265bis __Host- prefix violation: 'Domain={domain_val}' cannot be specified"
+                )
             if path_val != "/":
-                issues.append("RFC 6265bis __Host- prefix violation: 'Path=/' must be explicitly set")
+                issues.append(
+                    "RFC 6265bis __Host- prefix violation: 'Path=/' must be explicitly set"
+                )
         elif cookie_name.startswith("__Secure-"):
             if not has_secure:
                 issues.append("RFC 6265bis __Secure- prefix violation: Missing 'Secure' attribute")

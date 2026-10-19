@@ -372,7 +372,9 @@ def test_cli_intruder_run_with_template(tmp_path: Path):
     template_file = tmp_path / "req.txt"
     template_file.write_text("https://test.local/test?param=§1§", encoding="utf-8")
 
-    with patch("netspecter.fuzzer.intruder.engine.IntruderEngine.run", new_callable=AsyncMock) as mock_run:
+    with patch(
+        "netspecter.fuzzer.intruder.engine.IntruderEngine.run", new_callable=AsyncMock
+    ) as mock_run:
         mock_run.return_value = [
             IntruderResult(
                 request_id=1,
@@ -406,7 +408,9 @@ def test_dashboard_intruder_api_endpoints():
     assert len(resp_wl.json()["wordlists"]) >= 5
 
     # 2. Start Intruder Job
-    with patch("netspecter.fuzzer.intruder.engine.IntruderEngine.run", new_callable=AsyncMock) as mock_run:
+    with patch(
+        "netspecter.fuzzer.intruder.engine.IntruderEngine.run", new_callable=AsyncMock
+    ) as mock_run:
         mock_run.return_value = []
         resp_start = client.post(
             "/api/intruder/start",

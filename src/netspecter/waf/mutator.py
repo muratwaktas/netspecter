@@ -67,7 +67,9 @@ class WafPayloadMutator:
         Techniques: inline comments, space alternatives, case flipping, double encoding.
         """
         mutations: set[str] = {payload}
-        profile_str = (profile.value if isinstance(profile, WafMutationProfile) else str(profile or "")).lower()
+        profile_str = (
+            profile.value if isinstance(profile, WafMutationProfile) else str(profile or "")
+        ).lower()
 
         # 1. Inline SQL Comment Splitting: "UNION SELECT" -> "UNION/**/SELECT"
         commented = re.sub(r"\s+", "/**/", payload)
@@ -104,7 +106,11 @@ class WafPayloadMutator:
         # 6. Specific WAF Profile Nuances
         if "aws" in profile_str:
             # AWS WAF often normalizes comments but stumbles on nested comments
-            mutations.add(payload.replace(" ", "/*!50000SELECT*//*!50000*/") if "SELECT" in payload.upper() else payload.replace(" ", "/*#*/"))
+            mutations.add(
+                payload.replace(" ", "/*!50000SELECT*//*!50000*/")
+                if "SELECT" in payload.upper()
+                else payload.replace(" ", "/*#*/")
+            )
 
         return [m for m in mutations if m]
 
@@ -119,7 +125,9 @@ class WafPayloadMutator:
         Techniques: tag whitespace padding, slash separators, case randomization, entities.
         """
         mutations: set[str] = {payload}
-        profile_str = (profile.value if isinstance(profile, WafMutationProfile) else str(profile or "")).lower()
+        profile_str = (
+            profile.value if isinstance(profile, WafMutationProfile) else str(profile or "")
+        ).lower()
 
         # 1. Case Alternation for tags & handlers: <script> -> <sCrIpt>
         case_tag = re.sub(
@@ -172,7 +180,9 @@ class WafPayloadMutator:
         Techniques: nested dots/slashes, encoded slashes, overlong UTF-8, null byte truncation.
         """
         mutations: set[str] = {payload}
-        profile_str = (profile.value if isinstance(profile, WafMutationProfile) else str(profile or "")).lower()
+        profile_str = (
+            profile.value if isinstance(profile, WafMutationProfile) else str(profile or "")
+        ).lower()
 
         # 1. Nested Traversal: ../ -> ....// (defeats non-recursive replace)
         nested = payload.replace("../", "....//").replace("..\\", "....\\\\")
@@ -214,7 +224,9 @@ class WafPayloadMutator:
         IP-based perimeter blocks and GeoIP restrictions.
         """
         headers = dict(base_headers or {})
-        profile_str = (profile.value if isinstance(profile, WafMutationProfile) else str(profile or "")).lower()
+        profile_str = (
+            profile.value if isinstance(profile, WafMutationProfile) else str(profile or "")
+        ).lower()
 
         # Standard reverse-proxy origin spoofing
         headers.setdefault("X-Forwarded-For", "127.0.0.1")

@@ -85,7 +85,9 @@ class TlsProbe(BaseProbe):
                         is_self_signed = True
 
                     san_entries = cert_dict.get("subjectAltName", ())
-                    sans_list = [entry[1] for entry in san_entries if len(entry) >= 2 and entry[0] == "DNS"]
+                    sans_list = [
+                        entry[1] for entry in san_entries if len(entry) >= 2 and entry[0] == "DNS"
+                    ]
 
             # Try to grab encapsulated HTTPS banner
             req = (

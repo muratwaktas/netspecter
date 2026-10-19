@@ -236,9 +236,7 @@ def audit_api_command(
 def audit_jwt_command(
     token: Annotated[
         str,
-        typer.Argument(
-            help="JSON Web Token string (eyJ...) or path to file containing token."
-        ),
+        typer.Argument(help="JSON Web Token string (eyJ...) or path to file containing token."),
     ],
     weak_secrets: Annotated[
         list[str] | None,
@@ -261,4 +259,6 @@ def audit_jwt_command(
     if findings:
         render_findings_table(findings)
     else:
-        console.print("[bold green]✔ No critical JWT vulnerabilities detected. Token follows security baseline standards.[/bold green]")
+        console.print(
+            "[bold green]✔ No critical JWT vulnerabilities detected. Token follows security baseline standards.[/bold green]"
+        )

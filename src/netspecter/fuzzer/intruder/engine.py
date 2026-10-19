@@ -144,13 +144,17 @@ class IntruderEngine:
             completed_count = 0
             t_start = time.perf_counter()
 
-            async def _execute_single(req_id: int, pos_idx: int, payloads: list[str]) -> IntruderResult:
+            async def _execute_single(
+                req_id: int, pos_idx: int, payloads: list[str]
+            ) -> IntruderResult:
                 nonlocal completed_count
                 while self._is_paused and not self._is_stopped:
                     await asyncio.sleep(0.2)
 
                 if self._is_stopped:
-                    return IntruderResult(request_id=req_id, payload_values=payloads, error="Stopped")
+                    return IntruderResult(
+                        request_id=req_id, payload_values=payloads, error="Stopped"
+                    )
 
                 async with semaphore:
                     if self.config.jitter_ms > 0:
@@ -256,19 +260,21 @@ class IntruderEngine:
         writer.writeheader()
 
         for r in self.results:
-            writer.writerow({
-                "Request": r.request_id,
-                "Payloads": " | ".join(r.payload_values),
-                "Status": r.status_code,
-                "Length": r.response_length,
-                "Words": r.word_count,
-                "Lines": r.line_count,
-                "Time_ms": round(r.round_trip_ms, 1),
-                "Anomaly": "YES" if r.is_anomaly else "NO",
-                "Reasons": "; ".join(r.anomaly_reasons),
-                "Extracted_Tokens": json.dumps(r.extracted_tokens),
-                "Error": r.error or "",
-            })
+            writer.writerow(
+                {
+                    "Request": r.request_id,
+                    "Payloads": " | ".join(r.payload_values),
+                    "Status": r.status_code,
+                    "Length": r.response_length,
+                    "Words": r.word_count,
+                    "Lines": r.line_count,
+                    "Time_ms": round(r.round_trip_ms, 1),
+                    "Anomaly": "YES" if r.is_anomaly else "NO",
+                    "Reasons": "; ".join(r.anomaly_reasons),
+                    "Extracted_Tokens": json.dumps(r.extracted_tokens),
+                    "Error": r.error or "",
+                }
+            )
 
         return output.getvalue()
 

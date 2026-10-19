@@ -21,11 +21,11 @@ logger = logging.getLogger("netspecter.audit.network.smb")
 SMB2_MULTI_NEGOTIATE = bytes.fromhex(
     "0000004a"  # NetBIOS header (Length 74)
     "fe534d42"  # Protocol: \xfeSMB
-    "4000"      # StructureSize: 64
-    "0000"      # CreditCharge: 0
+    "4000"  # StructureSize: 64
+    "0000"  # CreditCharge: 0
     "00000000"  # Status: 0
-    "0000"      # Command: NEGOTIATE (0)
-    "0000"      # Credits: 0
+    "0000"  # Command: NEGOTIATE (0)
+    "0000"  # Credits: 0
     "00000000"  # Flags: 0
     "00000000"  # NextCommand: 0
     "0000000000000000"  # MessageId: 0
@@ -34,37 +34,37 @@ SMB2_MULTI_NEGOTIATE = bytes.fromhex(
     "0000000000000000"  # SessionId: 0
     "00000000000000000000000000000000"  # Signature
     # Negotiate Request Body:
-    "2400"      # StructureSize: 36
-    "0500"      # DialectCount: 5
-    "0100"      # SecurityMode: Signing Enabled (0x01)
-    "0000"      # Reserved
+    "2400"  # StructureSize: 36
+    "0500"  # DialectCount: 5
+    "0100"  # SecurityMode: Signing Enabled (0x01)
+    "0000"  # Reserved
     "7f000000"  # Capabilities
     "0102030405060708090a0b0c0d0e0f10"  # ClientGUID
-    "0202"      # Dialect: SMB 2.0.2
-    "1002"      # Dialect: SMB 2.1
-    "0003"      # Dialect: SMB 3.0
-    "0203"      # Dialect: SMB 3.0.2
-    "1103"      # Dialect: SMB 3.1.1
+    "0202"  # Dialect: SMB 2.0.2
+    "1002"  # Dialect: SMB 2.1
+    "0003"  # Dialect: SMB 3.0
+    "0203"  # Dialect: SMB 3.0.2
+    "1103"  # Dialect: SMB 3.1.1
 )
 
 # SMBv1 Negotiate Protocol Request (NT LM 0.12)
 SMB1_NEGOTIATE = bytes.fromhex(
     "0000002f"  # NetBIOS Length: 47
     "ff534d42"  # \xffSMB
-    "72"        # Command: SMB_COM_NEGOTIATE (0x72)
+    "72"  # Command: SMB_COM_NEGOTIATE (0x72)
     "00000000"  # Status: SUCCESS
-    "18"        # Flags: Caseless
-    "0128"      # Flags2: Unicode | Extended Security | Errors
-    "0000"      # PIDHigh: 0
+    "18"  # Flags: Caseless
+    "0128"  # Flags2: Unicode | Extended Security | Errors
+    "0000"  # PIDHigh: 0
     "0000000000000000"  # Signature
-    "0000"      # Reserved
-    "0000"      # TID: 0
-    "0000"      # PID: 0
-    "0000"      # UID: 0
-    "0000"      # MID: 0
-    "00"        # WordCount: 0
-    "0c00"      # ByteCount: 12
-    "02"        # Buffer format: Dialect
+    "0000"  # Reserved
+    "0000"  # TID: 0
+    "0000"  # PID: 0
+    "0000"  # UID: 0
+    "0000"  # MID: 0
+    "00"  # WordCount: 0
+    "0c00"  # ByteCount: 12
+    "02"  # Buffer format: Dialect
     "4e54204c4d20302e313200"  # Dialect string: "NT LM 0.12\0"
 )
 
@@ -72,57 +72,57 @@ SMB1_NEGOTIATE = bytes.fromhex(
 SMB1_SESSION_SETUP_ANON = bytes.fromhex(
     "00000041"  # NetBIOS Length: 65
     "ff534d42"  # \xffSMB
-    "73"        # Command: SMB_COM_SESSION_SETUP_ANDX (0x73)
+    "73"  # Command: SMB_COM_SESSION_SETUP_ANDX (0x73)
     "00000000"  # Status: 0
-    "18"        # Flags
-    "0128"      # Flags2
-    "0000"      # PIDHigh
+    "18"  # Flags
+    "0128"  # Flags2
+    "0000"  # PIDHigh
     "0000000000000000"  # Signature
-    "0000"      # Reserved
-    "0000"      # TID: 0
-    "0000"      # PID: 0
-    "0000"      # UID: 0
-    "0000"      # MID: 1
-    "0d"        # WordCount: 13
-    "ff"        # AndXCommand: None
-    "00"        # Reserved
-    "0000"      # AndXOffset
-    "df00"      # MaxBufferSize
-    "0200"      # MaxMpxCount
-    "0100"      # VcNumber
+    "0000"  # Reserved
+    "0000"  # TID: 0
+    "0000"  # PID: 0
+    "0000"  # UID: 0
+    "0000"  # MID: 1
+    "0d"  # WordCount: 13
+    "ff"  # AndXCommand: None
+    "00"  # Reserved
+    "0000"  # AndXOffset
+    "df00"  # MaxBufferSize
+    "0200"  # MaxMpxCount
+    "0100"  # VcNumber
     "00000000"  # SessionKey
-    "0000"      # OEMPasswordLen
-    "0000"      # UnicodePasswordLen
+    "0000"  # OEMPasswordLen
+    "0000"  # UnicodePasswordLen
     "00000000"  # Reserved
     "00000000"  # Capabilities
-    "0000"      # ByteCount: 0
+    "0000"  # ByteCount: 0
 )
 
 # SMBv1 Tree Connect AndX to IPC$
 SMB1_TREE_CONNECT_IPC = bytes.fromhex(
     "0000003a"  # NetBIOS Length: 58
     "ff534d42"  # \xffSMB
-    "75"        # Command: SMB_COM_TREE_CONNECT_ANDX (0x75)
+    "75"  # Command: SMB_COM_TREE_CONNECT_ANDX (0x75)
     "00000000"  # Status: 0
-    "18"        # Flags
-    "0128"      # Flags2
-    "0000"      # PIDHigh
+    "18"  # Flags
+    "0128"  # Flags2
+    "0000"  # PIDHigh
     "0000000000000000"  # Signature
-    "0000"      # Reserved
-    "0000"      # TID: 0
-    "0000"      # PID: 0
-    "0000"      # UID: 1
-    "0000"      # MID: 2
-    "04"        # WordCount: 4
-    "ff"        # AndXCommand: None
-    "00"        # Reserved
-    "0000"      # AndXOffset
-    "0000"      # Flags
-    "0100"      # PasswordLength: 1
-    "1700"      # ByteCount: 23
-    "00"        # Password: \0
+    "0000"  # Reserved
+    "0000"  # TID: 0
+    "0000"  # PID: 0
+    "0000"  # UID: 1
+    "0000"  # MID: 2
+    "04"  # WordCount: 4
+    "ff"  # AndXCommand: None
+    "00"  # Reserved
+    "0000"  # AndXOffset
+    "0000"  # Flags
+    "0100"  # PasswordLength: 1
+    "1700"  # ByteCount: 23
+    "00"  # Password: \0
     "5c5c2a5c4950432400"  # Path: "\\*\IPC$\0" (ASCII)
-    "3f3f3f3f3f00"        # Service: "?????\0"
+    "3f3f3f3f3f00"  # Service: "?????\0"
 )
 
 # MS17-010 NT_TRANSACT_QUERY_QUOTA Probe
@@ -132,20 +132,20 @@ SMB1_TREE_CONNECT_IPC = bytes.fromhex(
 SMB1_MS17_010_PROBE = bytes.fromhex(
     "0000004a"  # NetBIOS Length: 74
     "ff534d42"  # \xffSMB
-    "a0"        # Command: SMB_COM_NT_TRANSACT (0xa0)
+    "a0"  # Command: SMB_COM_NT_TRANSACT (0xa0)
     "00000000"  # Status
-    "18"        # Flags
-    "0128"      # Flags2
-    "0000"      # PIDHigh
+    "18"  # Flags
+    "0128"  # Flags2
+    "0000"  # PIDHigh
     "0000000000000000"  # Signature
-    "0000"      # Reserved
-    "0000"      # TID: 0 (patched dynamically with tree id)
-    "0000"      # PID
-    "0000"      # UID: 0 (patched dynamically with uid)
-    "0000"      # MID: 3
-    "13"        # WordCount: 19
-    "00"        # MaxSetupCount
-    "0000"      # Reserved
+    "0000"  # Reserved
+    "0000"  # TID: 0 (patched dynamically with tree id)
+    "0000"  # PID
+    "0000"  # UID: 0 (patched dynamically with uid)
+    "0000"  # MID: 3
+    "13"  # WordCount: 19
+    "00"  # MaxSetupCount
+    "0000"  # Reserved
     "00000000"  # TotalParameterCount
     "00000000"  # TotalDataCount
     "00000000"  # MaxParameterCount
@@ -154,9 +154,9 @@ SMB1_MS17_010_PROBE = bytes.fromhex(
     "00000000"  # ParameterOffset
     "00000000"  # DataCount
     "00000000"  # DataOffset
-    "00"        # SetupCount: 0
-    "0700"      # Function: NT_TRANSACT_QUERY_QUOTA (7)
-    "0000"      # ByteCount: 0
+    "00"  # SetupCount: 0
+    "0700"  # Function: NT_TRANSACT_QUERY_QUOTA (7)
+    "0000"  # ByteCount: 0
 )
 
 
@@ -277,7 +277,9 @@ class SmbAuditor:
                     0x0302: "SMB 3.0.2",
                     0x0311: "SMB 3.1.1",
                 }
-                finding.selected_dialect = dialects_map.get(dialect_code, f"SMB 0x{dialect_code:04x}")
+                finding.selected_dialect = dialects_map.get(
+                    dialect_code, f"SMB 0x{dialect_code:04x}"
+                )
                 finding.dialects_supported = ["SMB 2.x", "SMB 3.x"]
 
                 # SecurityMode is at offset 70:
@@ -378,11 +380,15 @@ class SmbAuditor:
                     # STATUS_INSUFF_SERVER_RESOURCES = 0xC0000205 (\x05\x02\x00\xc0 in little-endian)
                     if nt_status == b"\x05\x02\x00\xc0":
                         finding.ms17_010_vulnerable = True
-                        finding.raw_evidence["ms17_010_status"] = "STATUS_INSUFF_SERVER_RESOURCES (VULNERABLE)"
+                        finding.raw_evidence["ms17_010_status"] = (
+                            "STATUS_INSUFF_SERVER_RESOURCES (VULNERABLE)"
+                        )
                     elif nt_status == b"\x02\x00\x00\xc0":
                         finding.raw_evidence["ms17_010_status"] = "STATUS_NOT_IMPLEMENTED (PATCHED)"
                     else:
-                        finding.raw_evidence["ms17_010_status"] = f"0x{int.from_bytes(nt_status, 'little'):08x}"
+                        finding.raw_evidence["ms17_010_status"] = (
+                            f"0x{int.from_bytes(nt_status, 'little'):08x}"
+                        )
 
         except Exception as exc:
             logger.debug("SMB1 audit error on %s: %s", host, exc)
@@ -451,4 +457,3 @@ class SmbAuditor:
 
 
 AsyncSmbAuditor = SmbAuditor
-

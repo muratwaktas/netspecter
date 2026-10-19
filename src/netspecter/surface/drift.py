@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from netspecter.core.models import NetSpecterReport, RiskSeverity
 from netspecter.surface.models import SurfaceDriftReport
 
@@ -19,36 +17,45 @@ class SurfaceDriftAnalyzer:
         target = current.target
 
         # 1. Subdomain Drift
-        def _extract_subs(recon: Any) -> set[str]:
-            if not recon or not recon.subdomains:
-                return set()
+        def _extract_subs(report: NetSpecterReport) -> set[str]:
             result: set[str] = set()
-            for s in recon.subdomains:
-                if isinstance(s, str):
-                    result.add(s.strip().lower())
-                elif hasattr(s, "subdomain"):
-                    result.add(str(s.subdomain).strip().lower())
-                else:
+            for s in getattr(report, "subdomains", []):
+                result.add(str(s).strip().lower())
+            recon = getattr(report, "dns_recon", None)
+            if recon and getattr(recon, "subdomains", None):
+                for s in recon.subdomains:
+                    if isinstance(s, str):
+                        result.add(s.strip().lower())
+                    elif hasattr(s, "subdomain"):
+                        result.add(str(s.subdomain).strip().lower())
+            audit = getattr(report, "dns_audit", None)
+            if audit and getattr(audit, "discovered_subdomains", None):
+                for s in audit.discovered_subdomains:
                     result.add(str(s).strip().lower())
             return result
 
-        base_subs = _extract_subs(baseline.dns_recon)
-        curr_subs = _extract_subs(current.dns_recon)
+        base_subs = _extract_subs(baseline)
+        curr_subs = _extract_subs(current)
 
         added_subs = sorted(curr_subs - base_subs)
         removed_subs = sorted(base_subs - curr_subs)
 
         # 2. Port Drift
-        base_ports = (
-            {f"{baseline.port_scan.target_ip}:{p}" for p in baseline.port_scan.open_ports}
-            if baseline.port_scan and baseline.port_scan.open_ports
-            else set()
-        )
-        curr_ports = (
-            {f"{current.port_scan.target_ip}:{p}" for p in current.port_scan.open_ports}
-            if current.port_scan and current.port_scan.open_ports
-            else set()
-        )
+        def _extract_ports(report: NetSpecterReport) -> set[str]:
+            ports: set[str] = set()
+            if report.hosts:
+                for h in report.hosts:
+                    ip = h.ip or report.target
+                    for p in h.open_ports:
+                        ports.add(f"{ip}:{p.port}")
+            if report.port_scan and report.port_scan.open_ports:
+                target_ip = getattr(report.port_scan, "target_ip", report.target)
+                for port_num in report.port_scan.open_ports:
+                    ports.add(f"{target_ip}:{port_num}")
+            return ports
+
+        base_ports = _extract_ports(baseline)
+        curr_ports = _extract_ports(current)
 
         added_ports = sorted(curr_ports - base_ports)
         closed_ports = sorted(base_ports - curr_ports)
@@ -62,14 +69,10 @@ class SurfaceDriftAnalyzer:
 
         # Calculate risk direction
         high_or_crit_new = sum(
-            1
-            for t in new_vulns
-            if curr_vulns[t] in [RiskSeverity.HIGH, RiskSeverity.CRITICAL]
+            1 for t in new_vulns if curr_vulns[t] in [RiskSeverity.HIGH, RiskSeverity.CRITICAL]
         )
         high_or_crit_resolved = sum(
-            1
-            for t in resolved_vulns
-            if base_vulns[t] in [RiskSeverity.HIGH, RiskSeverity.CRITICAL]
+            1 for t in resolved_vulns if base_vulns[t] in [RiskSeverity.HIGH, RiskSeverity.CRITICAL]
         )
 
         if high_or_crit_new > high_or_crit_resolved:
@@ -120,11 +123,13 @@ class SurfaceDriftAnalyzer:
         else:
             lines.append("  - _None_")
 
-        lines.extend([
-            "",
-            "### 🔌 Exposed Ports & Services",
-            f"- **Newly Exposed Ports (+{len(drift.added_ports)})**:",
-        ])
+        lines.extend(
+            [
+                "",
+                "### 🔌 Exposed Ports & Services",
+                f"- **Newly Exposed Ports (+{len(drift.added_ports)})**:",
+            ]
+        )
         if drift.added_ports:
             for p in drift.added_ports:
                 lines.append(f"  - `+ {p}`")
@@ -138,11 +143,13 @@ class SurfaceDriftAnalyzer:
         else:
             lines.append("  - _None_")
 
-        lines.extend([
-            "",
-            "### 🚨 Vulnerability Trends",
-            f"- **New Vulnerabilities Found (+{len(drift.new_vulnerabilities)})**:",
-        ])
+        lines.extend(
+            [
+                "",
+                "### 🚨 Vulnerability Trends",
+                f"- **New Vulnerabilities Found (+{len(drift.new_vulnerabilities)})**:",
+            ]
+        )
         if drift.new_vulnerabilities:
             for v in drift.new_vulnerabilities:
                 lines.append(f"  - `+ {v}`")

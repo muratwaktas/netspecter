@@ -39,6 +39,10 @@ class ScanStorage:
         else:
             self.storage_dir = None
 
+    def clear(self) -> None:
+        """Reset in-memory scans cache for isolation and test environments."""
+        self._scans.clear()
+
     async def create_scan(self, scan_id: str, request: ScanRequest) -> ScanDetail:
         """Initialize and persist a pending scan record."""
         async with self._lock:
@@ -77,6 +81,13 @@ class ScanStorage:
             summaries = [s.summary for s in self._scans.values()]
             summaries.sort(key=lambda s: s.created_at, reverse=True)
             return summaries
+
+    async def save_scan(self, detail: ScanDetail) -> None:
+        """Store or update a scan detail record."""
+        async with self._lock:
+            s_id = detail.scan_id or detail.summary.id
+            if s_id:
+                self._scans[s_id] = detail
 
     async def delete_scan(self, scan_id: str) -> bool:
         """Remove a scan record from memory and persistence."""
@@ -197,7 +208,9 @@ class ScanStorage:
                     )
                 )
                 seen_nodes.add(host_node_id)
-                edges.append(GraphEdge(source=root_id, target=host_node_id, relationship="resolves_to"))
+                edges.append(
+                    GraphEdge(source=root_id, target=host_node_id, relationship="resolves_to")
+                )
 
             # Ports
             for p in h.ports:
@@ -219,7 +232,56 @@ class ScanStorage:
                         )
                     )
                     seen_nodes.add(port_node_id)
-                    edges.append(GraphEdge(source=host_node_id, target=port_node_id, relationship="listens_on"))
+                    edges.append(
+                        GraphEdge(
+                            source=host_node_id, target=port_node_id, relationship="listens_on"
+                        )
+                    )
+
+        # Discovered Subdomains
+        subdomains: list[str] = list(report.subdomains)
+        if report.dns_audit and hasattr(report.dns_audit, "discovered_subdomains"):
+            for s in getattr(report.dns_audit, "discovered_subdomains", []):
+                if s not in subdomains:
+                    subdomains.append(s)
+
+        for sub in subdomains[:30]:
+            sub_id = f"sub-{sub}"
+            if sub_id not in seen_nodes:
+                nodes.append(
+                    GraphNode(
+                        id=sub_id,
+                        label=sub,
+                        type="subdomain",
+                        data={"subdomain": sub},
+                    )
+                )
+                seen_nodes.add(sub_id)
+                edges.append(GraphEdge(source=root_id, target=sub_id, relationship="has_subdomain"))
+
+        # Cloud Storage Buckets
+        if report.cloud_audit and hasattr(report.cloud_audit, "public_buckets"):
+            for b in getattr(report.cloud_audit, "public_buckets", []):
+                b_name = getattr(b, "bucket_name", "bucket")
+                b_node_id = f"bucket-{b_name}"
+                if b_node_id not in seen_nodes:
+                    nodes.append(
+                        GraphNode(
+                            id=b_node_id,
+                            label=f"☁️ {b_name}",
+                            type="cloud_bucket",
+                            severity=getattr(b, "severity", RiskSeverity.HIGH),
+                            data={
+                                "provider": str(getattr(b, "provider", "cloud")),
+                                "bucket_name": b_name,
+                                "is_public": getattr(b, "is_public", True),
+                            },
+                        )
+                    )
+                    seen_nodes.add(b_node_id)
+                    edges.append(
+                        GraphEdge(source=root_id, target=b_node_id, relationship="hosts_bucket")
+                    )
 
         # Vulnerabilities / Findings
         for idx, f in enumerate(report.all_findings):
@@ -240,8 +302,55 @@ class ScanStorage:
                     )
                 )
                 seen_nodes.add(vuln_node_id)
-                # Link vulnerability to root target
-                edges.append(GraphEdge(source=root_id, target=vuln_node_id, relationship="affects"))
+
+                # Smart edge link: map directly to specific host/port or subdomain if found in endpoint
+                linked = False
+                if f.endpoint:
+                    for h in report.hosts:
+                        if h.ip in f.endpoint:
+                            for p in h.ports:
+                                if f":{p.port}" in f.endpoint:
+                                    port_id = f"port-{h.ip}-{p.port}"
+                                    if port_id in seen_nodes:
+                                        edges.append(
+                                            GraphEdge(
+                                                source=port_id,
+                                                target=vuln_node_id,
+                                                relationship="vulnerability",
+                                            )
+                                        )
+                                        linked = True
+                                        break
+                            if not linked:
+                                host_id = f"host-{h.ip}"
+                                if host_id in seen_nodes:
+                                    edges.append(
+                                        GraphEdge(
+                                            source=host_id,
+                                            target=vuln_node_id,
+                                            relationship="affects",
+                                        )
+                                    )
+                                    linked = True
+                            break
+                    if not linked:
+                        for sub in subdomains:
+                            if sub in f.endpoint:
+                                sub_id = f"sub-{sub}"
+                                if sub_id in seen_nodes:
+                                    edges.append(
+                                        GraphEdge(
+                                            source=sub_id,
+                                            target=vuln_node_id,
+                                            relationship="affects",
+                                        )
+                                    )
+                                    linked = True
+                                    break
+                if not linked:
+                    edges.append(
+                        GraphEdge(source=root_id, target=vuln_node_id, relationship="affects")
+                    )
 
         return AttackSurfaceTopology(nodes=nodes, edges=edges)
 

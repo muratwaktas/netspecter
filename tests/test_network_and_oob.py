@@ -3,7 +3,6 @@ Compact verification tests for NetSpecter Network Protocol Auditors and Out-of-B
 Focuses on protocol packet crafting, parser decoders, and local OOB callback correlation.
 """
 
-
 import httpx
 import pytest
 
@@ -53,7 +52,9 @@ def test_ldap_asn1_building_and_parsing() -> None:
     assert b"\x63" in search_pdu  # SearchRequest opcode 0x63
 
     # Parser
-    bind_parsed = LdapResponseParser.parse_bind_response(b"\x30\x0c\x02\x01\x01\x61\x07\x0a\x01\x00\x04\x00\x04\x00")
+    bind_parsed = LdapResponseParser.parse_bind_response(
+        b"\x30\x0c\x02\x01\x01\x61\x07\x0a\x01\x00\x04\x00\x04\x00"
+    )
     assert bind_parsed["success"] is True
 
 
@@ -73,7 +74,9 @@ def test_kerberos_asn1_building_and_parsing() -> None:
 
 def test_rdp_packet_building_and_parsing() -> None:
     """Verifies RDP TPKT / X.224 COTP connection request and negotiation parsing."""
-    cr_pkt = RdpPacketBuilder.build_connection_request(requested_protocols=PROTOCOL_HYBRID | PROTOCOL_SSL)
+    cr_pkt = RdpPacketBuilder.build_connection_request(
+        requested_protocols=PROTOCOL_HYBRID | PROTOCOL_SSL
+    )
     assert cr_pkt[0] == 0x03  # TPKT Version
     assert b"Cookie: mstshash=" in cr_pkt
 
@@ -91,7 +94,7 @@ def test_snmp_asn1_building_and_parsing() -> None:
     )
     assert get_req[0] == 0x30  # SEQUENCE
     assert b"public" in get_req
-    assert b"\xA0" in get_req  # GetRequest-PDU
+    assert b"\xa0" in get_req  # GetRequest-PDU
 
     parsed = SnmpResponseParser.parse_response(b"short")
     assert parsed["valid"] is False

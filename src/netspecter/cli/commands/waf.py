@@ -45,7 +45,9 @@ def run_waf_command(
     ] = "sqli",
     profile: Annotated[
         str | None,
-        typer.Option("--profile", help="Target WAF profile (cloudflare, aws, akamai, modsecurity, generic)"),
+        typer.Option(
+            "--profile", help="Target WAF profile (cloudflare, aws, akamai, modsecurity, generic)"
+        ),
     ] = None,
     no_probe: Annotated[
         bool,

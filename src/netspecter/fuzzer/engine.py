@@ -383,9 +383,7 @@ class AsyncFuzzEngine:
             for pat in CMDI_PATTERNS:
                 m = pat.search(resp_text)
                 if m:
-                    logger.warning(
-                        f"CMDi detected on {target.url} parameter '{target.param_name}'"
-                    )
+                    logger.warning(f"CMDi detected on {target.url} parameter '{target.param_name}'")
                     return VulnerabilityProof(
                         vuln_type=InjectionType.CMDI,
                         target_url=target.url,
@@ -469,7 +467,9 @@ class AsyncFuzzEngine:
         effective_headers = self.headers
         if self.waf_evasion:
             base_dict = self.headers if isinstance(self.headers, dict) else {}
-            effective_headers = WafPayloadMutator.generate_bypass_headers(base_dict, self.waf_profile)
+            effective_headers = WafPayloadMutator.generate_bypass_headers(
+                base_dict, self.waf_profile
+            )
 
         client = create_http_client(
             timeout=self.timeout,

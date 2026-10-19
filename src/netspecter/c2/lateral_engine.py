@@ -106,7 +106,9 @@ class LateralEngine:
     @classmethod
     def get_footprint(cls, technique: LateralTechnique) -> EdrTelemetryFootprint:
         """Retrieves strongly typed EDR footprint for given technique."""
-        meta = TECHNIQUE_FOOTPRINTS.get(technique, TECHNIQUE_FOOTPRINTS[LateralTechnique.SSH_KEY_HOP])
+        meta = TECHNIQUE_FOOTPRINTS.get(
+            technique, TECHNIQUE_FOOTPRINTS[LateralTechnique.SSH_KEY_HOP]
+        )
         return EdrTelemetryFootprint(
             sysmon_event_ids=list(meta["sysmon_ids"]),
             windows_event_ids=list(meta["windows_ids"]),
@@ -208,7 +210,11 @@ class LateralEngine:
         # Calculate cumulative metrics
         cum_stealth = 1.0
         for h in hops:
-            weight = 0.95 if h.estimated_noise_level == "Stealthy" else (0.75 if h.estimated_noise_level == "Detectable" else 0.40)
+            weight = (
+                0.95
+                if h.estimated_noise_level == "Stealthy"
+                else (0.75 if h.estimated_noise_level == "Detectable" else 0.40)
+            )
             cum_stealth *= weight
 
         det_prob = round(1.0 - cum_stealth, 2)

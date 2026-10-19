@@ -34,7 +34,9 @@ class CertificateTransparencyEngine:
         records: list[CertificateTransparencyRecord] = []
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout, headers=self.headers, verify=False) as client:
+            async with httpx.AsyncClient(
+                timeout=self.timeout, headers=self.headers, verify=False
+            ) as client:
                 resp = await client.get(url)
                 if resp.status_code == 200:
                     raw_data = resp.json()

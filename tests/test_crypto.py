@@ -268,7 +268,9 @@ def test_audit_certificate_weak_sha1_signature() -> None:
         mock_cert = MagicMock()
         mock_cert.subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "sha1.com")])
         mock_cert.issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Valid CA")])
-        mock_cert.extensions.get_extension_for_oid.side_effect = x509.ExtensionNotFound("Extension not found", x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
+        mock_cert.extensions.get_extension_for_oid.side_effect = x509.ExtensionNotFound(
+            "Extension not found", x509.oid.ExtensionOID.SUBJECT_ALTERNATIVE_NAME
+        )
         mock_cert.not_valid_before_utc = datetime.now(UTC)
         mock_cert.not_valid_after_utc = datetime.now(UTC) + timedelta(days=90)
         mock_cert.public_key.return_value = rsa.generate_private_key(65537, 2048).public_key()

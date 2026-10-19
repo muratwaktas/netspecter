@@ -131,9 +131,7 @@ class ProxyEngine:
                 kw = keyword.lower()
                 in_url = kw in flow.url.lower()
                 in_req_body = kw in flow.request.text_body().lower()
-                in_resp_body = (
-                    kw in flow.response.text_body().lower() if flow.response else False
-                )
+                in_resp_body = kw in flow.response.text_body().lower() if flow.response else False
                 if not (in_url or in_req_body or in_resp_body):
                     continue
             results.append(flow)
@@ -232,8 +230,7 @@ class ProxyEngine:
                 body_str = flow.request.text_body().replace(payload_marker, word)
                 # Replace in Headers
                 sub_headers = {
-                    k: v.replace(payload_marker, word)
-                    for k, v in flow.request.headers.items()
+                    k: v.replace(payload_marker, word) for k, v in flow.request.headers.items()
                 }
 
                 try:

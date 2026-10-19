@@ -93,7 +93,9 @@ class DnsProbe(BaseProbe):
             txt_candidates = [
                 s.strip()
                 for s in resp_body[12:].decode("latin1", errors="ignore").split("\x00")
-                if len(s.strip()) > 3 and any(c.isdigit() for c in s) and not s.startswith("version")
+                if len(s.strip()) > 3
+                and any(c.isdigit() for c in s)
+                and not s.startswith("version")
             ]
             if txt_candidates:
                 version_str = txt_candidates[0]
@@ -122,7 +124,9 @@ class DnsProbe(BaseProbe):
                 product=product,
                 version=version_str,
                 banner=f"{product} {version_str or ''}".strip(),
-                extra_info=f"Version.bind: {version_str}" if version_str else "Standard DNS Responder",
+                extra_info=f"Version.bind: {version_str}"
+                if version_str
+                else "Standard DNS Responder",
                 cpe=cpe,
                 metadata=metadata,
                 confidence=0.95,

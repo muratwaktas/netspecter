@@ -285,6 +285,15 @@ class WebFinding(BaseModel):
     cvss_score: float | None = None
     cvss_vector: str | None = None
     owasp_category: str | None = None
+    cve_id: str | None = None
+    cve: str | None = None
+    epss_score: float | None = None
+    epss_percentile: float | None = None
+    is_cisa_kev: bool = False
+    cisa_due_date: str | None = None
+    poc_url: str | None = None
+    poc_available: bool = False
+    fixed_version: str | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -299,6 +308,10 @@ class WebFinding(BaseModel):
                 data["endpoint"] = "/"
             if "owasp_category" in data and not data.get("owasp_tag"):
                 data["owasp_tag"] = data["owasp_category"]
+            if "cve" in data and not data.get("cve_id"):
+                data["cve_id"] = data["cve"]
+            elif "cve_id" in data and not data.get("cve"):
+                data["cve"] = data["cve_id"]
             if "severity" in data and isinstance(data["severity"], str):
                 data["severity"] = data["severity"].upper()
         return data
@@ -331,6 +344,9 @@ class ScanSummary(BaseModel):
     medium_findings: int = 0
     low_findings: int = 0
     info_findings: int = 0
+    cve_count: int = 0
+    cisa_kev_count: int = 0
+    weaponized_epss_count: int = 0
 
 
 class DnsRecord(BaseModel):
@@ -407,6 +423,18 @@ class DnsAuditReport(BaseModel):
     subdomains: list[Any] = Field(default_factory=list)
     spf_record: str | None = None
     dmarc_record: str | None = None
+
+    @property
+    def discovered_subdomains(self) -> list[str]:
+        results: list[str] = []
+        for s in self.subdomains:
+            if isinstance(s, str):
+                results.append(s)
+            elif hasattr(s, "subdomain"):
+                results.append(str(s.subdomain))
+            elif isinstance(s, dict) and "subdomain" in s:
+                results.append(str(s["subdomain"]))
+        return results
 
     @model_validator(mode="before")
     @classmethod
@@ -525,6 +553,7 @@ class CrawlAuditReport(BaseModel):
     base_domain: str
     max_depth: int = 2
     total_crawled: int = 0
+    server_banner: str | None = None
     endpoints: list[DiscoveredEndpoint] = Field(default_factory=list)
     forms: list[DiscoveredForm] = Field(default_factory=list)
     api_surfaces: list[ApiSpecFinding] = Field(default_factory=list)
@@ -563,6 +592,13 @@ class NetSpecterReport(BaseModel):
     all_findings: list[WebFinding] = Field(default_factory=list)
     web_findings: list[WebFinding] = Field(default_factory=list)
     vulnerability_chains: list[Any] = Field(default_factory=list)
+    remediation_bundle: Any | None = None
+    remediation_patches: list[Any] = Field(default_factory=list)
+    bas_campaign: Any | None = None
+    bas_report: Any | None = None
+    subdomains: list[str] = Field(default_factory=list)
+    surface_graph: Any | None = None
+    takeover_findings: list[Any] = Field(default_factory=list)
     web_audit: Any | None = Field(default=None, exclude=True)
     crawl_report: Any | None = Field(default=None, exclude=True)
     scan_duration_seconds: float | None = Field(default=None, exclude=True)
@@ -590,7 +626,9 @@ class NetSpecterReport(BaseModel):
                     data["crawl_audit"] = cr
             if "scan_duration_seconds" in data:
                 sds = data.pop("scan_duration_seconds")
-                if sds is not None and ("duration_seconds" not in data or data.get("duration_seconds") == 0.0):
+                if sds is not None and (
+                    "duration_seconds" not in data or data.get("duration_seconds") == 0.0
+                ):
                     data["duration_seconds"] = sds
             if "findings" in data:
                 extra_findings = data.pop("findings")
@@ -605,7 +643,9 @@ class NetSpecterReport(BaseModel):
                 if isinstance(ps, dict):
                     data["hosts"] = [HostFinding(ip=ps.get("target_ip", "127.0.0.1"), is_up=True)]
                 elif hasattr(ps, "target_ip"):
-                    data["hosts"] = [HostFinding(ip=getattr(ps, "target_ip", "127.0.0.1"), is_up=True)]
+                    data["hosts"] = [
+                        HostFinding(ip=getattr(ps, "target_ip", "127.0.0.1"), is_up=True)
+                    ]
             if "host_discovery" in data and "hosts" not in data:
                 hd = data.get("host_discovery")
                 if isinstance(hd, HostFinding):
@@ -633,7 +673,7 @@ class NetSpecterReport(BaseModel):
             wf = getattr(web, "findings", None)
             if wf is None and isinstance(web, dict):
                 wf = web.get("findings", [])
-            for f in (wf or []):
+            for f in wf or []:
                 if isinstance(f, dict):
                     try:
                         f = WebFinding.model_validate(f)
@@ -659,3 +699,12 @@ class NetSpecterReport(BaseModel):
         self.summary.medium_findings = sum(1 for f in all_f if f.severity == RiskSeverity.MEDIUM)
         self.summary.low_findings = sum(1 for f in all_f if f.severity == RiskSeverity.LOW)
         self.summary.info_findings = sum(1 for f in all_f if f.severity == RiskSeverity.INFO)
+        self.summary.cve_count = sum(
+            1 for f in all_f if getattr(f, "cve_id", None) or getattr(f, "cve", None)
+        )
+        self.summary.cisa_kev_count = sum(1 for f in all_f if getattr(f, "is_cisa_kev", False))
+        self.summary.weaponized_epss_count = sum(
+            1
+            for f in all_f
+            if getattr(f, "epss_score", 0.0) and getattr(f, "epss_score", 0.0) >= 0.10
+        )

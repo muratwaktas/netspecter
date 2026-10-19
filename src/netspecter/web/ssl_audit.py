@@ -114,14 +114,13 @@ async def audit_tls_certificate(
     Connects to the HTTPS target and audits TLS certificate attributes.
     Returns (TlsCertificateInfo, list of findings).
     """
-    parsed = urlparse(target_url)
-    hostname = parsed.hostname
+    parsed = urlparse(target_url if "://" in target_url else f"https://{target_url}")
+    hostname = parsed.hostname or target_url
     if not hostname:
         return None, []
 
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    if parsed.scheme != "https" and port != 443:
-        return None, []
+    # Default to standard HTTPS port 443 if not explicitly specified
+    port = parsed.port or 443
 
     findings: list[WebFinding] = []
 

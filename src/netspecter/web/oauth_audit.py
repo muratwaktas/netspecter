@@ -53,13 +53,20 @@ async def audit_oidc_discovery(
         url = f"{base}{path}"
         try:
             resp = await client.get(url, timeout=4.0)
-            if resp.status_code == 200 and "application/json" in resp.headers.get("content-type", "").lower():
+            if (
+                resp.status_code == 200
+                and "application/json" in resp.headers.get("content-type", "").lower()
+            ):
                 data: dict[str, Any] = resp.json()
                 if "authorization_endpoint" not in data and "issuer" not in data:
                     continue
 
                 # 1. Check for insecure 'none' signing algorithm support
-                algs = data.get("id_token_signing_alg_values_supported") or data.get("token_endpoint_auth_signing_alg_values_supported") or []
+                algs = (
+                    data.get("id_token_signing_alg_values_supported")
+                    or data.get("token_endpoint_auth_signing_alg_values_supported")
+                    or []
+                )
                 if isinstance(algs, list) and any(str(a).lower() == "none" for a in algs):
                     findings.append(
                         WebFinding(
@@ -155,10 +162,9 @@ async def audit_oauth_endpoint(
     if params:
         flat_query.update(params)
 
-    is_oauth_auth_endpoint = (
-        any(k in flat_query for k in ("client_id", "response_type", "redirect_uri"))
-        or any(parsed.path.rstrip("/").endswith(p) for p in COMMON_AUTH_PATHS)
-    )
+    is_oauth_auth_endpoint = any(
+        k in flat_query for k in ("client_id", "response_type", "redirect_uri")
+    ) or any(parsed.path.rstrip("/").endswith(p) for p in COMMON_AUTH_PATHS)
 
     auth_url = target_url
     if not is_oauth_auth_endpoint:
@@ -169,7 +175,12 @@ async def audit_oauth_endpoint(
                 probe_resp = await client.get(candidate, timeout=3.0)
                 if probe_resp.status_code in (200, 302, 400):
                     text_lower = probe_resp.text.lower()
-                    if "oauth" in text_lower or "client_id" in text_lower or "unauthorized_client" in text_lower or "invalid_request" in text_lower:
+                    if (
+                        "oauth" in text_lower
+                        or "client_id" in text_lower
+                        or "unauthorized_client" in text_lower
+                        or "invalid_request" in text_lower
+                    ):
                         auth_url = candidate
                         is_oauth_auth_endpoint = True
                         break
@@ -199,7 +210,11 @@ async def audit_oauth_endpoint(
             location = no_state_resp.headers.get("location", "")
             resp_body_lower = no_state_resp.text.lower()
             # If server redirected to callback or returned consent page without an error regarding 'state'
-            state_error = "state" in resp_body_lower and ("required" in resp_body_lower or "missing" in resp_body_lower or "invalid" in resp_body_lower)
+            state_error = "state" in resp_body_lower and (
+                "required" in resp_body_lower
+                or "missing" in resp_body_lower
+                or "invalid" in resp_body_lower
+            )
             if not state_error and ("code=" in location or no_state_resp.status_code == 200):
                 findings.append(
                     WebFinding(

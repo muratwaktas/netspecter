@@ -173,7 +173,9 @@ class ComplianceReport:
     def calculate_score(self) -> None:
         """Calculates compliance percentage."""
         if self.total_rules > 0:
-            self.compliance_score_percent = round((len(self.passed_rules) / self.total_rules) * 100, 1)
+            self.compliance_score_percent = round(
+                (len(self.passed_rules) / self.total_rules) * 100, 1
+            )
 
 
 def evaluate_standards_compliance(
@@ -202,7 +204,11 @@ def evaluate_standards_compliance(
                 gap_reason = "Identified cross-origin access control misconfigurations or unrestricted endpoints."
 
         elif rule.id == "SEC-STD-AUTH-01":
-            if "jwt" in finding_titles or "weak hmac" in finding_titles or "none algorithm" in finding_titles:
+            if (
+                "jwt" in finding_titles
+                or "weak hmac" in finding_titles
+                or "none algorithm" in finding_titles
+            ):
                 rule_passed = False
                 gap_reason = "Vulnerable JWT configuration or weak signing keys detected."
 

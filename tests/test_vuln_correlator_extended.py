@@ -70,7 +70,9 @@ def test_correlate_cves_jenkins_cli_read() -> None:
 
 
 def test_correlate_cves_weblogic_auth_bypass() -> None:
-    cves, findings = correlate_service_cves("weblogic", "Oracle WebLogic", "12.2.1.4.0", "10.0.0.1", 7001)
+    cves, findings = correlate_service_cves(
+        "weblogic", "Oracle WebLogic", "12.2.1.4.0", "10.0.0.1", 7001
+    )
     assert "CVE-2020-14882" in cves
     assert any("WebLogic" in f.title for f in findings)
 

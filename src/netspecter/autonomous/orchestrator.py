@@ -182,15 +182,18 @@ class AutonomousOrchestrator:
 
         for p in host_finding.open_ports:
             context.services[p.port] = p.service
-            if p.service and p.service.cves:
-                _, srv_findings = correlate_service_cves(
+            if p.service:
+                matched_cves, srv_findings = correlate_service_cves(
                     service_name=p.service.name,
                     product=p.service.product,
                     version=p.service.version,
                     target_ip=target_scan_ip,
                     port=p.port,
                     metadata=p.service.metadata,
+                    include_catalog=True,
                 )
+                if matched_cves and not p.service.cves:
+                    p.service.cves = matched_cves
                 for f in srv_findings:
                     context.all_findings.append(f)
                     self._notify_finding(f)
@@ -347,6 +350,49 @@ class AutonomousOrchestrator:
             for d in tech_decisions:
                 self._notify_decision(d)
 
+            # Automated Web Threat Intelligence & CVE Evaluation
+            try:
+                from netspecter.cve.database import CveDatabase
+
+                cve_db = CveDatabase.get_instance()
+                server_hdr = crawled_headers.get("server") or crawled_headers.get("Server")
+                x_powered = crawled_headers.get("x-powered-by") or crawled_headers.get(
+                    "X-Powered-By"
+                )
+                parsed_w = urlparse(context.primary_web_url)
+                target_port = parsed_w.port or (
+                    443 if context.primary_web_url.startswith("https://") else 80
+                )
+
+                banners_to_eval = [b for b in [server_hdr, x_powered] if b]
+                for b_text in banners_to_eval:
+                    eval_res = cve_db.evaluate_service(
+                        target_endpoint=clean_target,
+                        port=target_port,
+                        service_name="http",
+                        banner=b_text,
+                    )
+                    if eval_res.cves:
+                        d_cve = context.add_decision(
+                            phase=AutonomousPhase.ATTACK_SURFACE_CRAWL,
+                            trigger=f"Web server telemetry banner '{b_text}' matched threat intelligence catalog",
+                            action=f"Correlate {len(eval_res.cves)} CVEs (Max CVSS: {eval_res.max_cvss:.1f}, Top EPSS: {eval_res.highest_epss * 100:.1f}%, CISA KEV: {eval_res.cisa_kev_count})",
+                            reason="Public web servers exposing vulnerable versions are targets of automated exploitation campaigns",
+                            severity=DecisionSeverity.CRITICAL
+                            if eval_res.weaponized
+                            else DecisionSeverity.TRIGGER,
+                        )
+                        self._notify_decision(d_cve)
+
+                        for f in eval_res.findings:
+                            if not any(f.title == ef.title for ef in context.all_findings):
+                                context.all_findings.append(f)
+                                self._notify_finding(f)
+            except Exception as e:
+                logger.debug(
+                    "Autonomous CVE evaluation error on %s: %s", context.primary_web_url, e
+                )
+
         # -------------------------------------------------------------
         # Phase 5: Context-Aware Targeted Vulnerability Probing (Nuclei Templates)
         # -------------------------------------------------------------
@@ -371,7 +417,9 @@ class AutonomousOrchestrator:
                 if filtered:
                     headers_override: dict[str, str] | None = None
                     if context.detected_waf:
-                        headers_override = WafPayloadMutator.generate_bypass_headers(None, context.detected_waf)
+                        headers_override = WafPayloadMutator.generate_bypass_headers(
+                            None, context.detected_waf
+                        )
 
                     engine = TemplateEngine(
                         base_url=context.primary_web_url,
@@ -430,22 +478,24 @@ class AutonomousOrchestrator:
             logger.debug("Secret hunting error on %s: %s", clean_target, e)
 
         # -------------------------------------------------------------
-        # Phase 7: Multi-Cloud Bucket Exposure
+        # Phase 7: Multi-Cloud, Containers, DevOps & Serverless
         # -------------------------------------------------------------
         if active_cloud_audit:
             self._notify_phase(
                 AutonomousPhase.CLOUD_BUCKET_AUDIT,
-                "Testing public cloud storage buckets (S3/GCS/Azure) matching organizational identity...",
+                "Auditing public cloud storage buckets, container daemons, DevOps portals & serverless URLs...",
             )
             brand_candidate = clean_target.split(".")[0] if "." in clean_target else clean_target
             if len(brand_candidate) >= 3 and not brand_candidate.isdigit():
                 try:
                     cloud_auditor = AsyncCloudAuditor()
                     cloud_rep = await cloud_auditor.audit(
-                        target=brand_candidate,
+                        target=clean_target,
                         check_buckets=True,
-                        check_containers=False,
-                        check_imds=False,
+                        check_containers=True,
+                        check_devops=True,
+                        check_serverless=True,
+                        check_imds=True,
                     )
                     report.cloud_audit = cloud_rep
                     context.bucket_findings = cloud_rep.public_buckets
@@ -454,7 +504,7 @@ class AutonomousOrchestrator:
                         context.all_findings.append(wf)
                         self._notify_finding(wf)
                 except Exception as e:
-                    logger.debug("Cloud bucket audit error on %s: %s", brand_candidate, e)
+                    logger.debug("Cloud infrastructure audit error on %s: %s", clean_target, e)
 
         # -------------------------------------------------------------
         # Phase 8: Consolidation, Attack Chaining & Executive Summary
@@ -484,7 +534,9 @@ class AutonomousOrchestrator:
                     f_sev = getattr(f, "severity", None)
                     sev_str = getattr(f_sev, "value", str(f_sev)).lower()
                     if sev_str in ("critical", "high"):
-                        v_res = await ExploitVerifier.verify_finding(f, client=v_client, timeout=4.0)
+                        v_res = await ExploitVerifier.verify_finding(
+                            f, client=v_client, timeout=4.0
+                        )
                         if v_res.verified:
                             confirmed_count += 1
             if confirmed_count > 0:
@@ -499,6 +551,92 @@ class AutonomousOrchestrator:
         except Exception as e:
             logger.debug("Autonomous verification step error: %s", e)
 
+        # Autonomous Threat Intelligence Prioritization
+        kev_findings = [f for f in context.all_findings if getattr(f, "is_cisa_kev", False)]
+        high_epss = [
+            f
+            for f in context.all_findings
+            if getattr(f, "epss_score", 0.0) and getattr(f, "epss_score", 0.0) >= 0.10
+        ]
+        if kev_findings or high_epss:
+            d_threat = context.add_decision(
+                phase=AutonomousPhase.CONSOLIDATION,
+                trigger=(
+                    f"Threat Intelligence Alert: Identified {len(kev_findings)} CISA KEV active zero-day(s) "
+                    f"and {len(high_epss)} weaponized exploit candidate(s) (EPSS >= 10%)"
+                ),
+                action="Elevate remediation priority to Critical Emergency Response Tier with CISA binding deadlines",
+                reason="Actively exploited vulnerabilities present severe and immediate breach likelihood",
+                severity=DecisionSeverity.CRITICAL,
+            )
+            self._notify_decision(d_threat)
+
+        # Autonomous Remediation & Turnkey Patch Synthesis
+        try:
+            from netspecter.remediation.engine import AutonomousRemediationEngine
+
+            rem_bundle = AutonomousRemediationEngine.synthesize_patches(
+                context.all_findings,
+                target=clean_target,
+                output_dir="remediations",
+            )
+            report.remediation_bundle = rem_bundle
+            report.remediation_patches = rem_bundle.patches
+            if rem_bundle.patches:
+                d_patch = context.add_decision(
+                    phase=AutonomousPhase.CONSOLIDATION,
+                    trigger=f"Synthesized {len(rem_bundle.patches)} machine-executable remediation patch(es) & Ansible playbook",
+                    action=f"Export drop-in mitigation scripts to ./remediations/: {', '.join(p.file_name for p in rem_bundle.patches[:3])}",
+                    reason="Autonomous penetration testing must provide immediate, turnkey engineering mitigations to collapse exploit chains",
+                    severity=DecisionSeverity.CRITICAL,
+                )
+                self._notify_decision(d_patch)
+        except Exception as e:
+            logger.debug("Autonomous remediation synthesis error: %s", e)
+
+        # -------------------------------------------------------------
+        # Phase 9: Adversary Emulation & MITRE ATT&CK Posture Validation
+        # -------------------------------------------------------------
+        try:
+            from netspecter.bas.engine import bas_engine
+
+            findings_payload = [f.model_dump(mode="json") for f in context.all_findings]
+            for h in report.hosts:
+                for p in h.ports:
+                    if p.service:
+                        findings_payload.append(
+                            {
+                                "title": f"Open Service: {p.service.name} (Port {p.port})",
+                                "severity": "MEDIUM" if p.port in (22, 3389, 445) else "INFO",
+                                "description": p.service.product or "",
+                            }
+                        )
+
+            bas_rep = bas_engine.simulate_adversary(
+                target=clean_target,
+                profile_id="full_spectrum",
+                dry_run=True,
+                target_findings=findings_payload,
+            )
+            report.bas_campaign = bas_rep
+            d_bas = context.add_decision(
+                phase=AutonomousPhase.CONSOLIDATION,
+                trigger=f"Evaluated 14-Tactic MITRE ATT&CK Defense Posture across {bas_rep.total_techniques} TTPs",
+                action=(
+                    f"Postured Detection Score: {bas_rep.detection_posture_score:.1f}% | "
+                    f"Prevention: {bas_rep.prevention_efficiency_score:.1f}% | "
+                    f"Identified {bas_rep.blind_spot_count} Defense Blind Spot(s)"
+                ),
+                reason="Adversary emulation proves whether real-world threat actors can execute kill-chains unhindered",
+                severity=DecisionSeverity.CRITICAL
+                if bas_rep.blind_spot_count > 0
+                else DecisionSeverity.TRIGGER,
+            )
+            self._notify_decision(d_bas)
+        except Exception as e:
+            logger.debug("Autonomous BAS emulation step error: %s", e)
+
+        report.all_findings = list(context.all_findings)
         report.duration_seconds = round(time.perf_counter() - start_time, 2)
         report.calculate_summary()
 

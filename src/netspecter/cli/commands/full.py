@@ -6,6 +6,7 @@ Unified end-to-end security pipeline: Host Discovery -> Port Scan -> Banner Grab
 from __future__ import annotations
 
 import asyncio
+import re
 import socket
 import time
 from typing import Annotated
@@ -36,14 +37,18 @@ from netspecter.cli.ui import (
     print_target_header,
     render_api_audit_summary_table,
     render_api_endpoints_table,
+    render_asn_summary,
     render_bucket_findings_table,
+    render_cloud_findings_table,
     render_cloud_summary_table,
     render_crawl_table,
     render_dns_table,
     render_findings_table,
     render_fuzz_results_table,
     render_ports_table,
+    render_remediation_bundle_table,
     render_secrets_table,
+    render_takeover_findings_table,
     render_template_matches_table,
     render_tls_audit_summary_table,
     render_tls_certificate_table,
@@ -57,6 +62,7 @@ from netspecter.crypto.engine import AsyncTlsAuditor
 from netspecter.dns.engine import audit_dns_target
 from netspecter.exploit.chaining import VulnerabilityChainingEngine
 from netspecter.fuzzer.engine import AsyncFuzzEngine
+from netspecter.remediation.engine import AutonomousRemediationEngine
 from netspecter.reporting.executive import export_executive_report
 from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
@@ -64,6 +70,9 @@ from netspecter.reporting.sarif_reporter import export_sarif_report
 from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
 from netspecter.scanner.probes.vuln_correlator import correlate_service_cves
 from netspecter.secrets.engine import AsyncSecretScanner
+from netspecter.surface.asn import AsnLookupEngine
+from netspecter.surface.graph import AttackGraphBuilder
+from netspecter.surface.takeover import SubdomainTakeoverDetector
 from netspecter.templates.loader import TemplateLoader
 from netspecter.templates.runner import TemplateEngine
 from netspecter.waf.engine import audit_waf_target
@@ -134,6 +143,13 @@ def run_full_pipeline_command(
     output_sarif: Annotated[
         str | None, typer.Option("--sarif", help="Path to save SARIF report")
     ] = None,
+    remediate: Annotated[
+        bool,
+        typer.Option(
+            "--remediate/--no-remediate",
+            help="Autonomously synthesize machine-executable remediation patches and Ansible playbook",
+        ),
+    ] = True,
 ) -> None:
     """Executes an end-to-end security assessment across network ports and web endpoints."""
     print_banner()
@@ -142,30 +158,66 @@ def run_full_pipeline_command(
     start_time = time.perf_counter()
     report = NetSpecterReport(target=target, scan_type="comprehensive")
 
-    # 1. Resolve host
+    # 1. Normalize and resolve target host
+    parsed_target = urlparse(target if "://" in target else f"//{target}")
+    clean_host = parsed_target.hostname or target.split("/")[0].split(":")[0]
+
     try:
-        target_ip = socket.gethostbyname(target)
+        target_ip = socket.gethostbyname(clean_host)
     except Exception as e:
-        console.print(f"[bold red]✘ Target resolution failed for '{target}': {e}[/bold red]")
+        console.print(f"[bold red]✘ Target resolution failed for '{clean_host}': {e}[/bold red]")
         raise typer.Exit(code=1) from e
 
     # 1. DNS Intelligence (if target is a hostname)
-    is_domain = not target.replace(".", "").isdigit()
+    is_domain = not clean_host.replace(".", "").isdigit()
     if is_domain:
         console.print(
-            f"[bold cyan]🔍 Executing DNS Reconnaissance & Mail Security Audit for {target}...[/bold cyan]"
+            f"[bold cyan]🔍 Executing DNS Reconnaissance & Mail Security Audit for {clean_host}...[/bold cyan]"
         )
         with console.status(
             "[cyan]Querying DNS records, checking SPF/DMARC, and discovering subdomains...[/cyan]"
         ):
             dns_report, dns_findings = asyncio.run(
                 audit_dns_target(
-                    target, enumerate_subdomains=True, check_zone_transfer=True, timeout=3.5
+                    clean_host, enumerate_subdomains=True, check_zone_transfer=True, timeout=3.5
                 )
             )
             report.dns_audit = dns_report
             report.all_findings.extend(dns_findings)
             render_dns_table(dns_report)
+
+            # ASN/BGP Network Routing Intelligence
+            try:
+                asn_engine = AsnLookupEngine()
+                asn_rec = asyncio.run(asn_engine.lookup(clean_host))
+                if asn_rec:
+                    render_asn_summary(asn_rec)
+            except Exception:
+                pass
+
+            # Subdomain Takeover Probing for Discovered Subdomains
+            if dns_report and dns_report.discovered_subdomains:
+                report.subdomains = list(dns_report.discovered_subdomains)
+                takeover_detector = SubdomainTakeoverDetector()
+                with console.status(
+                    "[cyan]Auditing discovered subdomains for dangling cloud CNAME takeovers...[/cyan]"
+                ):
+                    takeover_findings = asyncio.run(
+                        takeover_detector.scan_domains(
+                            dns_report.discovered_subdomains[:25], concurrency=15
+                        )
+                    )
+                actionable_takeovers = [
+                    tf
+                    for tf in takeover_findings
+                    if getattr(tf, "status", None) and str(tf.status) in ("vulnerable", "potential")
+                ]
+                if actionable_takeovers:
+                    render_takeover_findings_table(actionable_takeovers)
+                    for tf in actionable_takeovers:
+                        report.takeover_findings.append(tf)
+                        report.all_findings.append(tf.to_web_finding())
+
             console.print()
 
     port_list = parse_port_range(ports)
@@ -200,37 +252,44 @@ def run_full_pipeline_command(
         host_finding.hostname = target if target != target_ip else None
         report.hosts = [host_finding]
         for p in host_finding.open_ports:
-            if p.service and p.service.cves:
-                _, srv_findings = correlate_service_cves(
+            if p.service:
+                matched_cves, srv_findings = correlate_service_cves(
                     service_name=p.service.name,
                     product=p.service.product,
                     version=p.service.version,
                     target_ip=target_ip,
                     port=p.port,
                     metadata=p.service.metadata,
+                    include_catalog=True,
                 )
+                if matched_cves and not p.service.cves:
+                    p.service.cves = matched_cves
                 report.all_findings.extend(srv_findings)
         render_ports_table(host_finding)
 
     # 3. Detect Web Services for Web Auditing
     web_candidates = []
+    if "://" in target:
+        web_candidates.append(target)
+
     if host_finding:
         for p in host_finding.open_ports:
             srv_name = p.service.name.upper() if p.service else ""
             if "HTTP" in srv_name or p.port in (80, 443, 8080, 8443, 3000, 5000, 8000):
                 scheme = "https" if (p.port in (443, 8443) or "HTTPS" in srv_name) else "http"
                 if (scheme == "http" and p.port == 80) or (scheme == "https" and p.port == 443):
-                    candidate_url = f"{scheme}://{target}"
+                    candidate_url = f"{scheme}://{clean_host}"
                 else:
-                    candidate_url = f"{scheme}://{target}:{p.port}"
+                    candidate_url = f"{scheme}://{clean_host}:{p.port}"
                 if candidate_url not in web_candidates:
                     web_candidates.append(candidate_url)
 
     # If no open web ports found but target is a domain name, try standard https
-    if not web_candidates and not target.replace(".", "").isdigit():
-        web_candidates.append(f"https://{target}")
+    if not web_candidates and not clean_host.replace(".", "").isdigit():
+        web_candidates.append(f"https://{clean_host}")
 
-    primary_web = web_candidates[0] if web_candidates else None
+    https_cand = next((u for u in web_candidates if u.startswith("https://")), None)
+    primary_web = https_cand or (web_candidates[0] if web_candidates else None)
     if primary_web:
         console.print(
             f"\n[bold cyan]🛡️ Fingerprinting WAF & Perimeter Shields for {primary_web}...[/bold cyan]"
@@ -368,7 +427,20 @@ def run_full_pipeline_command(
             has_params = bool(parsed_ep.query)
             is_sensitive_route = any(
                 k in parsed_ep.path.lower()
-                for k in ("api", "user", "login", "auth", "token", "order", "coupon", "redeem", "admin", "search", "cart", "profile")
+                for k in (
+                    "api",
+                    "user",
+                    "login",
+                    "auth",
+                    "token",
+                    "order",
+                    "coupon",
+                    "redeem",
+                    "admin",
+                    "search",
+                    "cart",
+                    "profile",
+                )
             )
             if (has_params or is_sensitive_route) and parsed_ep.path not in seen_paths:
                 seen_paths.add(parsed_ep.path)
@@ -378,7 +450,9 @@ def run_full_pipeline_command(
 
     for web_url in endpoints_to_audit:
         is_sub_endpoint = web_url not in web_candidates
-        audit_label = f"[underline]{web_url}[/underline]" + (" [dim](Discovered Endpoint)[/dim]" if is_sub_endpoint else "")
+        audit_label = f"[underline]{web_url}[/underline]" + (
+            " [dim](Discovered Endpoint)[/dim]" if is_sub_endpoint else ""
+        )
         console.print(f"\n[bold cyan]⚡ Auditing Web Security Profile:[/bold cyan] {audit_label}")
         with console.status(
             "[cyan]Executing dynamic vulnerability probes (SQLi, NoSQLi, XSS, SSRF, IDOR, Race, OAuth)...[/cyan]"
@@ -412,7 +486,11 @@ def run_full_pipeline_command(
     if reachable_audits:
         primary_web = reachable_audits[0].target_url
 
-    if primary_web and any(a.status_code and a.status_code > 0 for a in report.web_audits if a.target_url == primary_web):
+    if primary_web and any(
+        a.status_code and a.status_code > 0
+        for a in report.web_audits
+        if a.target_url == primary_web
+    ):
         # 7. Execute Community Vulnerability Templates
         console.print(
             f"\n[bold cyan]🎯 Evaluating Security Audit Templates for {primary_web}...[/bold cyan]"
@@ -481,20 +559,22 @@ def run_full_pipeline_command(
             report.all_findings.extend(secret_web_findings)
             render_secrets_table(secret_report.findings)
 
-    # 10. Execute Cloud, Container & Identity Security Audit
+    # 10. Execute Cloud, Container, DevOps & Serverless Security Audit
     if cloud:
         console.print(
-            f"\n[bold cyan]☁️ Auditing Cloud Storage Buckets & Container Daemons for {target}...[/bold cyan]"
+            f"\n[bold cyan]☁️ Auditing Cloud Storage, Containers, DevOps & Serverless for {clean_host}...[/bold cyan]"
         )
         with console.status(
-            "[cyan]Probing candidate S3/GCS/Azure buckets, Docker/Kubelet daemons, and IMDS...[/cyan]"
+            "[cyan]Probing candidate S3/GCS/Azure buckets, Docker/Kubelet daemons, DevOps portals, and Serverless URLs...[/cyan]"
         ):
             cloud_auditor = AsyncCloudAuditor()
             cloud_report = asyncio.run(
                 cloud_auditor.audit(
-                    target=target,
+                    target=clean_host,
                     check_buckets=True,
                     check_containers=True,
+                    check_devops=True,
+                    check_serverless=True,
                     check_imds=True,
                 )
             )
@@ -503,17 +583,19 @@ def run_full_pipeline_command(
             render_cloud_summary_table(cloud_report)
             if cloud_report.public_buckets:
                 render_bucket_findings_table(cloud_report.public_buckets)
+            if cloud_report.all_findings:
+                render_cloud_findings_table(cloud_report.all_findings)
 
     # 11. Execute Advanced TLS/SSL & Cryptographic Audit
     if tls:
         console.print(
-            f"\n[bold cyan]🔒 Auditing TLS/SSL Cryptographic Posture for {target}...[/bold cyan]"
+            f"\n[bold cyan]🔒 Auditing TLS/SSL Cryptographic Posture for {clean_host}...[/bold cyan]"
         )
         with console.status(
             "[cyan]Probing protocol versions (TLS 1.0-1.3), cipher suites, and X.509 certificates...[/cyan]"
         ):
             tls_auditor = AsyncTlsAuditor()
-            tls_report = asyncio.run(tls_auditor.audit(target=target))
+            tls_report = asyncio.run(tls_auditor.audit(target=clean_host))
             tls_web_findings = [f.to_web_finding() for f in tls_report.findings]
             report.all_findings.extend(tls_web_findings)
             render_tls_audit_summary_table(tls_report)
@@ -522,9 +604,14 @@ def run_full_pipeline_command(
             if tls_report.certificate:
                 render_tls_certificate_table(tls_report.certificate)
 
-    # 12. Correlate Multi-Stage Exploit Chains
+    # 12. Correlate Multi-Stage Exploit Chains & Attack Graph
     chains = VulnerabilityChainingEngine.correlate_findings(report.all_findings, report=report)
     report.vulnerability_chains = chains
+
+    try:
+        report.surface_graph = AttackGraphBuilder.build_graph(report)
+    except Exception:
+        pass
 
     # 13. Summarize and render findings
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
@@ -533,7 +620,23 @@ def run_full_pipeline_command(
     render_findings_table(report.all_findings)
     print_final_summary(report)
 
-    # 14. Generate Multi-Tier Reports
+    # 14. Autonomous Remediation & Patch Synthesis
+    if remediate and report.all_findings:
+        console.print(
+            f"\n[bold cyan]🛠️ Synthesizing Autonomous Remediation Patches & Ansible Playbook for {clean_host}...[/bold cyan]"
+        )
+        clean_target = re.sub(r"[^a-zA-Z0-9_\.-]", "_", clean_host).strip("._") or "target"
+        rem_dir = f"./remediations_{clean_target}"
+        remediation_bundle = AutonomousRemediationEngine.synthesize_patches(
+            findings=report.all_findings,
+            target=clean_host,
+            output_dir=rem_dir,
+        )
+        report.remediation_bundle = remediation_bundle
+        report.remediation_patches = remediation_bundle.patches
+        render_remediation_bundle_table(remediation_bundle, output_dir=rem_dir)
+
+    # 15. Generate Multi-Tier Reports
     if output_html:
         path = export_html_report(report, output_html)
         console.print(

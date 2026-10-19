@@ -50,7 +50,9 @@ async def test_audit_nosqli_error_based_detected():
         resp = MagicMock(spec=httpx.Response)
         if "user%5B%24ne%5D=" in url or "user[$ne]=" in url or "%24ne" in url or "$ne" in url:
             resp.status_code = 500
-            resp.text = '{"error": "MongoError: CastError: Cast to ObjectId failed for value \'dummy\'"}'
+            resp.text = (
+                '{"error": "MongoError: CastError: Cast to ObjectId failed for value \'dummy\'"}'
+            )
         else:
             resp.status_code = 200
             resp.text = '{"status": "ok", "user": "alice"}'

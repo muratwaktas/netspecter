@@ -75,15 +75,21 @@ def start_proxy(
 
     if strip_security_headers:
         engine.tamper.preset_strip_security_headers()
-        console.print("[dim yellow]Tamper preset active:[/dim yellow] Stripping HSTS, CSP, and X-Frame-Options")
+        console.print(
+            "[dim yellow]Tamper preset active:[/dim yellow] Stripping HSTS, CSP, and X-Frame-Options"
+        )
 
     if spoof_ip:
         engine.tamper.preset_spoof_client_ip(spoof_ip)
-        console.print(f"[dim yellow]Tamper preset active:[/dim yellow] Spoofing client IP to {spoof_ip}")
+        console.print(
+            f"[dim yellow]Tamper preset active:[/dim yellow] Spoofing client IP to {spoof_ip}"
+        )
 
     if intercept:
         engine.tamper.enable_manual_intercept(True)
-        console.print("[bold red]Manual Interceptor active:[/bold red] In-flight requests will be paused")
+        console.print(
+            "[bold red]Manual Interceptor active:[/bold red] In-flight requests will be paused"
+        )
 
     render_proxy_session(
         host=host,
@@ -92,7 +98,9 @@ def start_proxy(
         stats=engine.get_stats(),
     )
 
-    console.print("\n[bold green]Proxy is running! Configure your browser or OS proxy to:[/bold green]")
+    console.print(
+        "\n[bold green]Proxy is running! Configure your browser or OS proxy to:[/bold green]"
+    )
     console.print(f"  HTTP/HTTPS Proxy: [bold cyan]{host}:{port}[/bold cyan]")
     console.print(f"  Trust CA Cert:    [bold cyan]{engine.ca.ca_cert_path}[/bold cyan]")
     console.print("\n[dim]Press Ctrl+C to terminate proxy server...[/dim]\n")
@@ -146,9 +154,13 @@ def export_ca(
 
     if output:
         output.write_text(cert_pem, encoding="ascii")
-        console.print(f"[bold green]Root CA Certificate saved to:[/bold green] [cyan]{output.resolve()}[/cyan]")
+        console.print(
+            f"[bold green]Root CA Certificate saved to:[/bold green] [cyan]{output.resolve()}[/cyan]"
+        )
     else:
-        console.print(f"[bold green]Root CA Certificate Path:[/bold green] [cyan]{engine.ca.ca_cert_path}[/cyan]\n")
+        console.print(
+            f"[bold green]Root CA Certificate Path:[/bold green] [cyan]{engine.ca.ca_cert_path}[/cyan]\n"
+        )
         console.print(cert_pem)
 
 
@@ -185,8 +197,12 @@ def repeat_request_cmd(
             body=data.encode("utf-8") if data else None,
         )
         status_style = "green" if resp.status_code < 400 else "red"
-        console.print(f"\n[bold {status_style}]HTTP/1.1 {resp.status_code} {resp.reason}[/bold {status_style}]")
-        console.print(f"[dim]Duration: {resp.duration_ms:.1f}ms | Response Size: {len(resp.body)} bytes[/dim]\n")
+        console.print(
+            f"\n[bold {status_style}]HTTP/1.1 {resp.status_code} {resp.reason}[/bold {status_style}]"
+        )
+        console.print(
+            f"[dim]Duration: {resp.duration_ms:.1f}ms | Response Size: {len(resp.body)} bytes[/dim]\n"
+        )
 
         for k, v in resp.headers.items():
             console.print(f"[bold cyan]{k}:[/bold cyan] {v}")

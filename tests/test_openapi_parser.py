@@ -185,4 +185,3 @@ def test_openapi_security_schemes_extraction() -> None:
     assert schemes["bearerAuth"]["scheme"] == "bearer"
     assert "apiKeyAuth" in schemes
     assert schemes["apiKeyAuth"]["name"] == "X-API-KEY"
-

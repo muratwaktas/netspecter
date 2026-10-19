@@ -1,6 +1,7 @@
 """
 NetSpecter CLI Command: scan.
-Performs high-performance asynchronous port scanning and service banner grabbing.
+Performs high-performance asynchronous port scanning, service banner grabbing,
+UDP perimeter discovery, and CIDR subnet sweeps.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from rich.progress import (
     MofNCompleteColumn,
     Progress,
     SpinnerColumn,
+    TaskID,
     TextColumn,
     TimeElapsedColumn,
 )
@@ -25,19 +27,24 @@ from netspecter.cli.ui import (
     print_banner,
     print_final_summary,
     print_target_header,
+    render_discovered_hosts_table,
     render_findings_table,
     render_ports_table,
 )
-from netspecter.core.models import HostFinding, NetSpecterReport
+from netspecter.core.models import NetSpecterReport
 from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
-from netspecter.scanner.port_scanner import parse_port_range, scan_host_ports
+from netspecter.scanner.port_scanner import parse_port_range, scan_host_comprehensive
 from netspecter.scanner.probes.vuln_correlator import correlate_service_cves
+from netspecter.scanner.subnet_sweeper import sweep_subnet
 
 
 def run_scan_command(
     target: Annotated[
-        str, typer.Argument(help="Target IP or hostname (e.g. 192.168.1.1, scanme.nmap.org)")
+        str,
+        typer.Argument(
+            help="Target IP, hostname, or CIDR (e.g. 192.168.1.1, scanme.nmap.org, 192.168.1.0/24)"
+        ),
     ],
     ports: Annotated[
         str, typer.Option("--ports", "-p", help="Port range: 'top20', 'top100', '80,443', '1-1024'")
@@ -52,8 +59,21 @@ def run_scan_command(
         bool, typer.Option("--no-banner", help="Disable service banner grabbing")
     ] = False,
     deep_probe: Annotated[
-        bool, typer.Option("--deep-probe/--no-deep-probe", help="Perform deep protocol handshake and CVE correlation")
+        bool,
+        typer.Option(
+            "--deep-probe/--no-deep-probe",
+            help="Perform deep protocol handshake and CVE correlation",
+        ),
     ] = True,
+    udp: Annotated[
+        bool, typer.Option("--udp", "-u", help="Enable UDP port and service probing")
+    ] = False,
+    udp_ports: Annotated[
+        str, typer.Option("--udp-ports", help="UDP port specification (e.g. '53,123,161,11211')")
+    ] = "53,123,137,161,500,1194,1900,5353,11211",
+    sweep_only: Annotated[
+        bool, typer.Option("--sweep-only", help="Perform active host discovery sweep only")
+    ] = False,
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save HTML report")
     ] = None,
@@ -61,26 +81,23 @@ def run_scan_command(
         str | None, typer.Option("--json", help="Path to save JSON report")
     ] = None,
 ) -> None:
-    """Scans TCP ports on a target host and extracts service banners and protocol fingerprints."""
+    """Scans TCP/UDP ports and sweeps subnets with service fingerprinting and CVE correlation."""
     print_banner()
-    print_target_header(target, f"Port Scanner [{ports}]")
+    mode_label = "Subnet Sweeper" if sweep_only else f"Port Scanner [{ports}]"
+    if udp and not sweep_only:
+        mode_label += " + UDP"
+    print_target_header(target, mode_label)
 
     start_time = time.perf_counter()
     report = NetSpecterReport(target=target, scan_type="port_scan")
 
-    # Resolve target to IP if hostname
-    try:
-        target_ip = socket.gethostbyname(target)
-    except Exception as e:
-        console.print(f"[bold red]✘ Target resolution failed for '{target}': {e}[/bold red]")
-        raise typer.Exit(code=1) from e
+    # Check if target is a CIDR network or IP range
+    is_network_spec = any(char in target for char in ("/", "-")) or ("," in target)
 
-    port_list = parse_port_range(ports)
-    console.print(
-        f"[dim]Initiating scan against [bold cyan]{target_ip}[/bold cyan] ({len(port_list)} ports requested)...[/dim]\n"
-    )
-
-    async def _scan() -> HostFinding:
+    if is_network_spec or sweep_only:
+        console.print(
+            f"[dim]Initiating active subnet host discovery against [bold cyan]{target}[/bold cyan]...[/dim]\n"
+        )
         with Progress(
             SpinnerColumn(spinner_name="dots"),
             TextColumn("[bold cyan]{task.description}"),
@@ -89,41 +106,101 @@ def run_scan_command(
             TimeElapsedColumn(),
             console=console,
         ) as progress:
-            task = progress.add_task("Probing ports...", total=len(port_list))
+            task = progress.add_task("Sweeping subnet hosts...", total=100)
 
-            def _on_progress(completed: int, total: int) -> None:
-                progress.update(task, completed=completed)
+            def _sweep_progress(completed: int, total: int) -> None:
+                progress.update(task, total=total, completed=completed)
 
-            return await scan_host_ports(
-                ip=target_ip,
-                ports=port_list,
-                concurrency=concurrency,
-                timeout=timeout,
-                grab_banner=not no_banner,
-                deep_probe=deep_probe,
-                progress_callback=_on_progress,
+            alive_hosts = asyncio.run(
+                sweep_subnet(
+                    target,
+                    timeout=timeout,
+                    concurrency=min(concurrency, 150),
+                    progress_callback=_sweep_progress,
+                )
             )
 
-    host_finding: HostFinding = asyncio.run(_scan())
+        render_discovered_hosts_table(alive_hosts)
 
-    host_finding.hostname = target if target != target_ip else None
-    report.hosts = [host_finding]
-    for p in host_finding.open_ports:
-        if p.service and p.service.cves:
-            _, srv_findings = correlate_service_cves(
-                service_name=p.service.name,
-                product=p.service.product,
-                version=p.service.version,
-                target_ip=target_ip,
-                port=p.port,
-                metadata=p.service.metadata,
+        if sweep_only or not alive_hosts:
+            report.hosts = alive_hosts
+            report.duration_seconds = round(time.perf_counter() - start_time, 2)
+            report.calculate_summary()
+            print_final_summary(report)
+            return
+
+        # Use discovered active host IPs as scan targets
+        targets_to_scan = [h.ip for h in alive_hosts]
+    else:
+        # Resolve single host
+        try:
+            target_ip = socket.gethostbyname(target)
+            targets_to_scan = [target_ip]
+        except Exception as e:
+            console.print(f"[bold red]✘ Target resolution failed for '{target}': {e}[/bold red]")
+            raise typer.Exit(code=1) from e
+
+    port_list = parse_port_range(ports)
+    parsed_udp_ports = parse_port_range(udp_ports) if udp else []
+
+    console.print(
+        f"[dim]Scanning [bold cyan]{len(targets_to_scan)}[/bold cyan] host(s) "
+        f"({len(port_list)} TCP ports"
+        f"{f', {len(parsed_udp_ports)} UDP ports' if udp else ''})...[/dim]\n"
+    )
+
+    for host_ip in targets_to_scan:
+        with Progress(
+            SpinnerColumn(spinner_name="dots"),
+            TextColumn(f"[bold cyan]Scanning {host_ip}..."),
+            BarColumn(bar_width=40),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            console=console,
+        ) as progress:
+            task = progress.add_task(f"Probing {host_ip}...", total=len(port_list))
+
+            def _on_progress(completed: int, total: int, task_id: TaskID = task) -> None:
+                progress.update(task_id, completed=completed)
+
+            host_finding, extra_findings = asyncio.run(
+                scan_host_comprehensive(
+                    ip=host_ip,
+                    tcp_ports=port_list,
+                    udp_ports=parsed_udp_ports,
+                    scan_udp=udp,
+                    concurrency=concurrency,
+                    timeout=timeout,
+                    grab_banner=not no_banner,
+                    deep_probe=deep_probe,
+                    progress_callback=_on_progress,
+                )
             )
-            report.all_findings.extend(srv_findings)
+
+        host_finding.hostname = target if target != host_ip and not is_network_spec else None
+        report.hosts.append(host_finding)
+        report.all_findings.extend(extra_findings)
+
+        # Correlate CVEs for discovered services
+        for p in host_finding.open_ports:
+            if p.service:
+                matched_cves, srv_findings = correlate_service_cves(
+                    service_name=p.service.name,
+                    product=p.service.product,
+                    version=p.service.version,
+                    target_ip=host_ip,
+                    port=p.port,
+                    metadata=p.service.metadata,
+                    include_catalog=True,
+                )
+                if matched_cves and not p.service.cves:
+                    p.service.cves = matched_cves
+                report.all_findings.extend(srv_findings)
+
+        render_ports_table(host_finding)
 
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
-
-    render_ports_table(host_finding)
 
     if report.all_findings:
         render_findings_table(report.all_findings)

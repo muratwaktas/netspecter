@@ -19,7 +19,10 @@ from fastapi.staticfiles import StaticFiles
 from netspecter.autonomous.attack_simulator import AttackSimulator
 from netspecter.core.models import NetSpecterReport
 from netspecter.dashboard.ad_routes import ad_router
+from netspecter.dashboard.attack_routes import attack_router
+from netspecter.dashboard.bas_routes import bas_router
 from netspecter.dashboard.c2_routes import c2_router
+from netspecter.dashboard.cve_routes import cve_router
 from netspecter.dashboard.intruder_routes import intruder_router
 from netspecter.dashboard.manager import scan_manager
 from netspecter.dashboard.models import (
@@ -30,8 +33,10 @@ from netspecter.dashboard.models import (
 )
 from netspecter.dashboard.payload_routes import payload_router
 from netspecter.dashboard.proxy_routes import proxy_router
+from netspecter.dashboard.remediation_routes import remediation_router
 from netspecter.dashboard.standards_routes import standards_router
 from netspecter.dashboard.storage import scan_storage
+from netspecter.dashboard.surface_routes import surface_router
 from netspecter.exploit.attack_graph import AttackGraph
 from netspecter.reporting.executive import (
     generate_executive_report,
@@ -52,6 +57,7 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
     if storage_dir:
         scan_storage.storage_dir = Path(storage_dir)
         scan_storage.storage_dir.mkdir(parents=True, exist_ok=True)
+        scan_storage.clear()
 
     app = FastAPI(
         title="NetSpecter Security Dashboard",
@@ -75,6 +81,11 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
     app.include_router(c2_router)
     app.include_router(payload_router)
     app.include_router(standards_router)
+    app.include_router(cve_router)
+    app.include_router(attack_router)
+    app.include_router(bas_router)
+    app.include_router(remediation_router)
+    app.include_router(surface_router)
 
     # -------------------------------------------------------------------------
     # REST API Endpoints
@@ -134,12 +145,16 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
         """Fetch dynamic multi-hop attack graph, choke points, and simulation metrics."""
         detail = await scan_storage.get_scan(scan_id)
         if not detail or not detail.report_data:
-            raise HTTPException(status_code=404, detail="Scan not found or has no completed report data")
+            raise HTTPException(
+                status_code=404, detail="Scan not found or has no completed report data"
+            )
 
         try:
             report = NetSpecterReport.model_validate(detail.report_data)
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Failed to reconstitute report: {exc}") from exc
+            raise HTTPException(
+                status_code=500, detail=f"Failed to reconstitute report: {exc}"
+            ) from exc
 
         graph = AttackGraph.compile_from_report(report)
         sim_report = AttackSimulator.run_simulation(graph, target=report.target)
@@ -156,7 +171,9 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
         """Halt execution of an active audit task."""
         success = await scan_manager.cancel_scan(scan_id)
         if not success:
-            raise HTTPException(status_code=400, detail=f"Scan '{scan_id}' is not running or already completed")
+            raise HTTPException(
+                status_code=400, detail=f"Scan '{scan_id}' is not running or already completed"
+            )
         return {"scan_id": scan_id, "status": "CANCELLED"}
 
     @app.delete("/api/scans/{scan_id}")
@@ -172,45 +189,59 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
         """Export completed audit report as standalone HTML, JSON, or SARIF."""
         detail = await scan_storage.get_scan(scan_id)
         if not detail or not detail.report_data:
-            raise HTTPException(status_code=404, detail="Scan not found or has no completed report data to export")
+            raise HTTPException(
+                status_code=404, detail="Scan not found or has no completed report data to export"
+            )
 
         try:
             report = NetSpecterReport.model_validate(detail.report_data)
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Failed to reconstitute report: {exc}") from exc
+            raise HTTPException(
+                status_code=500, detail=f"Failed to reconstitute report: {exc}"
+            ) from exc
 
         fmt = format_type.lower()
         if fmt == "html":
             html_content = generate_html_report(report)
             return HTMLResponse(
                 content=html_content,
-                headers={"Content-Disposition": f'attachment; filename="netspecter-report-{scan_id}.html"'},
+                headers={
+                    "Content-Disposition": f'attachment; filename="netspecter-report-{scan_id}.html"'
+                },
             )
         elif fmt == "json":
             json_str = generate_json_report(report)
             return Response(
                 content=json_str,
                 media_type="application/json",
-                headers={"Content-Disposition": f'attachment; filename="netspecter-report-{scan_id}.json"'},
+                headers={
+                    "Content-Disposition": f'attachment; filename="netspecter-report-{scan_id}.json"'
+                },
             )
         elif fmt == "sarif":
             sarif_str = generate_sarif_report(report)
             return Response(
                 content=sarif_str,
                 media_type="application/sarif+json",
-                headers={"Content-Disposition": f'attachment; filename="netspecter-report-{scan_id}.sarif"'},
+                headers={
+                    "Content-Disposition": f'attachment; filename="netspecter-report-{scan_id}.sarif"'
+                },
             )
         elif fmt in ("executive", "executive-html"):
             html_content = generate_executive_report(report)
             return HTMLResponse(
                 content=html_content,
-                headers={"Content-Disposition": f'attachment; filename="netspecter-executive-report-{scan_id}.html"'},
+                headers={
+                    "Content-Disposition": f'attachment; filename="netspecter-executive-report-{scan_id}.html"'
+                },
             )
         elif fmt in ("executive-json", "summary-json"):
             sum_data = generate_executive_summary_dict(report)
             return JSONResponse(
                 content=sum_data,
-                headers={"Content-Disposition": f'attachment; filename="netspecter-executive-summary-{scan_id}.json"'},
+                headers={
+                    "Content-Disposition": f'attachment; filename="netspecter-executive-summary-{scan_id}.json"'
+                },
             )
         else:
             raise HTTPException(
@@ -251,19 +282,23 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
         scan = await scan_storage.get_scan(scan_id)
         if scan:
             for log in scan.logs:
-                await websocket.send_json({
+                await websocket.send_json(
+                    {
+                        "scan_id": scan_id,
+                        "event": "log",
+                        "data": log.model_dump(mode="json"),
+                    }
+                )
+            await websocket.send_json(
+                {
                     "scan_id": scan_id,
-                    "event": "log",
-                    "data": log.model_dump(mode="json"),
-                })
-            await websocket.send_json({
-                "scan_id": scan_id,
-                "event": "progress",
-                "data": {
-                    "progress_percent": scan.summary.progress_percent,
-                    "phase": scan.summary.current_phase,
-                },
-            })
+                    "event": "progress",
+                    "data": {
+                        "progress_percent": scan.summary.progress_percent,
+                        "phase": scan.summary.current_phase,
+                    },
+                }
+            )
 
         try:
             while True:

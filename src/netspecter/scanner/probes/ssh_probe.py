@@ -93,7 +93,12 @@ class SshProbe(BaseProbe):
             os_family = "Linux (Ubuntu)"
         elif "debian" in combined_text:
             os_family = "Linux (Debian)"
-        elif "centos" in combined_text or "rhel" in combined_text or "el7" in combined_text or "el8" in combined_text:
+        elif (
+            "centos" in combined_text
+            or "rhel" in combined_text
+            or "el7" in combined_text
+            or "el8" in combined_text
+        ):
             os_family = "Linux (RHEL/CentOS)"
         elif "freebsd" in combined_text:
             os_family = "FreeBSD"

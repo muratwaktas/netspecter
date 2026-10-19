@@ -98,7 +98,9 @@ def run_intruder_command(
     ] = 0,
     filter_status: Annotated[
         list[int] | None,
-        typer.Option("--filter-status", "-fs", help="Filter out responses matching these HTTP status codes"),
+        typer.Option(
+            "--filter-status", "-fs", help="Filter out responses matching these HTTP status codes"
+        ),
     ] = None,
     anomalies_only: Annotated[
         bool,
@@ -106,7 +108,9 @@ def run_intruder_command(
     ] = False,
     extract_regex: Annotated[
         list[str] | None,
-        typer.Option("--extract", "-e", help="Regular expression(s) to extract from response bodies"),
+        typer.Option(
+            "--extract", "-e", help="Regular expression(s) to extract from response bodies"
+        ),
     ] = None,
     output: Annotated[
         Path | None,
@@ -120,10 +124,14 @@ def run_intruder_command(
     target_path = Path(target)
     if target_path.is_file():
         template_raw = target_path.read_text(encoding="utf-8")
-        console.print(f"[bold cyan]📄 Loaded raw request template from: [bold white]{target_path.resolve()}[/bold white][/bold cyan]")
+        console.print(
+            f"[bold cyan]📄 Loaded raw request template from: [bold white]{target_path.resolve()}[/bold white][/bold cyan]"
+        )
     else:
         template_raw = target
-        console.print(f"[bold cyan]🎯 Target Request Template: [bold white]{target}[/bold white][/bold cyan]")
+        console.print(
+            f"[bold cyan]🎯 Target Request Template: [bold white]{target}[/bold white][/bold cyan]"
+        )
 
     # Resolve attack mode enum
     try:
@@ -227,7 +235,15 @@ def run_intruder_command(
             continue
 
         displayed_count += 1
-        status_color = "bold green" if r.status_code == 200 else ("bold yellow" if r.status_code in (301, 302) else ("bold red" if r.status_code >= 500 else "dim white"))
+        status_color = (
+            "bold green"
+            if r.status_code == 200
+            else (
+                "bold yellow"
+                if r.status_code in (301, 302)
+                else ("bold red" if r.status_code >= 500 else "dim white")
+            )
+        )
         anomaly_marker = "[bold red]★ ANOMALY[/bold red]" if r.is_anomaly else ""
 
         notes = list(r.anomaly_reasons)
@@ -257,7 +273,13 @@ def run_intruder_command(
         f"[bold white]Baseline:[/bold white] [green]{engine.summary.baseline_status} ({engine.summary.baseline_length} B, {engine.summary.baseline_time_ms} ms)[/green] | "
         f"[bold white]Throughput:[/bold white] [yellow]{engine.summary.requests_per_second} req/s[/yellow]"
     )
-    console.print(Panel(summary_text, title="[bold green]Intruder Session Summary[/bold green]", border_style="green"))
+    console.print(
+        Panel(
+            summary_text,
+            title="[bold green]Intruder Session Summary[/bold green]",
+            border_style="green",
+        )
+    )
 
     # Export if requested
     if output:
@@ -266,4 +288,6 @@ def run_intruder_command(
             output.write_text(engine.export_csv(), encoding="utf-8")
         else:
             output.write_text(engine.export_json(), encoding="utf-8")
-        console.print(f"[bold green]✔ Results successfully saved to: [cyan]{output.resolve()}[/cyan][/bold green]")
+        console.print(
+            f"[bold green]✔ Results successfully saved to: [cyan]{output.resolve()}[/cyan][/bold green]"
+        )

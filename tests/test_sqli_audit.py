@@ -49,7 +49,7 @@ async def test_audit_error_based_sqli_postgres() -> None:
         if "'" in url_str:
             return httpx.Response(
                 500,
-                text="Internal error: org.postgresql.util.PSQLException: ERROR: syntax error at or near \"'\"",
+                text='Internal error: org.postgresql.util.PSQLException: ERROR: syntax error at or near "\'"',
             )
         return httpx.Response(200, text="Data records: 42")
 
@@ -70,12 +70,16 @@ async def test_audit_boolean_blind_sqli_differential() -> None:
         url_str = unquote_plus(str(request.url))
         if "' AND '1'='1" in url_str:
             # TRUE condition matches baseline
-            return httpx.Response(200, text="<html><body>Welcome User Alice, Account Balance: $10,000</body></html>")
+            return httpx.Response(
+                200, text="<html><body>Welcome User Alice, Account Balance: $10,000</body></html>"
+            )
         elif "' AND '1'='2" in url_str:
             # FALSE condition alters response completely
             return httpx.Response(200, text="<html><body>User Not Found</body></html>")
         # Baseline
-        return httpx.Response(200, text="<html><body>Welcome User Alice, Account Balance: $10,000</body></html>")
+        return httpx.Response(
+            200, text="<html><body>Welcome User Alice, Account Balance: $10,000</body></html>"
+        )
 
     transport = httpx.MockTransport(_handler)
     async with httpx.AsyncClient(transport=transport) as client:
@@ -105,9 +109,12 @@ async def test_audit_numeric_arithmetic_sqli() -> None:
 
     async def _handler(request: httpx.Request) -> httpx.Response:
         from urllib.parse import unquote_plus
+
         url_str = unquote_plus(str(request.url))
         if "id=10-0" in url_str:
-            return httpx.Response(200, text="Item 10: Special Item Full Details with rich description")
+            return httpx.Response(
+                200, text="Item 10: Special Item Full Details with rich description"
+            )
         elif "id=10-1" in url_str:
             return httpx.Response(200, text="Item 9: Short")
         return httpx.Response(200, text="Item 10: Special Item Full Details with rich description")

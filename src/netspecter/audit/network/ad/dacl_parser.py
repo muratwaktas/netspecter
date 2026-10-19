@@ -167,7 +167,10 @@ class DaclParser:
         sid_offset = 8
 
         # ACCESS_ALLOWED_OBJECT_ACE (0x05) or ACCESS_DENIED_OBJECT_ACE (0x06)
-        if ace_type_byte in (AceType.ACCESS_ALLOWED_OBJECT.value, AceType.ACCESS_DENIED_OBJECT.value):
+        if ace_type_byte in (
+            AceType.ACCESS_ALLOWED_OBJECT.value,
+            AceType.ACCESS_DENIED_OBJECT.value,
+        ):
             if len(ace_data) < 12:
                 return None
             flags = struct.unpack("<I", ace_data[8:12])[0]

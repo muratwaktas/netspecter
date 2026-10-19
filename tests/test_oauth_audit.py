@@ -106,7 +106,9 @@ async def test_audit_oauth_endpoint_missing_state_csrf():
         target_url="https://target.corp/oauth/authorize?client_id=web_app",
     )
 
-    state_findings = [f for f in findings if "state" in f.title.lower() or "csrf" in f.title.lower()]
+    state_findings = [
+        f for f in findings if "state" in f.title.lower() or "csrf" in f.title.lower()
+    ]
     assert len(state_findings) == 1
     f = state_findings[0]
     assert f.severity == RiskSeverity.HIGH
@@ -127,7 +129,9 @@ async def test_audit_oauth_endpoint_redirect_uri_bypass():
         elif "attacker-domain.corp" in url:
             # Accepts untrusted redirect_uri
             resp.status_code = 302
-            resp.headers = {"location": "https://target.corp.attacker-domain.corp/callback?code=spl_code"}
+            resp.headers = {
+                "location": "https://target.corp.attacker-domain.corp/callback?code=spl_code"
+            }
             resp.text = "Redirecting..."
         elif "state=" not in url:
             # Rejects missing state properly
@@ -170,7 +174,9 @@ def test_oauth_chain_17_correlation():
     )
 
     chains = VulnerabilityChainingEngine.correlate_findings([oauth_finding])
-    chain_17_list = [c for c in chains if "oauth" in c.chain_id or "Single-Sign-On Account Takeover" in c.title]
+    chain_17_list = [
+        c for c in chains if "oauth" in c.chain_id or "Single-Sign-On Account Takeover" in c.title
+    ]
 
     assert len(chain_17_list) == 1
     chain = chain_17_list[0]

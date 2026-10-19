@@ -355,7 +355,9 @@ def test_api_security_auditor_rules() -> None:
     # 3. API3:2023 - Mass Assignment (BOPLA) on /users/{userId} PUT
     assert any("API3:2023" in tag for tag in finding_tags)
     mass_assign = next(f for f in report.findings if "API3:2023" in (f.owasp_tag or ""))
-    assert mass_assign.evidence is not None and ("role" in mass_assign.evidence or "is_admin" in mass_assign.evidence)
+    assert mass_assign.evidence is not None and (
+        "role" in mass_assign.evidence or "is_admin" in mass_assign.evidence
+    )
 
     # 4. API4:2023 - Missing pagination on collection /accounts
     assert any("API4:2023" in tag for tag in finding_tags)

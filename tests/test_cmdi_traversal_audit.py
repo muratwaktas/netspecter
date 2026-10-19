@@ -79,6 +79,7 @@ async def test_audit_path_traversal_safe() -> None:
 async def test_audit_cmdi_arithmetic_eval() -> None:
     async def _handler(request: httpx.Request) -> httpx.Response:
         from urllib.parse import unquote_plus
+
         url_str = unquote_plus(str(request.url))
         if "$((731+429))" in url_str:
             return httpx.Response(200, text="Result: 1160 calculated")
@@ -95,6 +96,7 @@ async def test_audit_cmdi_arithmetic_eval() -> None:
 async def test_audit_php_filter_lfi() -> None:
     async def _handler(request: httpx.Request) -> httpx.Response:
         from urllib.parse import unquote_plus
+
         url_str = unquote_plus(str(request.url))
         if "php://filter" in url_str:
             # Return base64 encoded <?php

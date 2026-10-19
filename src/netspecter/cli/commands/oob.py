@@ -94,7 +94,9 @@ def listen_oob_callbacks(
         session = await engine.start()
         render_oob_session(session)
 
-        console.print("\n[bold yellow]📡 Listening for incoming callbacks... Press Ctrl+C to stop.[/bold yellow]")
+        console.print(
+            "\n[bold yellow]📡 Listening for incoming callbacks... Press Ctrl+C to stop.[/bold yellow]"
+        )
 
         start = time.monotonic()
         try:

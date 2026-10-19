@@ -54,7 +54,9 @@ async def test_audit_race_condition_limit_overrun_detected():
     def side_effect(*args, **kwargs):
         resp = MagicMock(spec=httpx.Response)
         resp.status_code = 200
-        resp.text = '{"status": "success", "message": "Gift card redeemed. Added 50 credits to balance."}'
+        resp.text = (
+            '{"status": "success", "message": "Gift card redeemed. Added 50 credits to balance."}'
+        )
         return resp
 
     mock_client.request = AsyncMock(side_effect=side_effect)
@@ -158,7 +160,11 @@ def test_race_condition_chain_16_correlation():
     )
 
     chains = VulnerabilityChainingEngine.correlate_findings([race_finding])
-    chain_16_list = [c for c in chains if "toctou" in c.chain_id or "Single-Use Voucher Multiplication" in c.title]
+    chain_16_list = [
+        c
+        for c in chains
+        if "toctou" in c.chain_id or "Single-Use Voucher Multiplication" in c.title
+    ]
 
     assert len(chain_16_list) == 1
     chain = chain_16_list[0]

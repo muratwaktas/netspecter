@@ -46,7 +46,9 @@ async def test_graphql_introspection_enabled() -> None:
 
     transport = httpx.MockTransport(handler)
     async with httpx.AsyncClient(transport=transport) as client:
-        findings = await audit_graphql_endpoint(client, "https://api.target.com", custom_path="/graphql")
+        findings = await audit_graphql_endpoint(
+            client, "https://api.target.com", custom_path="/graphql"
+        )
 
     assert len(findings) >= 1
     intro_findings = [f for f in findings if "Introspection" in f.title]
@@ -61,9 +63,13 @@ async def test_graphql_batching_and_suggestions() -> None:
         content = request.content.decode("utf-8")
         if content.startswith("["):
             # Array batching
-            return httpx.Response(200, json=[{"data": {"__typename": "Query"}}, {"data": {"__typename": "Query"}}])
+            return httpx.Response(
+                200, json=[{"data": {"__typename": "Query"}}, {"data": {"__typename": "Query"}}]
+            )
         elif "__netspecterCanary" in content:
-            return httpx.Response(400, text='Cannot query field "__netspecterCanary". Did you mean "userProfile"?')
+            return httpx.Response(
+                400, text='Cannot query field "__netspecterCanary". Did you mean "userProfile"?'
+            )
         elif "__typename" in content:
             return httpx.Response(200, json={"data": {"__typename": "Query"}})
 
@@ -71,7 +77,9 @@ async def test_graphql_batching_and_suggestions() -> None:
 
     transport = httpx.MockTransport(handler)
     async with httpx.AsyncClient(transport=transport) as client:
-        findings = await audit_graphql_endpoint(client, "https://api.target.com", custom_path="/graphql")
+        findings = await audit_graphql_endpoint(
+            client, "https://api.target.com", custom_path="/graphql"
+        )
 
     assert any("Batching Allowed" in f.title for f in findings)
     assert any("Suggestion Leakage" in f.title for f in findings)

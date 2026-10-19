@@ -77,12 +77,14 @@ class CertificateAuthority:
             key_size=2048,
         )
 
-        subject = issuer = x509.Name([
-            x509.NameAttribute(NameOID.COMMON_NAME, self.ca_name),
-            x509.NameAttribute(NameOID.ORGANIZATION_NAME, self.org_name),
-            x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, "Security Auditing"),
-            x509.NameAttribute(NameOID.COUNTRY_NAME, "US"),
-        ])
+        subject = issuer = x509.Name(
+            [
+                x509.NameAttribute(NameOID.COMMON_NAME, self.ca_name),
+                x509.NameAttribute(NameOID.ORGANIZATION_NAME, self.org_name),
+                x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, "Security Auditing"),
+                x509.NameAttribute(NameOID.COUNTRY_NAME, "US"),
+            ]
+        )
 
         now = datetime.datetime.now(datetime.UTC)
         builder = (
@@ -157,17 +159,23 @@ class CertificateAuthority:
             key_size=2048,
         )
 
-        subject = x509.Name([
-            x509.NameAttribute(NameOID.COMMON_NAME, clean_host),
-            x509.NameAttribute(NameOID.ORGANIZATION_NAME, self.org_name),
-        ])
+        subject = x509.Name(
+            [
+                x509.NameAttribute(NameOID.COMMON_NAME, clean_host),
+                x509.NameAttribute(NameOID.ORGANIZATION_NAME, self.org_name),
+            ]
+        )
 
         now = datetime.datetime.now(datetime.UTC)
 
         # SAN extensions
         san_names: list[x509.GeneralName] = [x509.DNSName(clean_host)]
         # Add wildcard sibling if subdomains might be requested
-        if "." in clean_host and not clean_host.startswith("*.") and not clean_host.replace(".", "").isdigit():
+        if (
+            "." in clean_host
+            and not clean_host.startswith("*.")
+            and not clean_host.replace(".", "").isdigit()
+        ):
             parts = clean_host.split(".")
             if len(parts) >= 2:
                 wildcard = f"*.{'.'.join(parts[1:])}"
@@ -200,10 +208,12 @@ class CertificateAuthority:
                 critical=True,
             )
             .add_extension(
-                x509.ExtendedKeyUsage([
-                    ExtendedKeyUsageOID.SERVER_AUTH,
-                    ExtendedKeyUsageOID.CLIENT_AUTH,
-                ]),
+                x509.ExtendedKeyUsage(
+                    [
+                        ExtendedKeyUsageOID.SERVER_AUTH,
+                        ExtendedKeyUsageOID.CLIENT_AUTH,
+                    ]
+                ),
                 critical=False,
             )
             .add_extension(
@@ -235,8 +245,10 @@ class CertificateAuthority:
         )
 
         # Write to temporary files to load into standard ssl.SSLContext
-        with tempfile.NamedTemporaryFile("wb", delete=False, suffix=".crt") as cf, \
-             tempfile.NamedTemporaryFile("wb", delete=False, suffix=".key") as kf:
+        with (
+            tempfile.NamedTemporaryFile("wb", delete=False, suffix=".crt") as cf,
+            tempfile.NamedTemporaryFile("wb", delete=False, suffix=".key") as kf,
+        ):
             cf.write(cert_pem)
             cf.flush()
             kf.write(key_pem)

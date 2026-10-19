@@ -90,7 +90,11 @@ class ActiveDirectoryAuditor:
         weak_dacl_count = sum(
             len(edges)
             for edges in self.graph.edges_out.values()
-            if any(e.edge_type.value in ("GenericAll", "GenericWrite", "WriteDacl", "WriteOwner", "ForceChangePassword") for e in edges)
+            if any(
+                e.edge_type.value
+                in ("GenericAll", "GenericWrite", "WriteDacl", "WriteOwner", "ForceChangePassword")
+                for e in edges
+            )
         )
 
         return ADAnalysisReport(

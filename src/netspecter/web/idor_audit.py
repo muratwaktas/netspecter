@@ -57,7 +57,10 @@ UUID_PATH_PATTERN = re.compile(
 )
 
 SOFT_404_INDICATORS = [
-    re.compile(r"(?:not found|does not exist|item not found|no such record|record not found|invalid id)", re.IGNORECASE),
+    re.compile(
+        r"(?:not found|does not exist|item not found|no such record|record not found|invalid id)",
+        re.IGNORECASE,
+    ),
     re.compile(r"(?:error 404|page not found|access denied|unauthorized)", re.IGNORECASE),
 ]
 
@@ -211,10 +214,16 @@ async def audit_idor(
                 pass
 
         # Strategy C: HTTP Parameter Pollution (HPP) Array Bypass
-        hpp_url = f"{target_url}&{param_name}=0" if "?" in target_url else f"{target_url}?{param_name}=0"
+        hpp_url = (
+            f"{target_url}&{param_name}=0" if "?" in target_url else f"{target_url}?{param_name}=0"
+        )
         try:
             resp_hpp = await client.get(hpp_url)
-            if _looks_like_valid_data(resp_hpp) and resp_hpp.status_code == 200 and resp_hpp.text != baseline_text:
+            if (
+                _looks_like_valid_data(resp_hpp)
+                and resp_hpp.status_code == 200
+                and resp_hpp.text != baseline_text
+            ):
                 if not any(f.parameter == param_name for f in findings):
                     findings.append(
                         WebFinding(
@@ -238,7 +247,9 @@ async def audit_idor(
 
     # --- Phase 2: Path-Based IDOR Probing (/api/users/100 -> /api/users/101) ---
     path_num_match = NUMERIC_PATH_PATTERN.search(parsed.path)
-    if path_num_match and not any(f.category == "Broken Object Level Authorization" for f in findings):
+    if path_num_match and not any(
+        f.category == "Broken Object Level Authorization" for f in findings
+    ):
         orig_id_str = path_num_match.group("id")
         orig_num = int(orig_id_str)
         alt_ids = [str(orig_num + 1), str(max(0, orig_num - 1)), "1", "0"]
@@ -247,8 +258,21 @@ async def audit_idor(
             if alt_id == orig_id_str:
                 continue
 
-            mutated_path = parsed.path[:path_num_match.start("id")] + alt_id + parsed.path[path_num_match.end("id"):]
-            mutated_url = urlunparse((parsed.scheme, parsed.netloc, mutated_path, parsed.params, parsed.query, parsed.fragment))
+            mutated_path = (
+                parsed.path[: path_num_match.start("id")]
+                + alt_id
+                + parsed.path[path_num_match.end("id") :]
+            )
+            mutated_url = urlunparse(
+                (
+                    parsed.scheme,
+                    parsed.netloc,
+                    mutated_path,
+                    parsed.params,
+                    parsed.query,
+                    parsed.fragment,
+                )
+            )
 
             try:
                 resp_path = await client.get(mutated_url)

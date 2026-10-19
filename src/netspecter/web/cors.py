@@ -87,10 +87,15 @@ async def audit_cors(
 
         # Probe 3: Unanchored Regex Suffix Bypass (PayloadsAllTheThings)
         parsed_target = urlparse(target_url)
-        target_domain = parsed_target.netloc.split(":")[0] if parsed_target.netloc else "example.com"
+        target_domain = (
+            parsed_target.netloc.split(":")[0] if parsed_target.netloc else "example.com"
+        )
         suffix_origin = f"https://{target_domain}.untrusted-auditor.example"
         suffix_resp = await client.get(target_url, headers={"Origin": suffix_origin}, timeout=3.0)
-        if suffix_resp.headers.get("access-control-allow-origin") == suffix_origin and suffix_resp.headers.get("access-control-allow-credentials", "").lower() == "true":
+        if (
+            suffix_resp.headers.get("access-control-allow-origin") == suffix_origin
+            and suffix_resp.headers.get("access-control-allow-credentials", "").lower() == "true"
+        ):
             findings.append(
                 WebFinding(
                     category="CORS Misconfiguration",
@@ -117,7 +122,9 @@ async def audit_cors(
         }
         options_resp = await client.options(target_url, headers=options_headers, timeout=3.0)
         opts_allow_origin = options_resp.headers.get("access-control-allow-origin")
-        opts_allow_cred = options_resp.headers.get("access-control-allow-credentials", "").lower() == "true"
+        opts_allow_cred = (
+            options_resp.headers.get("access-control-allow-credentials", "").lower() == "true"
+        )
         if opts_allow_origin == attacker_origin and opts_allow_cred:
             findings.append(
                 WebFinding(

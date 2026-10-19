@@ -59,6 +59,20 @@ def audit_cloud_command(
             help="Probe Docker daemon (2375), Kubelet (10250/10255), K8s API (6443), and etcd (2379)",
         ),
     ] = True,
+    devops: Annotated[
+        bool,
+        typer.Option(
+            "--devops/--no-devops",
+            help="Probe exposed DevOps & CI/CD control planes (ArgoCD, Consul, Vault, Jenkins, Grafana, Spring Boot)",
+        ),
+    ] = True,
+    serverless: Annotated[
+        bool,
+        typer.Option(
+            "--serverless/--no-serverless",
+            help="Probe candidate AWS Lambda Function URLs, Cloud Run, and Azure Function endpoints",
+        ),
+    ] = True,
     imds: Annotated[
         bool,
         typer.Option(
@@ -109,6 +123,8 @@ def audit_cloud_command(
                 jwt_tokens=jwt,
                 check_buckets=buckets,
                 check_containers=containers,
+                check_devops=devops,
+                check_serverless=serverless,
                 check_imds=imds,
             )
         )

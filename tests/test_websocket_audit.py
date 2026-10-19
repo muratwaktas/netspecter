@@ -67,11 +67,13 @@ async def test_audit_websocket_cswsh_detected():
         resp = MagicMock(spec=httpx.Response)
         # Server accepts all origins without validation
         resp.status_code = 101
-        resp.headers = httpx.Headers({
-            "Connection": "Upgrade",
-            "Upgrade": "websocket",
-            "Sec-WebSocket-Accept": accept,
-        })
+        resp.headers = httpx.Headers(
+            {
+                "Connection": "Upgrade",
+                "Upgrade": "websocket",
+                "Sec-WebSocket-Accept": accept,
+            }
+        )
         return resp
 
     mock_client.get = AsyncMock(side_effect=side_effect)
@@ -82,7 +84,11 @@ async def test_audit_websocket_cswsh_detected():
         custom_paths=[""],
     )
 
-    cswsh_findings = [f for f in findings if "cswsh" in f.title.lower() or "cross-site websocket hijacking" in f.title.lower()]
+    cswsh_findings = [
+        f
+        for f in findings
+        if "cswsh" in f.title.lower() or "cross-site websocket hijacking" in f.title.lower()
+    ]
     assert len(cswsh_findings) == 1
     f = cswsh_findings[0]
     assert f.severity == RiskSeverity.HIGH
@@ -105,11 +111,13 @@ async def test_audit_websocket_origin_enforced_safe():
         resp = MagicMock(spec=httpx.Response)
         if origin == "https://target.corp" and version == "13":
             resp.status_code = 101
-            resp.headers = httpx.Headers({
-                "Connection": "Upgrade",
-                "Upgrade": "websocket",
-                "Sec-WebSocket-Accept": compute_websocket_accept(key),
-            })
+            resp.headers = httpx.Headers(
+                {
+                    "Connection": "Upgrade",
+                    "Upgrade": "websocket",
+                    "Sec-WebSocket-Accept": compute_websocket_accept(key),
+                }
+            )
         elif version != "13":
             resp.status_code = 426
             resp.headers = httpx.Headers({"Sec-WebSocket-Version": "13"})
@@ -145,11 +153,13 @@ async def test_audit_websocket_insecure_transport():
         resp = MagicMock(spec=httpx.Response)
         if origin == "http://public-target.corp":
             resp.status_code = 101
-            resp.headers = httpx.Headers({
-                "Connection": "Upgrade",
-                "Upgrade": "websocket",
-                "Sec-WebSocket-Accept": compute_websocket_accept(key),
-            })
+            resp.headers = httpx.Headers(
+                {
+                    "Connection": "Upgrade",
+                    "Upgrade": "websocket",
+                    "Sec-WebSocket-Accept": compute_websocket_accept(key),
+                }
+            )
         else:
             resp.status_code = 403
             resp.headers = httpx.Headers({})
@@ -163,7 +173,9 @@ async def test_audit_websocket_insecure_transport():
         custom_paths=[""],
     )
 
-    transport_findings = [f for f in findings if "insecure plaintext" in f.title.lower() or "ws://" in f.title.lower()]
+    transport_findings = [
+        f for f in findings if "insecure plaintext" in f.title.lower() or "ws://" in f.title.lower()
+    ]
     assert len(transport_findings) == 1
     tf = transport_findings[0]
     assert tf.severity == RiskSeverity.MEDIUM

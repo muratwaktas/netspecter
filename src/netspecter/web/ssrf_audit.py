@@ -121,7 +121,9 @@ SSRF_ACTIVE_PROBES: list[SsrfProbe] = [
     SsrfProbe(
         probe_url="http://100.100.100.200/latest/meta-data/",
         category="Cloud Metadata (Alibaba Cloud ECS)",
-        expected_pattern=re.compile(r"\b(instance-id|image-id|ram/security-credentials)\b", re.IGNORECASE),
+        expected_pattern=re.compile(
+            r"\b(instance-id|image-id|ram/security-credentials)\b", re.IGNORECASE
+        ),
     ),
     # 11. Oracle Cloud Infrastructure (OCI) Metadata
     SsrfProbe(
@@ -181,7 +183,9 @@ SSRF_ACTIVE_PROBES: list[SsrfProbe] = [
 # Patterns indicating internal connection attempts or network errors resulting from SSRF
 SSRF_NETWORK_ERROR_PATTERNS = [
     re.compile(r"Connection refused", re.IGNORECASE),
-    re.compile(r"Failed to connect to (169\.254\.169\.254|127\.0\.0\.1|localhost|metadata)", re.IGNORECASE),
+    re.compile(
+        r"Failed to connect to (169\.254\.169\.254|127\.0\.0\.1|localhost|metadata)", re.IGNORECASE
+    ),
     re.compile(r"Network is unreachable", re.IGNORECASE),
     re.compile(r"No route to host", re.IGNORECASE),
     re.compile(r"cURL error \d+: Failed to connect", re.IGNORECASE),
@@ -275,7 +279,7 @@ async def _probe_parameter_for_ssrf(
 
             # Check 1: Confirmed Cloud Metadata Exposure (Critical)
             if probe.expected_pattern and probe.expected_pattern.search(body_text):
-                matched_snippet = probe.expected_pattern.search(body_text).group(0) # type: ignore
+                matched_snippet = probe.expected_pattern.search(body_text).group(0)  # type: ignore
                 findings.append(
                     WebFinding(
                         category="Server-Side Request Forgery (SSRF)",

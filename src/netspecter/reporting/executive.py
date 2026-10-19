@@ -83,6 +83,9 @@ class FindingDossier:
     cwe_id: str | None
     owasp_tag: str | None
     cve_id: str | None
+    epss_score: float | None = None
+    is_cisa_kev: bool = False
+    cisa_due_date: str | None = None
     reference_urls: list[str] = field(default_factory=list)
 
 
@@ -119,6 +122,7 @@ class ExecutiveReportGenerator:
         Calculates the security posture score (0 - 100), letter grade, and risk descriptor.
         Penalizes base 100 score based on finding severity density and exploit paths.
         """
+        report.calculate_summary()
         score = 100
 
         crit_count = report.summary.critical_findings
@@ -135,6 +139,11 @@ class ExecutiveReportGenerator:
         # Check for attack chains
         if report.vulnerability_chains:
             score -= len(report.vulnerability_chains) * 8
+
+        # CISA KEV actively exploited penalty
+        kev_count = sum(1 for f in report.all_findings if getattr(f, "is_cisa_kev", False))
+        if kev_count > 0:
+            score -= kev_count * 15
 
         # Bound score between 5 and 100
         score = max(5, min(100, score))
@@ -164,7 +173,11 @@ class ExecutiveReportGenerator:
             net_score -= 25.0
         elif open_ports > 5:
             net_score -= 15.0
-        if any(h.open_ports for h in report.hosts if any(p.port in [21, 23, 445, 3389] for p in h.open_ports)):
+        if any(
+            h.open_ports
+            for h in report.hosts
+            if any(p.port in [21, 23, 445, 3389] for p in h.open_ports)
+        ):
             net_score -= 30.0
 
         # 2. Web App Security
@@ -179,7 +192,9 @@ class ExecutiveReportGenerator:
 
         # 3. Identity & Auth (AD / Credentials)
         id_score = 100.0
-        if any("auth" in f.title.lower() or "privilege" in f.title.lower() for f in report.all_findings):
+        if any(
+            "auth" in f.title.lower() or "privilege" in f.title.lower() for f in report.all_findings
+        ):
             id_score -= 35.0
         if report.vulnerability_chains:
             id_score -= 20.0
@@ -187,21 +202,34 @@ class ExecutiveReportGenerator:
         # 4. Cryptography & Data Protection
         crypto_score = 90.0
         if report.all_findings:
-            if any("tls" in f.title.lower() or "ssl" in f.title.lower() or "cipher" in f.title.lower() for f in report.all_findings):
+            if any(
+                "tls" in f.title.lower() or "ssl" in f.title.lower() or "cipher" in f.title.lower()
+                for f in report.all_findings
+            ):
                 crypto_score -= 25.0
-            if any("secret" in f.title.lower() or "token" in f.title.lower() or "key" in f.title.lower() for f in report.all_findings):
+            if any(
+                "secret" in f.title.lower()
+                or "token" in f.title.lower()
+                or "key" in f.title.lower()
+                for f in report.all_findings
+            ):
                 crypto_score -= 40.0
 
         # 5. Cloud & Infrastructure
         cloud_score = 95.0
-        if report.cloud_audit:
-            cloud_score -= 15.0
-        if any("ssrf" in f.title.lower() or "bucket" in f.title.lower() or "docker" in f.title.lower() for f in report.all_findings):
+        if report.cloud_audit and getattr(report.cloud_audit, "all_findings", None):
+            cloud_score -= min(35.0, len(report.cloud_audit.all_findings) * 12.0)
+        if any(
+            "ssrf" in f.title.lower() or "bucket" in f.title.lower() or "docker" in f.title.lower()
+            for f in report.all_findings
+        ):
             cloud_score -= 35.0
 
         # 6. Patch Management & CVEs
         cve_score = 100.0
-        cve_count = sum(1 for f in report.all_findings if "cve" in f.title.lower() or "rce" in f.title.lower())
+        cve_count = sum(
+            1 for f in report.all_findings if "cve" in f.title.lower() or "rce" in f.title.lower()
+        )
         cve_score -= cve_count * 30.0
 
         return {
@@ -363,7 +391,8 @@ class ExecutiveReportGenerator:
                     effort=effort,
                     owner_team=owner,
                     action_summary=action,
-                    remediation_guide=f.remediation or "Follow industry best practices for remediation.",
+                    remediation_guide=f.remediation
+                    or "Follow industry best practices for remediation.",
                 )
             )
 
@@ -387,11 +416,15 @@ class ExecutiveReportGenerator:
             cat_lower = (f.category or "").lower()
 
             # Construct reproduction cURL, HTTP samples, and remediation
-            if "nosqli" in title_lower or "nosql injection" in title_lower or "nosql injection" in cat_lower:
+            if (
+                "nosqli" in title_lower
+                or "nosql injection" in title_lower
+                or "nosql injection" in cat_lower
+            ):
                 p = param_name or "username"
                 curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}[$ne]=dummy'"
                 req_sample = f"GET {endpoint}?{p}[$ne]=dummy HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"
-                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n[{\"_id\":\"64a1f...\",\"username\":\"admin\",\"role\":\"superadmin\"}]"
+                res_sample = 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n[{"_id":"64a1f...","username":"admin","role":"superadmin"}]'
                 biz_impact = "Authentication bypass and unauthorized record dumping across document/NoSQL databases via operator injection."
                 rem_snippet = (
                     "# Node.js / Express MongoDB Sanitization\n"
@@ -399,11 +432,15 @@ class ExecutiveReportGenerator:
                     "app.use(mongoSanitize()); // Strips any keys containing $ or .\n"
                     "// Or enforce strict schema casting with Zod or Mongoose schema types"
                 )
-            elif "sqli" in title_lower or "sql injection" in title_lower or "sql injection" in cat_lower:
+            elif (
+                "sqli" in title_lower
+                or "sql injection" in title_lower
+                or "sql injection" in cat_lower
+            ):
                 p = param_name or "id"
                 curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=1%27%20OR%201=1--'"
                 req_sample = f"GET {endpoint}?{p}=1' OR 1=1-- HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0\nAccept: */*"
-                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n[{\"id\":1,\"user\":\"admin\",\"hash\":\"$2y$12$...\"}]"
+                res_sample = 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n[{"id":1,"user":"admin","hash":"$2y$12$..."}]'
                 biz_impact = "Complete compromise of backend database confidentiality, unauthorized extraction of customer PII and credential hashes."
                 rem_snippet = (
                     "# Python SQLAlchemy Parameterized Query Fix\n"
@@ -411,7 +448,12 @@ class ExecutiveReportGenerator:
                     f"query = text('SELECT * FROM accounts WHERE {p} = :val')\n"
                     "result = db.execute(query, {'val': user_input}).fetchall()"
                 )
-            elif "traversal" in title_lower or "lfi" in title_lower or "file inclusion" in title_lower or "path traversal" in cat_lower:
+            elif (
+                "traversal" in title_lower
+                or "lfi" in title_lower
+                or "file inclusion" in title_lower
+                or "path traversal" in cat_lower
+            ):
                 p = param_name or "file"
                 curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=../../../../etc/passwd'"
                 req_sample = f"GET {endpoint}?{p}=../../../../etc/passwd HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"
@@ -425,7 +467,11 @@ class ExecutiveReportGenerator:
                     "if not target_file.is_relative_to(base_dir) or not target_file.is_file():\n"
                     "    raise PermissionError('Unauthorized directory traversal access blocked')"
                 )
-            elif "command injection" in title_lower or "cmdi" in title_lower or "shell injection" in title_lower:
+            elif (
+                "command injection" in title_lower
+                or "cmdi" in title_lower
+                or "shell injection" in title_lower
+            ):
                 p = param_name or "cmd"
                 curl_cmd = f"curl -s -i -k -X GET '{endpoint}?{p}=;id;#'"
                 req_sample = f"GET {endpoint}?{p}=;id;# HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"
@@ -439,7 +485,7 @@ class ExecutiveReportGenerator:
                 )
             elif "rce" in title_lower or "code execution" in title_lower:
                 curl_cmd = f"curl -s -i -k -X POST '{endpoint}' -H 'Content-Type: application/json' -d '{{\"cmd\":\"id\"}}'"
-                req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{\"cmd\":\"id\"}}"
+                req_sample = f'POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{"cmd":"id"}}'
                 res_sample = "HTTP/1.1 200 OK\n\nuid=0(root) gid=0(root) groups=0(root)"
                 biz_impact = "Host-level remote system takeover. Adversary can execute arbitrary code with operating system privileges."
                 rem_snippet = (
@@ -463,7 +509,9 @@ class ExecutiveReportGenerator:
             elif "ssrf" in title_lower:
                 curl_cmd = f"curl -s -i -k -X POST '{endpoint}' -d 'url=http://169.254.169.254/latest/meta-data/'"
                 req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\n\nurl=http://169.254.169.254/latest/meta-data/"
-                res_sample = "HTTP/1.1 200 OK\n\nami-id\nhostname\niam/security-credentials/ec2-prod-role"
+                res_sample = (
+                    "HTTP/1.1 200 OK\n\nami-id\nhostname\niam/security-credentials/ec2-prod-role"
+                )
                 biz_impact = "Exposure of internal cloud service credentials and unauthorized probing of isolated intranet infrastructure."
                 rem_snippet = (
                     "# Python SSRF Defense: Enforce Private IP Blacklist\n"
@@ -472,15 +520,19 @@ class ExecutiveReportGenerator:
                     "if ipaddress.ip_address(ip).is_private or ipaddress.ip_address(ip).is_loopback:\n"
                     "    raise PermissionError('Access to internal endpoints prohibited')"
                 )
-            elif "xxe" in title_lower or "xml external entity" in title_lower or "xml external entity" in cat_lower:
+            elif (
+                "xxe" in title_lower
+                or "xml external entity" in title_lower
+                or "xml external entity" in cat_lower
+            ):
                 p = param_name or "xml"
                 curl_cmd = (
                     f"curl -s -i -k -X POST '{endpoint}' -H 'Content-Type: application/xml' "
-                    "-d '<?xml version=\"1.0\"?><!DOCTYPE nspec [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><root><data>&xxe;</data></root>'"
+                    '-d \'<?xml version="1.0"?><!DOCTYPE nspec [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><root><data>&xxe;</data></root>\''
                 )
                 req_sample = (
                     f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/xml\n\n"
-                    "<?xml version=\"1.0\"?>\n<!DOCTYPE nspec [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>\n"
+                    '<?xml version="1.0"?>\n<!DOCTYPE nspec [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>\n'
                     "<root><data>&xxe;</data></root>"
                 )
                 res_sample = "HTTP/1.1 200 OK\nContent-Type: application/xml\n\n<root><data>root:x:0:0:root:/root:/bin/bash\n...</data></root>"
@@ -512,7 +564,7 @@ class ExecutiveReportGenerator:
             elif "jwt" in title_lower:
                 curl_cmd = f"curl -s -i -k -X GET '{endpoint}' -H 'Authorization: Bearer eyJhbGciOiJub25lIn0...'"
                 req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nAuthorization: Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJhZG1pbiJ9."
-                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"status\":\"authenticated\",\"role\":\"administrator\"}"
+                res_sample = 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n{"status":"authenticated","role":"administrator"}'
                 biz_impact = "Authentication bypass via flawed JWT token verification (None algorithm, weak key cracking, or unverified signature)."
                 rem_snippet = (
                     "# Python PyJWT Strict Asymmetric Signature Verification\n"
@@ -539,8 +591,8 @@ class ExecutiveReportGenerator:
                 )
             elif "prototype pollution" in title_lower:
                 curl_cmd = f"curl -s -i -k -X POST '{endpoint}' -H 'Content-Type: application/json' -d '{{\"__proto__\":{{\"polluted\":true}}}}'"
-                req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{\"__proto__\":{{\"admin\":true}}}}"
-                res_sample = "HTTP/1.1 200 OK\n\n{\"status\":\"success\",\"admin\":true}"
+                req_sample = f'POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{"__proto__":{{"admin":true}}}}'
+                res_sample = 'HTTP/1.1 200 OK\n\n{"status":"success","admin":true}'
                 biz_impact = "Object prototype pollution mutating runtime JavaScript base object, resulting in privilege escalation or application crash."
                 rem_snippet = (
                     "// Freeze Object Prototype or Use Null-Prototype Map\n"
@@ -550,8 +602,8 @@ class ExecutiveReportGenerator:
                 )
             elif "graphql" in title_lower:
                 curl_cmd = f"curl -s -i -k -X POST '{endpoint}' -H 'Content-Type: application/json' -d '{{\"query\":\"{{__schema{{types{{name}}}}}}\"}}'"
-                req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{\"query\":\"{{ __schema {{ types {{ name }} }} }}\"}}"
-                res_sample = "HTTP/1.1 200 OK\n\n{\"data\":{\"__schema\":{\"types\":[{\"name\":\"User\"},{\"name\":\"Payment\"}]}}}"
+                req_sample = f'POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{"query":"{{ __schema {{ types {{ name }} }} }}"}}'
+                res_sample = 'HTTP/1.1 200 OK\n\n{"data":{"__schema":{"types":[{"name":"User"},{"name":"Payment"}]}}}'
                 biz_impact = "GraphQL introspection and deep schema exposure revealing hidden mutations, administrative endpoints, and internal data models."
                 rem_snippet = (
                     "# Disable GraphQL Introspection in Production Environments\n"
@@ -569,18 +621,16 @@ class ExecutiveReportGenerator:
                 rem_snippet = (
                     "# Nginx Security Headers Configuration\n"
                     "add_header Content-Security-Policy \"default-src 'self';\" always;\n"
-                    "add_header X-Frame-Options \"DENY\" always;\n"
-                    "add_header X-Content-Type-Options \"nosniff\" always;\n"
-                    "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;"
+                    'add_header X-Frame-Options "DENY" always;\n'
+                    'add_header X-Content-Type-Options "nosniff" always;\n'
+                    'add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;'
                 )
             elif "smuggling" in title_lower or "request smuggling" in cat_lower:
                 curl_cmd = (
                     f"# Raw TCP Request Smuggling (CL.TE) Reproduction\n"
                     f"printf 'POST / HTTP/1.1\\r\\nHost: {report.target}\\r\\nContent-Length: 4\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n1\\r\\nZ\\r\\nQ' | nc {report.target} 80"
                 )
-                req_sample = (
-                    f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Length: 4\nTransfer-Encoding: chunked\n\n1\nZ\nQ"
-                )
+                req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Length: 4\nTransfer-Encoding: chunked\n\n1\nZ\nQ"
                 res_sample = "HTTP/1.1 500 / Socket Timeout\n(Back-end server connection blocked waiting for subsequent chunk)"
                 biz_impact = (
                     "Complete bypass of front-end security controls and WAFs, request queue hijacking, "
@@ -590,14 +640,20 @@ class ExecutiveReportGenerator:
                     "# Nginx Reverse Proxy HTTP Request Smuggling Mitigation\n"
                     "# 1. Enforce strict HTTP/2 to backends or disable connection reuse for ambiguous headers\n"
                     "proxy_http_version 1.1;\n"
-                    "proxy_set_header Connection \"\";\n"
+                    'proxy_set_header Connection "";\n'
                     "# 2. Drop malformed Transfer-Encoding headers in ingress\n"
                     "ignore_invalid_headers on;"
                 )
-            elif "cache poisoning" in title_lower or "web cache poisoning" in cat_lower or "cache deception" in title_lower:
-                curl_cmd = f"curl -s -i -k -X GET '{endpoint}' -H 'X-Forwarded-Host: evil-attacker.corp'"
+            elif (
+                "cache poisoning" in title_lower
+                or "web cache poisoning" in cat_lower
+                or "cache deception" in title_lower
+            ):
+                curl_cmd = (
+                    f"curl -s -i -k -X GET '{endpoint}' -H 'X-Forwarded-Host: evil-attacker.corp'"
+                )
                 req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nX-Forwarded-Host: evil-attacker.corp"
-                res_sample = "HTTP/1.1 200 OK\nX-Cache: HIT\n\n<script src=\"https://evil-attacker.corp/analytics.js\"></script>"
+                res_sample = 'HTTP/1.1 200 OK\nX-Cache: HIT\n\n<script src="https://evil-attacker.corp/analytics.js"></script>'
                 biz_impact = (
                     "Adversary can serve malicious JavaScript payloads or steal sensitive authenticated user data "
                     "from reverse proxy caches without requiring persistent database access."
@@ -638,10 +694,15 @@ class ExecutiveReportGenerator:
                     "    # Verify single-use handshake ticket\n"
                     "    verify_ws_ticket(request.query_params.get('ticket'))"
                 )
-            elif "idor" in title_lower or "bola" in title_lower or "object level authorization" in cat_lower or "cwe-639" in str(f.cwe_id).lower():
+            elif (
+                "idor" in title_lower
+                or "bola" in title_lower
+                or "object level authorization" in cat_lower
+                or "cwe-639" in str(f.cwe_id).lower()
+            ):
                 curl_cmd = f"curl -s -i -k -X GET '{endpoint}' -H 'Authorization: Bearer <unauthorized_token>'"
                 req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nAuthorization: Bearer <tenant_B_session>"
-                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"account_id\":101,\"owner\":\"victim@corp.internal\",\"balance\":85000.00}"
+                res_sample = 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n{"account_id":101,"owner":"victim@corp.internal","balance":85000.00}'
                 biz_impact = (
                     "Horizontal privilege escalation permitting unauthorized actors to access, modify, or delete "
                     "confidential records belonging to other tenants by cycling object identifiers."
@@ -654,15 +715,20 @@ class ExecutiveReportGenerator:
                     "        raise HTTPException(status_code=403, detail='Access to requested object denied')\n"
                     "    return doc"
                 )
-            elif "race condition" in title_lower or "toctou" in title_lower or "concurrency" in title_lower or "cwe-362" in str(f.cwe_id).lower():
+            elif (
+                "race condition" in title_lower
+                or "toctou" in title_lower
+                or "concurrency" in title_lower
+                or "cwe-362" in str(f.cwe_id).lower()
+            ):
                 curl_cmd = (
                     f"# Single-Packet / Synchronized Burst Race Condition Demonstration (N=10)\n"
                     f"for i in {{1..10}}; do\n"
                     f"  curl -s -X POST '{endpoint}' -H 'Content-Type: application/json' -d '{{\"coupon\":\"SAVE50\"}}' &\n"
                     f"done; wait"
                 )
-                req_sample = f"POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{\"action\":\"redeem_coupon\",\"code\":\"PROMO2026\"}}"
-                res_sample = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"status\":\"success\",\"discount_applied\":true,\"balance_credited\":50.00}"
+                req_sample = f'POST {endpoint} HTTP/1.1\nHost: {report.target}\nContent-Type: application/json\n\n{{"action":"redeem_coupon","code":"PROMO2026"}}'
+                res_sample = 'HTTP/1.1 200 OK\nContent-Type: application/json\n\n{"status":"success","discount_applied":true,"balance_credited":50.00}'
                 biz_impact = (
                     "Time-of-Check to Time-of-Use (TOCTOU) concurrency limit-overrun allowing attackers to multiply "
                     "single-use promotional codes, duplicate financial payouts, or exhaust inventory without authorization."
@@ -678,10 +744,13 @@ class ExecutiveReportGenerator:
                     "account.coupon_used = True\n"
                     "session.commit()"
                 )
-            elif "oauth" in title_lower or "oidc" in title_lower or "redirect_uri" in title_lower or "openid" in title_lower:
-                curl_cmd = (
-                    f"curl -s -i -k -X GET '{endpoint}?client_id=portal_app&redirect_uri=https://evil-attacker.corp/callback&response_type=code'"
-                )
+            elif (
+                "oauth" in title_lower
+                or "oidc" in title_lower
+                or "redirect_uri" in title_lower
+                or "openid" in title_lower
+            ):
+                curl_cmd = f"curl -s -i -k -X GET '{endpoint}?client_id=portal_app&redirect_uri=https://evil-attacker.corp/callback&response_type=code'"
                 req_sample = (
                     f"GET {endpoint}?client_id=portal_app&redirect_uri=https://evil-attacker.corp/callback&response_type=code HTTP/1.1\n"
                     f"Host: {report.target}\nUser-Agent: NetSpecter/0.1.0"
@@ -708,7 +777,9 @@ class ExecutiveReportGenerator:
                 )
             else:
                 curl_cmd = f"curl -s -i -k '{endpoint}'"
-                req_sample = f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"
+                req_sample = (
+                    f"GET {endpoint} HTTP/1.1\nHost: {report.target}\nUser-Agent: NetSpecter/0.1.0"
+                )
                 res_sample = "HTTP/1.1 200 OK\nContent-Type: text/html\n\n[Response Payload]"
                 biz_impact = "Security misconfiguration or policy violation increasing organizational risk profile."
                 rem_snippet = "# Review finding remediation details and adhere to corporate hardening standards."
@@ -734,6 +805,13 @@ class ExecutiveReportGenerator:
             if f.owasp_tag:
                 ref_urls.append("https://owasp.org/Top10/")
 
+            cve_val = getattr(f, "cve_id", None) or getattr(f, "cve", None) or f.rule_id
+            if cve_val and str(cve_val).upper().startswith("CVE-"):
+                ref_urls.append(f"https://nvd.nist.gov/vuln/detail/{cve_val}")
+            poc_val = getattr(f, "poc_url", None)
+            if poc_val:
+                ref_urls.append(poc_val)
+
             dossiers.append(
                 FindingDossier(
                     id=f.id,
@@ -751,7 +829,10 @@ class ExecutiveReportGenerator:
                     remediation_code_snippet=rem_snippet,
                     cwe_id=f.cwe_id,
                     owasp_tag=f.owasp_tag,
-                    cve_id=f.rule_id,
+                    cve_id=cve_val,
+                    epss_score=getattr(f, "epss_score", None),
+                    is_cisa_kev=getattr(f, "is_cisa_kev", False),
+                    cisa_due_date=getattr(f, "cisa_due_date", None),
                     reference_urls=ref_urls,
                 )
             )
@@ -834,8 +915,12 @@ class ExecutiveReportGenerator:
         cost_range, reg_impacts, biz_risks = cls.quantify_financial_and_regulatory_risks(report)
         roadmap = cls.build_remediation_roadmap(report)
         radar_data = cls.compute_radar_dimensions(report)
-        radar_svg = generate_radar_chart_svg(radar_data, width=540, height=400, center_score=float(score))
-        narrative, recs = cls.synthesize_executive_narrative(report, score, grade, label, cost_range)
+        radar_svg = generate_radar_chart_svg(
+            radar_data, width=540, height=400, center_score=float(score)
+        )
+        narrative, recs = cls.synthesize_executive_narrative(
+            report, score, grade, label, cost_range
+        )
 
         return ExecutiveMetrics(
             posture_score=score,
@@ -864,6 +949,18 @@ class ExecutiveReportGenerator:
         metrics = cls.generate_metrics(report)
         dossiers = cls.build_finding_dossiers(report)
 
+        remediation_bundle = report.remediation_bundle
+        if remediation_bundle is None:
+            try:
+                from netspecter.remediation.engine import AutonomousRemediationEngine
+
+                remediation_bundle = AutonomousRemediationEngine.synthesize_patches(
+                    findings=report.all_findings,
+                    target=report.target,
+                )
+            except Exception:
+                remediation_bundle = None
+
         env = Environment(
             loader=FileSystemLoader(str(TEMPLATES_DIR)),
             autoescape=select_autoescape(["html", "xml"]),
@@ -873,6 +970,7 @@ class ExecutiveReportGenerator:
             report=report,
             metrics=metrics,
             dossiers=dossiers,
+            remediation_bundle=remediation_bundle,
             generated_at=datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
         )
 

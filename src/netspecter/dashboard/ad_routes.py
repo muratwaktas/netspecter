@@ -43,26 +43,30 @@ async def get_ad_topology() -> dict[str, Any]:
     """Returns node and edge entities formatted for UI graph canvas rendering."""
     nodes_list = []
     for sid, node in current_ad_graph.nodes.items():
-        nodes_list.append({
-            "id": sid,
-            "label": node.sam_account_name,
-            "type": node.node_type.value,
-            "domain": node.domain,
-            "is_high_value": node.is_high_value,
-            "admin_count": node.admin_count,
-        })
+        nodes_list.append(
+            {
+                "id": sid,
+                "label": node.sam_account_name,
+                "type": node.node_type.value,
+                "domain": node.domain,
+                "is_high_value": node.is_high_value,
+                "admin_count": node.admin_count,
+            }
+        )
 
     edges_list = []
     for _src_sid, edges in current_ad_graph.edges_out.items():
         for e in edges:
-            edges_list.append({
-                "source": e.source_sid,
-                "target": e.target_sid,
-                "type": e.edge_type.value,
-                "label": e.label,
-                "weight": e.weight,
-                "exploit_primitive": e.exploit_primitive,
-            })
+            edges_list.append(
+                {
+                    "source": e.source_sid,
+                    "target": e.target_sid,
+                    "type": e.edge_type.value,
+                    "label": e.label,
+                    "weight": e.weight,
+                    "exploit_primitive": e.exploit_primitive,
+                }
+            )
 
     return {
         "nodes": nodes_list,

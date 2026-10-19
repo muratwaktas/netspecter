@@ -38,7 +38,8 @@ def run_audit_command(
         bool, typer.Option("--no-cors", help="Skip CORS misconfiguration probes")
     ] = False,
     no_graphql: Annotated[
-        bool, typer.Option("--no-graphql", help="Skip checking for GraphQL endpoints and introspection")
+        bool,
+        typer.Option("--no-graphql", help="Skip checking for GraphQL endpoints and introspection"),
     ] = False,
     no_crlf: Annotated[
         bool, typer.Option("--no-crlf", help="Skip CRLF injection and response splitting tests")
@@ -50,7 +51,10 @@ def run_audit_command(
         bool, typer.Option("--no-redirects", help="Skip Open Redirect vulnerability tests")
     ] = False,
     no_standards: Annotated[
-        bool, typer.Option("--no-standards", help="Skip enterprise security standards compliance evaluation")
+        bool,
+        typer.Option(
+            "--no-standards", help="Skip enterprise security standards compliance evaluation"
+        ),
     ] = False,
     no_xss: Annotated[
         bool, typer.Option("--no-xss", help="Skip Cross-Site Scripting (Reflected & DOM XSS) tests")
@@ -62,7 +66,8 @@ def run_audit_command(
         bool, typer.Option("--no-cmdi", help="Skip OS Command Injection tests")
     ] = False,
     no_traversal: Annotated[
-        bool, typer.Option("--no-traversal", help="Skip Path Traversal & Local File Inclusion tests")
+        bool,
+        typer.Option("--no-traversal", help="Skip Path Traversal & Local File Inclusion tests"),
     ] = False,
     no_nosqli: Annotated[
         bool, typer.Option("--no-nosqli", help="Skip NoSQL Injection operator tests")
@@ -120,7 +125,8 @@ def run_audit_command(
         str | None, typer.Option("--html", help="Path to save HTML report")
     ] = None,
     output_executive: Annotated[
-        str | None, typer.Option("--executive", "-e", help="Path to save C-Level Executive HTML report")
+        str | None,
+        typer.Option("--executive", "-e", help="Path to save C-Level Executive HTML report"),
     ] = None,
     output_json: Annotated[
         str | None, typer.Option("--json", help="Path to save JSON report")
@@ -171,7 +177,9 @@ def run_audit_command(
     report.all_findings = list(web_audit.findings)
 
     # Correlate multi-stage exploit chains
-    report.vulnerability_chains = VulnerabilityChainingEngine.correlate_findings(report.all_findings, report=report)
+    report.vulnerability_chains = VulnerabilityChainingEngine.correlate_findings(
+        report.all_findings, report=report
+    )
 
     report.duration_seconds = round(time.perf_counter() - start_time, 2)
     report.calculate_summary()
@@ -201,7 +209,9 @@ def run_audit_command(
     # Export Reports
     if output_html:
         path = export_html_report(report, output_html)
-        console.print(f"[bold green]✔ Technical HTML Report saved to: [cyan]{path}[/cyan][/bold green]")
+        console.print(
+            f"[bold green]✔ Technical HTML Report saved to: [cyan]{path}[/cyan][/bold green]"
+        )
 
     if output_executive:
         exec_path = export_executive_report(report, output_executive)

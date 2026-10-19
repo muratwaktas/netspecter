@@ -14,7 +14,9 @@ from netspecter.scanner.probes.base import BaseProbe
 from netspecter.scanner.probes.cpe import generate_cpe_23
 from netspecter.scanner.probes.models import ProbeResult
 
-SERVER_VERSION_REGEX = re.compile(r"^([A-Za-z0-9_\-\.\+]+)(?:/([\d\.\-\+a-zA-Z_]+))?", re.IGNORECASE)
+SERVER_VERSION_REGEX = re.compile(
+    r"^([A-Za-z0-9_\-\.\+]+)(?:/([\d\.\-\+a-zA-Z_]+))?", re.IGNORECASE
+)
 TITLE_REGEX = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 
 

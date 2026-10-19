@@ -71,7 +71,9 @@ class AttackSimulationReport:
             "total_paths_analyzed": self.total_paths_analyzed,
             "viable_paths_count": self.viable_paths_count,
             "critical_paths_count": self.critical_paths_count,
-            "shortest_path_title": self.shortest_path_to_compromise.title if self.shortest_path_to_compromise else None,
+            "shortest_path_title": self.shortest_path_to_compromise.title
+            if self.shortest_path_to_compromise
+            else None,
             "fastest_ttc_minutes": self.fastest_ttc_minutes,
             "top_choke_points": [
                 {"node_id": cp[0], "paths_cut": cp[1], "percentage": cp[2]}
@@ -98,7 +100,9 @@ class AttackSimulator:
             dst: AttackNode = path.nodes[i + 1]
 
             # Matching edge
-            edge_match = next((e for e in path.edges if e.source == src.id and e.target == dst.id), None)
+            edge_match = next(
+                (e for e in path.edges if e.source == src.id and e.target == dst.id), None
+            )
             rel = edge_match.relation if edge_match else "TRANSITIONS_TO"
 
             # Feasibility heuristic
@@ -126,7 +130,9 @@ class AttackSimulator:
                     det_risk = "Low (Internal HTTP traffic)"
                     total_time += 5
                 elif "poisoning" in dst.name.lower():
-                    notes = "Injecting malicious payload into web access logs and executing via LFI."
+                    notes = (
+                        "Injecting malicious payload into web access logs and executing via LFI."
+                    )
                     det_risk = "High (Log file alteration)"
                     total_time += 20
             elif dst.node_type == AttackNodeType.OBJECTIVE:
@@ -149,7 +155,11 @@ class AttackSimulator:
                 )
             )
 
-        det_profile = "Stealthy" if composite_conf >= 0.85 else ("Detectable" if composite_conf >= 0.6 else "High Alarm")
+        det_profile = (
+            "Stealthy"
+            if composite_conf >= 0.85
+            else ("Detectable" if composite_conf >= 0.6 else "High Alarm")
+        )
 
         return SimulatedPathResult(
             path=path,
@@ -168,15 +178,10 @@ class AttackSimulator:
         paths = graph.discover_attack_paths()
         choke_points = graph.calculate_choke_points()
 
-        simulated_paths: list[SimulatedPathResult] = [
-            cls.simulate_path(p) for p in paths
-        ]
+        simulated_paths: list[SimulatedPathResult] = [cls.simulate_path(p) for p in paths]
 
         viable_paths = [sp for sp in simulated_paths if sp.is_fully_viable]
-        crit_paths = [
-            sp for sp in viable_paths
-            if sp.path.cumulative_cvss >= 9.0
-        ]
+        crit_paths = [sp for sp in viable_paths if sp.path.cumulative_cvss >= 9.0]
 
         shortest_path = None
         fastest_ttc = 999999
@@ -218,3 +223,5 @@ class AttackSimulator:
         """One-shot helper to build attack graph and run simulation directly from report."""
         graph = AttackGraph.compile_from_report(report)
         return cls.run_simulation(graph, target=report.target)
+
+    simulate = run_simulation

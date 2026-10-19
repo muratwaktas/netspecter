@@ -106,7 +106,9 @@ class VncProbe(BaseProbe):
                 product="VNC / RFB Server",
                 version=f"RFB {major}.{minor}",
                 banner=greeting.strip(),
-                extra_info=f"Auth: {', '.join(readable_types)}" if readable_types else "Auth: Standard",
+                extra_info=f"Auth: {', '.join(readable_types)}"
+                if readable_types
+                else "Auth: Standard",
                 cpe=cpe,
                 metadata=metadata,
                 confidence=0.95,

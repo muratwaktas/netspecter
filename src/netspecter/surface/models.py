@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from netspecter.core.models import RiskSeverity
+from netspecter.core.models import RiskSeverity, WebFinding
 
 
 class AssetType(StrEnum):
@@ -144,7 +144,9 @@ class TakeoverFinding(BaseModel):
     evidence: str = ""
     severity: RiskSeverity = RiskSeverity.HIGH
     confidence: float = 0.95
-    remediation: str = "Remove the dangling CNAME record from DNS or reclaim the third-party resource."
+    remediation: str = (
+        "Remove the dangling CNAME record from DNS or reclaim the third-party resource."
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -173,6 +175,29 @@ class TakeoverFinding(BaseModel):
             if not data.get("fingerprint") and data.get("service_name"):
                 data["fingerprint"] = TakeoverFingerprint(name=data["service_name"])
         return data
+
+    def to_web_finding(self) -> WebFinding:
+        """Converts takeover finding to unified WebFinding model."""
+        target_domain = self.domain or self.subdomain or "subdomain"
+        status_label = (
+            "Confirmed Vulnerable"
+            if self.status == TakeoverStatus.VULNERABLE
+            else "Potential Takeover Risk"
+        )
+        return WebFinding(
+            id=f"takeover-{self.finding_id}",
+            title=f"Subdomain Takeover ({status_label}): {target_domain}",
+            severity=self.severity,
+            endpoint=target_domain,
+            category="Subdomain Takeover",
+            cwe_id="CWE-284",
+            description=(
+                f"Subdomain '{target_domain}' points via CNAME to unallocated cloud/SaaS resource "
+                f"'{self.cname_target or self.cname}' at provider '{self.service_name}'."
+            ),
+            evidence=self.evidence or f"CNAME: {self.cname_target or self.cname}",
+            remediation=self.remediation,
+        )
 
 
 class GraphNode(BaseModel):
@@ -249,6 +274,10 @@ class AttackSurfaceGraph(BaseModel):
             data["critical_paths"] = list(paths)
             data["critical_attack_paths"] = list(paths)
         return data
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serializes graph and paths to JSON-compatible dictionary."""
+        return self.model_dump(mode="json")
 
 
 class SurfaceDriftReport(BaseModel):

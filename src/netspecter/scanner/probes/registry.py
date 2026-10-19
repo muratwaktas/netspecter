@@ -10,10 +10,14 @@ import logging
 
 from netspecter.core.models import ServiceInfo, WebFinding
 from netspecter.scanner.probes.base import BaseProbe
+from netspecter.scanner.probes.container_probe import ContainerProbe
 from netspecter.scanner.probes.cpe import generate_cpe_23
 from netspecter.scanner.probes.dns_probe import DnsProbe
+from netspecter.scanner.probes.elasticsearch_probe import ElasticsearchProbe
 from netspecter.scanner.probes.ftp_probe import FtpProbe
 from netspecter.scanner.probes.http_probe import HttpProbe
+from netspecter.scanner.probes.ldap_probe import LdapProbe
+from netspecter.scanner.probes.memcached_probe import MemcachedProbe
 from netspecter.scanner.probes.models import ProbeResult
 from netspecter.scanner.probes.mongo_probe import MongoProbe
 from netspecter.scanner.probes.mysql_probe import MysqlProbe
@@ -22,6 +26,7 @@ from netspecter.scanner.probes.rdp_probe import RdpProbe
 from netspecter.scanner.probes.redis_probe import RedisProbe
 from netspecter.scanner.probes.smb_probe import SmbProbe
 from netspecter.scanner.probes.smtp_probe import SmtpProbe
+from netspecter.scanner.probes.snmp_probe import SnmpProbe
 from netspecter.scanner.probes.ssh_probe import SshProbe
 from netspecter.scanner.probes.tls_probe import TlsProbe
 from netspecter.scanner.probes.vnc_probe import VncProbe
@@ -49,6 +54,11 @@ class ProbeRegistry:
             FtpProbe(),
             SmtpProbe(),
             MongoProbe(),
+            LdapProbe(),
+            SnmpProbe(),
+            MemcachedProbe(),
+            ContainerProbe(),
+            ElasticsearchProbe(),
             RdpProbe(),
             VncProbe(),
             DnsProbe(),

@@ -45,12 +45,18 @@ RACE_SENSITIVE_KEYWORDS = frozenset(
 )
 
 SUCCESS_INDICATORS = [
-    re.compile(r"(?:success|applied|redeemed|confirmed|transferred|completed|approved|accepted)", re.IGNORECASE),
+    re.compile(
+        r"(?:success|applied|redeemed|confirmed|transferred|completed|approved|accepted)",
+        re.IGNORECASE,
+    ),
     re.compile(r"(?:\"status\":\s*\"(?:ok|success)\"|\"success\":\s*true)", re.IGNORECASE),
 ]
 
 ERROR_OR_EXHAUSTED_INDICATORS = [
-    re.compile(r"(?:already used|expired|invalid|insufficient|limit exceeded|rate limit|too many|exhausted)", re.IGNORECASE),
+    re.compile(
+        r"(?:already used|expired|invalid|insufficient|limit exceeded|rate limit|too many|exhausted)",
+        re.IGNORECASE,
+    ),
     re.compile(r"(?:\"status\":\s*\"(?:error|failed)\"|\"success\":\s*false)", re.IGNORECASE),
 ]
 
@@ -131,7 +137,10 @@ async def audit_race_condition(
     success_count = len(success_responses)
 
     if success_count > expected_max_success:
-        status_dist = {r.status_code: sum(1 for x in valid_responses if x.status_code == r.status_code) for r in valid_responses}
+        status_dist = {
+            r.status_code: sum(1 for x in valid_responses if x.status_code == r.status_code)
+            for r in valid_responses
+        }
         findings.append(
             WebFinding(
                 title="Race Condition / Concurrency Limit-Overrun (TOCTOU)",

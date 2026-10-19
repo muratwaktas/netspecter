@@ -35,8 +35,8 @@ CLOUD_METADATA_IPS = frozenset(
     {
         "169.254.169.254",  # AWS IMDSv1/v2, Azure, DigitalOcean, OpenStack
         "100.100.100.200",  # Alibaba Cloud
-        "192.0.0.192",      # Oracle Cloud
-        "fd00:ec2::254",    # AWS IPv6 IMDS
+        "192.0.0.192",  # Oracle Cloud
+        "fd00:ec2::254",  # AWS IPv6 IMDS
     }
 )
 
@@ -119,7 +119,9 @@ def parse_obfuscated_ipv4(host: str) -> str | None:
     return None
 
 
-def is_ip_private_or_reserved(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> tuple[bool, str]:
+def is_ip_private_or_reserved(
+    ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> tuple[bool, str]:
     """
     Evaluates whether an IP address belongs to loopback, private RFC1918, link-local,
     multicast, or cloud metadata ranges.

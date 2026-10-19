@@ -11,9 +11,10 @@ import time
 from collections.abc import Callable
 
 from netspecter.core.config import settings
-from netspecter.core.models import HostFinding, PortFinding, PortStatus, ServiceInfo
+from netspecter.core.models import HostFinding, PortFinding, PortStatus, ServiceInfo, WebFinding
 from netspecter.scanner.banner import identify_service
 from netspecter.scanner.os_detect import guess_os_by_ports
+from netspecter.scanner.udp_scanner import TOP_UDP_PORTS, scan_host_udp_ports
 
 
 def parse_port_range(port_spec: str) -> list[int]:
@@ -134,3 +135,45 @@ async def scan_host_ports(
     host.os_match = detected_os or guess_os_by_ports([p.port for p in open_ports])
 
     return host
+
+
+async def scan_host_comprehensive(
+    ip: str,
+    tcp_ports: list[int] | None = None,
+    udp_ports: list[int] | None = None,
+    scan_udp: bool = False,
+    concurrency: int = 150,
+    timeout: float = 1.5,
+    grab_banner: bool = True,
+    deep_probe: bool = True,
+    progress_callback: Callable[[int, int], None] | None = None,
+) -> tuple[HostFinding, list[WebFinding]]:
+    """
+    Performs comprehensive port scanning across TCP and optionally UDP protocols,
+    aggregating discovered services, OS fingerprints, and protocol-specific findings.
+    """
+    active_tcp_ports = tcp_ports if tcp_ports is not None else sorted(set(settings.top_100_ports))
+    host = await scan_host_ports(
+        ip=ip,
+        ports=active_tcp_ports,
+        concurrency=concurrency,
+        timeout=timeout,
+        grab_banner=grab_banner,
+        deep_probe=deep_probe,
+        progress_callback=progress_callback,
+    )
+
+    all_findings: list[WebFinding] = []
+    if scan_udp:
+        udp_candidates = udp_ports if udp_ports is not None else TOP_UDP_PORTS
+        udp_host, udp_findings = await scan_host_udp_ports(
+            ip=ip,
+            ports=udp_candidates,
+            timeout=timeout,
+            concurrency=min(30, concurrency),
+        )
+        # Merge UDP ports into host findings
+        host.ports.extend(udp_host.ports)
+        all_findings.extend(udp_findings)
+
+    return host, all_findings

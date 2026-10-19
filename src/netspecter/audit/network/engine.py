@@ -69,7 +69,9 @@ class AsyncNetworkAuditor:
         """Audits a single host across all enabled enterprise network protocols."""
         start_time = time.monotonic()
         report = NetworkAuditReport(target=host)
-        enabled_protos = [p.lower() for p in (protocols or ["smb", "ldap", "kerberos", "rdp", "snmp"])]
+        enabled_protos = [
+            p.lower() for p in (protocols or ["smb", "ldap", "kerberos", "rdp", "snmp"])
+        ]
 
         tasks: list[asyncio.Task[Any]] = []
 
@@ -206,7 +208,9 @@ class AsyncNetworkAuditor:
         try:
             if not await self._is_port_open(host, port):
                 return None
-            return await self.kerberos_auditor.audit_host(host, port=port, realm=realm, user_list=users)
+            return await self.kerberos_auditor.audit_host(
+                host, port=port, realm=realm, user_list=users
+            )
         except Exception as e:
             logger.debug("kerberos_audit_error host=%s error=%s", host, e)
             return None

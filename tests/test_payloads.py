@@ -81,7 +81,9 @@ def test_reverse_shell_all_languages() -> None:
             lhost="172.16.0.2",
             lport=9999,
             language=lang,
-            platform=ShellPlatform.LINUX if lang != ShellLanguage.POWERSHELL else ShellPlatform.WINDOWS,
+            platform=ShellPlatform.LINUX
+            if lang != ShellLanguage.POWERSHELL
+            else ShellPlatform.WINDOWS,
         )
         res = ReverseShellGenerator.generate(req)
         assert "172.16.0.2" in res.raw_payload

@@ -64,7 +64,9 @@ class SecurityGateEvaluator:
 
             current_signatures = {self._finding_signature(f) for f in all_findings}
             resolved_count = sum(
-                1 for bf in baseline_findings if self._finding_signature(bf) not in current_signatures
+                1
+                for bf in baseline_findings
+                if self._finding_signature(bf) not in current_signatures
             )
 
             result.new_findings_count = len(new_findings)
@@ -76,11 +78,21 @@ class SecurityGateEvaluator:
 
         # Calculate severity counts for active findings
         result.total_findings = len(active_findings)
-        result.critical_count = sum(1 for f in active_findings if f.get("severity") == RiskSeverity.CRITICAL.value)
-        result.high_count = sum(1 for f in active_findings if f.get("severity") == RiskSeverity.HIGH.value)
-        result.medium_count = sum(1 for f in active_findings if f.get("severity") == RiskSeverity.MEDIUM.value)
-        result.low_count = sum(1 for f in active_findings if f.get("severity") == RiskSeverity.LOW.value)
-        result.info_count = sum(1 for f in active_findings if f.get("severity") == RiskSeverity.INFO.value)
+        result.critical_count = sum(
+            1 for f in active_findings if f.get("severity") == RiskSeverity.CRITICAL.value
+        )
+        result.high_count = sum(
+            1 for f in active_findings if f.get("severity") == RiskSeverity.HIGH.value
+        )
+        result.medium_count = sum(
+            1 for f in active_findings if f.get("severity") == RiskSeverity.MEDIUM.value
+        )
+        result.low_count = sum(
+            1 for f in active_findings if f.get("severity") == RiskSeverity.LOW.value
+        )
+        result.info_count = sum(
+            1 for f in active_findings if f.get("severity") == RiskSeverity.INFO.value
+        )
 
         # 1. Evaluate Critical threshold
         if result.critical_count > self.policy.max_critical:
@@ -162,7 +174,16 @@ class SecurityGateEvaluator:
                 category = str(finding.get("category", "")).lower()
                 title = str(finding.get("title", "")).lower()
                 rule_name = str(finding.get("rule_name", "")).lower()
-                if "secret" in category or "credential" in category or "token" in category or "key" in category or "private key" in title or "api key" in title or "secret" in title or "access_key" in rule_name:
+                if (
+                    "secret" in category
+                    or "credential" in category
+                    or "token" in category
+                    or "key" in category
+                    or "private key" in title
+                    or "api key" in title
+                    or "secret" in title
+                    or "access_key" in rule_name
+                ):
                     result.add_violation(
                         rule_name="exposed_secret",
                         severity=RiskSeverity.CRITICAL,
@@ -256,7 +277,7 @@ class SecurityGateEvaluator:
             web_findings = getattr(web, "findings", None)
             if web_findings is None and isinstance(web, dict):
                 web_findings = web.get("findings", [])
-            for f in (web_findings or []):
+            for f in web_findings or []:
                 fd = self._to_finding_dict(f)
                 if fd and fd not in findings:
                     findings.append(fd)
@@ -267,7 +288,7 @@ class SecurityGateEvaluator:
             sec_findings = getattr(sec, "findings", None)
             if sec_findings is None and isinstance(sec, dict):
                 sec_findings = sec.get("findings", [])
-            for f in (sec_findings or []):
+            for f in sec_findings or []:
                 fd = self._to_finding_dict(f)
                 if fd and fd not in findings:
                     findings.append(fd)
@@ -278,7 +299,7 @@ class SecurityGateEvaluator:
             tls_findings = getattr(tls_rep, "findings", None)
             if tls_findings is None and isinstance(tls_rep, dict):
                 tls_findings = tls_rep.get("findings", [])
-            for f in (tls_findings or []):
+            for f in tls_findings or []:
                 fd = self._to_finding_dict(f)
                 if fd and fd not in findings:
                     findings.append(fd)
@@ -289,7 +310,7 @@ class SecurityGateEvaluator:
             crawl_findings = getattr(crawl, "findings", None)
             if crawl_findings is None and isinstance(crawl, dict):
                 crawl_findings = crawl.get("findings", [])
-            for f in (crawl_findings or []):
+            for f in crawl_findings or []:
                 fd = self._to_finding_dict(f)
                 if fd and fd not in findings:
                     findings.append(fd)
@@ -300,7 +321,7 @@ class SecurityGateEvaluator:
             cloud_findings = getattr(cloud, "findings", None)
             if cloud_findings is None and isinstance(cloud, dict):
                 cloud_findings = cloud.get("findings", [])
-            for f in (cloud_findings or []):
+            for f in cloud_findings or []:
                 fd = self._to_finding_dict(f)
                 if fd and fd not in findings:
                     findings.append(fd)
@@ -350,11 +371,19 @@ class SecurityGateEvaluator:
             host_ports = getattr(host, "ports", None)
             if host_ports is None and isinstance(host, dict):
                 host_ports = host.get("ports", [])
-            for p in (host_ports or []):
-                status = getattr(p, "status", None) if not isinstance(p, dict) else p.get("status", "")
-                is_open = getattr(p, "is_open", False) if not isinstance(p, dict) else p.get("is_open", False)
+            for p in host_ports or []:
+                status = (
+                    getattr(p, "status", None) if not isinstance(p, dict) else p.get("status", "")
+                )
+                is_open = (
+                    getattr(p, "is_open", False)
+                    if not isinstance(p, dict)
+                    else p.get("is_open", False)
+                )
                 if status == "open" or status == 1 or is_open:
-                    port_num = getattr(p, "port", None) if not isinstance(p, dict) else p.get("port")
+                    port_num = (
+                        getattr(p, "port", None) if not isinstance(p, dict) else p.get("port")
+                    )
                     if isinstance(port_num, int):
                         ports.add(port_num)
         return sorted(ports)
@@ -372,24 +401,54 @@ class SecurityGateEvaluator:
                 insecure_count = tls_rep.get("insecure_ciphers_count", 0)
             if not insecure_count and ciphers:
                 insecure_count = sum(
-                    1 for c in ciphers
-                    if str(getattr(c, "strength", getattr(c, "risk_severity", "")) if not isinstance(c, dict) else c.get("strength", c.get("risk_severity", ""))).upper() in ("BROKEN", "INSECURE")
+                    1
+                    for c in ciphers
+                    if str(
+                        getattr(c, "strength", getattr(c, "risk_severity", ""))
+                        if not isinstance(c, dict)
+                        else c.get("strength", c.get("risk_severity", ""))
+                    ).upper()
+                    in ("BROKEN", "INSECURE")
                 )
-            target = getattr(tls_rep, "target_host", getattr(tls_rep, "target", "")) if not isinstance(tls_rep, dict) else (tls_rep.get("target_host") or tls_rep.get("target", ""))
+            target = (
+                getattr(tls_rep, "target_host", getattr(tls_rep, "target", ""))
+                if not isinstance(tls_rep, dict)
+                else (tls_rep.get("target_host") or tls_rep.get("target", ""))
+            )
             return {
-                "grade": getattr(tls_rep, "grade", getattr(tls_rep, "overall_grade", "A")) if not isinstance(tls_rep, dict) else (tls_rep.get("grade") or tls_rep.get("overall_grade", "A")),
-                "is_expired": getattr(tls_rep, "is_expired", False) if not isinstance(tls_rep, dict) else tls_rep.get("is_expired", False),
+                "grade": getattr(tls_rep, "grade", getattr(tls_rep, "overall_grade", "A"))
+                if not isinstance(tls_rep, dict)
+                else (tls_rep.get("grade") or tls_rep.get("overall_grade", "A")),
+                "is_expired": getattr(tls_rep, "is_expired", False)
+                if not isinstance(tls_rep, dict)
+                else tls_rep.get("is_expired", False),
                 "endpoint": target,
                 "insecure_ciphers_count": insecure_count or 0,
             }
 
         # 2. Check web_audits -> tls_audit
         for web in report.get("web_audits", []):
-            tls = getattr(web, "tls_audit", None) if not isinstance(web, dict) else web.get("tls_audit")
+            tls = (
+                getattr(web, "tls_audit", None)
+                if not isinstance(web, dict)
+                else web.get("tls_audit")
+            )
             if tls:
-                grade = getattr(tls, "grade", "A") if not isinstance(tls, dict) else tls.get("grade", "A")
-                is_expired = getattr(tls, "is_expired", False) if not isinstance(tls, dict) else tls.get("is_expired", False)
-                endpoint = getattr(web, "target_url", "") if not isinstance(web, dict) else web.get("target_url", "")
+                grade = (
+                    getattr(tls, "grade", "A")
+                    if not isinstance(tls, dict)
+                    else tls.get("grade", "A")
+                )
+                is_expired = (
+                    getattr(tls, "is_expired", False)
+                    if not isinstance(tls, dict)
+                    else tls.get("is_expired", False)
+                )
+                endpoint = (
+                    getattr(web, "target_url", "")
+                    if not isinstance(web, dict)
+                    else web.get("target_url", "")
+                )
                 return {
                     "grade": grade,
                     "is_expired": is_expired,

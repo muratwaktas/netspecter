@@ -52,7 +52,11 @@ async def test_audit_idor_numeric_stepping_detected():
         target_url="https://target.corp/api/account?id=100",
     )
 
-    idor_findings = [f for f in findings if "broken object level authorization" in f.title.lower() or "idor" in f.title.lower()]
+    idor_findings = [
+        f
+        for f in findings
+        if "broken object level authorization" in f.title.lower() or "idor" in f.title.lower()
+    ]
     assert len(idor_findings) == 1
     f = idor_findings[0]
     assert f.severity == RiskSeverity.HIGH
@@ -75,7 +79,9 @@ async def test_audit_idor_path_based_detected():
         else:
             # Baseline /orders/50
             resp.status_code = 200
-            resp.text = '{"order_id": 50, "customer": "David LLC", "total": 450.00, "items": ["Keyboards"]}'
+            resp.text = (
+                '{"order_id": 50, "customer": "David LLC", "total": 450.00, "items": ["Keyboards"]}'
+            )
         return resp
 
     mock_client.get = AsyncMock(side_effect=side_effect)

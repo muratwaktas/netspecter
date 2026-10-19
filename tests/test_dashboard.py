@@ -186,6 +186,9 @@ async def test_scan_manager_broadcast():
 @pytest.fixture
 def test_client(tmp_path: Path):
     """Create FastAPI test client with isolated storage directory."""
+    from netspecter.dashboard.storage import scan_storage
+
+    scan_storage.clear()
     app = create_dashboard_app(storage_dir=tmp_path)
     return TestClient(app)
 
@@ -297,6 +300,7 @@ def test_scan_export_formats(test_client: TestClient):
 
     # Ensure scan has completed report_data for export testing
     from netspecter.dashboard.storage import scan_storage
+
     report = NetSpecterReport(target="https://export-test.local")
     asyncio.run(scan_storage.complete_scan(scan_id, report, duration_seconds=1.5))
 

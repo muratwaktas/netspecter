@@ -32,11 +32,18 @@ async def test_persistent_cache_poisoning_detection() -> None:
             # Reverse proxy serves cached poisoned response!
             return httpx.Response(
                 200,
-                headers={"X-Cache": "HIT", "CF-Cache-Status": "HIT", "Age": "12", "Content-Type": "text/html"},
+                headers={
+                    "X-Cache": "HIT",
+                    "CF-Cache-Status": "HIT",
+                    "Age": "12",
+                    "Content-Type": "text/html",
+                },
                 text=f"<html><script src='https://{poisoned_state['canary']}/static/bundle.js'></script></html>",
             )
 
-        return httpx.Response(200, headers={"Content-Type": "text/html"}, text="<html>Clean page</html>")
+        return httpx.Response(
+            200, headers={"Content-Type": "text/html"}, text="<html>Clean page</html>"
+        )
 
     transport = httpx.MockTransport(_handler)
     async with httpx.AsyncClient(transport=transport) as client:
@@ -66,7 +73,9 @@ async def test_unkeyed_header_reflection_without_cache() -> None:
                 headers={"Content-Type": "text/html", "Cache-Control": "no-store"},
                 text=f"<div>Base path override: {x_orig}</div>",
             )
-        return httpx.Response(200, headers={"Content-Type": "text/html"}, text="<div>Default page</div>")
+        return httpx.Response(
+            200, headers={"Content-Type": "text/html"}, text="<div>Default page</div>"
+        )
 
     transport = httpx.MockTransport(_handler)
     async with httpx.AsyncClient(transport=transport) as client:

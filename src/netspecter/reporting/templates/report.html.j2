@@ -689,6 +689,17 @@
               <td style="color: var(--text-secondary); font-size: 0.85rem;">{{ f.category }}</td>
               <td>
                 <strong style="color: var(--text-primary);">{{ f.title }}</strong>
+                {% if f.cve_id %}
+                  <div style="margin-top: 0.35rem; display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;">
+                    <span class="badge badge-critical" style="font-size: 0.72rem; font-family: var(--font-mono);">{{ f.cve_id }}</span>
+                    {% if f.is_cisa_kev %}
+                      <span class="badge" style="font-size: 0.70rem; background: #dc2626; color: white;">🚨 CISA KEV EXPLOITED</span>
+                    {% endif %}
+                    {% if f.epss_score %}
+                      <span class="badge" style="font-size: 0.70rem; background: #d97706; color: white;">EPSS {{ (f.epss_score * 100) | round(1) }}%</span>
+                    {% endif %}
+                  </div>
+                {% endif %}
                 {% if f.cwe_id %}<div style="font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono); margin-top: 0.2rem;">{{ f.cwe_id }} &bull; {{ f.owasp_tag or '' }}</div>{% endif %}
               </td>
               <td>

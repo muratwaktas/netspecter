@@ -48,8 +48,13 @@ runner = CliRunner()
 def test_detect_ci_context_local(monkeypatch):
     """Verifies that without CI environment variables, LOCAL context is detected."""
     for key in [
-        "GITHUB_ACTIONS", "GITLAB_CI", "TF_BUILD", "JENKINS_URL",
-        "CIRCLECI", "TRAVIS", "BITBUCKET_COMMIT",
+        "GITHUB_ACTIONS",
+        "GITLAB_CI",
+        "TF_BUILD",
+        "JENKINS_URL",
+        "CIRCLECI",
+        "TRAVIS",
+        "BITBUCKET_COMMIT",
     ]:
         monkeypatch.delenv(key, raising=False)
 
@@ -510,7 +515,9 @@ def test_precommit_scan_detects_hardcoded_secret(tmp_path):
     assert result.passed is False
     assert result.exit_code == 1
     assert len(result.violations) >= 1
-    assert any("aws" in v.rule_name.lower() or "github" in v.rule_name.lower() for v in result.violations)
+    assert any(
+        "aws" in v.rule_name.lower() or "github" in v.rule_name.lower() for v in result.violations
+    )
 
 
 def test_precommit_scan_ignores_binaries(tmp_path):

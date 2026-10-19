@@ -41,9 +41,15 @@ app = typer.Typer(
 @app.command(name="discover", help="Discover asset surface via Certificate Transparency & BGP ASN.")
 def discover_surface_command(
     domain: Annotated[str, typer.Argument(help="Target apex domain (e.g. example.com)")],
-    ct_logs: Annotated[bool, typer.Option("--ct/--no-ct", help="Query crt.sh Certificate Transparency logs")] = True,
-    asn_lookup: Annotated[bool, typer.Option("--asn/--no-asn", help="Resolve ASN & BGP network route")] = True,
-    output: Annotated[Path | None, typer.Option("--output", "-o", help="Save discovered surface to JSON")] = None,
+    ct_logs: Annotated[
+        bool, typer.Option("--ct/--no-ct", help="Query crt.sh Certificate Transparency logs")
+    ] = True,
+    asn_lookup: Annotated[
+        bool, typer.Option("--asn/--no-asn", help="Resolve ASN & BGP network route")
+    ] = True,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Save discovered surface to JSON")
+    ] = None,
 ) -> None:
     """Discovers exposed hostnames via CT logs and resolves organization ASN routing."""
     print_banner()
@@ -92,9 +98,15 @@ def discover_surface_command(
 
 @app.command(name="takeover", help="Audit subdomains for dangling cloud CNAMEs & takeovers.")
 def takeover_command(
-    domains: Annotated[list[str], typer.Argument(help="Subdomain(s) to verify for takeover vulnerabilities")],
-    concurrency: Annotated[int, typer.Option("--concurrency", "-c", help="Concurrent probe tasks")] = 15,
-    output: Annotated[Path | None, typer.Option("--output", "-o", help="Save takeover findings to JSON")] = None,
+    domains: Annotated[
+        list[str], typer.Argument(help="Subdomain(s) to verify for takeover vulnerabilities")
+    ],
+    concurrency: Annotated[
+        int, typer.Option("--concurrency", "-c", help="Concurrent probe tasks")
+    ] = 15,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Save takeover findings to JSON")
+    ] = None,
 ) -> None:
     """Verifies DNS CNAME delegations against signatures of over 20 cloud services."""
     print_banner()
@@ -131,11 +143,17 @@ def takeover_command(
         console.print(f"\n[bold green]✔ Findings saved to {output}[/bold green]")
 
 
-@app.command(name="graph", help="Synthesize Cyber Attack Graph & Cytoscape interactive HTML visualizer.")
+@app.command(
+    name="graph", help="Synthesize Cyber Attack Graph & Cytoscape interactive HTML visualizer."
+)
 def graph_command(
     report_file: Annotated[Path, typer.Argument(help="Path to NetSpecter report JSON file")],
-    html: Annotated[Path | None, typer.Option("--html", help="Path to write interactive Cytoscape HTML")] = None,
-    output: Annotated[Path | None, typer.Option("--output", "-o", help="Path to write attack graph JSON")] = None,
+    html: Annotated[
+        Path | None, typer.Option("--html", help="Path to write interactive Cytoscape HTML")
+    ] = None,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Path to write attack graph JSON")
+    ] = None,
 ) -> None:
     """Models multi-layer cyber topology and critical paths from scan report."""
     print_banner()
@@ -160,7 +178,9 @@ def graph_command(
         html.parent.mkdir(parents=True, exist_ok=True)
         html_content = AttackGraphBuilder.render_html(graph)
         html.write_text(html_content, encoding="utf-8")
-        console.print(f"\n[bold green]✔ Interactive Cyber Attack Graph exported to {html}[/bold green]")
+        console.print(
+            f"\n[bold green]✔ Interactive Cyber Attack Graph exported to {html}[/bold green]"
+        )
 
     if output:
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -172,8 +192,12 @@ def graph_command(
 def diff_command(
     baseline: Annotated[Path, typer.Argument(help="Path to baseline NetSpecter report JSON")],
     current: Annotated[Path, typer.Argument(help="Path to current NetSpecter report JSON")],
-    markdown: Annotated[Path | None, typer.Option("--markdown", "-m", help="Export markdown diff summary")] = None,
-    output: Annotated[Path | None, typer.Option("--output", "-o", help="Save drift analysis to JSON")] = None,
+    markdown: Annotated[
+        Path | None, typer.Option("--markdown", "-m", help="Export markdown diff summary")
+    ] = None,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Save drift analysis to JSON")
+    ] = None,
 ) -> None:
     """Compares baseline and current scans to detect asset expansion or risk remediation."""
     print_banner()

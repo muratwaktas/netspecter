@@ -184,9 +184,7 @@ def detect_ci_context(env: dict[str, str] | None = None) -> CiContext:
         )
 
     # 6. Generic CI fallback or Local
-    is_generic_ci = any(
-        k in e for k in ("CI", "CONTINUOUS_INTEGRATION", "BITBUCKET_BUILD_NUMBER")
-    )
+    is_generic_ci = any(k in e for k in ("CI", "CONTINUOUS_INTEGRATION", "BITBUCKET_BUILD_NUMBER"))
     return CiContext(
         provider=CiProvider.BITBUCKET if "BITBUCKET_BUILD_NUMBER" in e else CiProvider.LOCAL,
         is_ci=is_generic_ci,

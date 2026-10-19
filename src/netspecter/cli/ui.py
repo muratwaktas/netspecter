@@ -38,6 +38,7 @@ from netspecter.exploit.metasploit.models import MsfModule, MsfSession
 from netspecter.exploit.models import ExploitVerificationResult, VulnerabilityChain
 from netspecter.oob.models import OobFinding, OobInteraction, OobSession
 from netspecter.proxy.models import ProxyFlow, ProxySessionStats
+from netspecter.remediation.models import PatchType, RemediationBundle
 from netspecter.secrets.models import SecretFinding
 from netspecter.secrets.verifier.models import VerificationStatus
 from netspecter.surface.models import (
@@ -174,6 +175,29 @@ def render_ports_table(host: HostFinding) -> None:
     console.print(table)
 
 
+def render_discovered_hosts_table(hosts: list[HostFinding]) -> None:
+    """Renders active hosts discovered during subnet / CIDR sweep."""
+    table = Table(
+        title=f"[*] Active Subnet Discovery: [bold green]{len(hosts)} Host(s) Online[/bold green]",
+        border_style="green",
+    )
+    table.add_column("IP Address", style="bold cyan")
+    table.add_column("Hostname / FQDN", style="yellow")
+    table.add_column("State", style="bold green")
+    table.add_column("Latency", style="dim green", justify="right")
+
+    for h in hosts:
+        hostname = h.hostname or h.host or "-"
+        table.add_row(
+            h.ip,
+            hostname,
+            "ONLINE",
+            f"{h.latency_ms} ms" if h.latency_ms else "< 1.0 ms",
+        )
+
+    console.print(table)
+
+
 def render_findings_table(findings: list[WebFinding]) -> None:
     """Renders a table of vulnerabilities and configuration findings."""
     if not findings:
@@ -191,7 +215,21 @@ def render_findings_table(findings: list[WebFinding]) -> None:
 
     for f in findings:
         sev_text = Text(f.severity.value, style=f.severity.color)
-        cwe_owasp = f"{f.cwe_id or ''}\n{f.owasp_tag or ''}".strip()
+        meta_parts: list[str] = []
+        cve_key = getattr(f, "cve_id", None) or getattr(f, "cve", None)
+        if cve_key:
+            cve_str = f"[bold red]{cve_key}[/bold red]"
+            if getattr(f, "is_cisa_kev", False):
+                cve_str += " [bold red][KEV][/bold red]"
+            epss_val = getattr(f, "epss_score", None)
+            if epss_val:
+                cve_str += f" [yellow]({epss_val * 100:.0f}% EPSS)[/yellow]"
+            meta_parts.append(cve_str)
+        if f.cwe_id:
+            meta_parts.append(f.cwe_id)
+        if f.owasp_tag:
+            meta_parts.append(f.owasp_tag)
+        cwe_owasp = "\n".join(meta_parts).strip()
         rem_short = f.remediation[:60] + "..." if len(f.remediation) > 60 else f.remediation
 
         table.add_row(
@@ -218,6 +256,17 @@ def print_final_summary(report: NetSpecterReport) -> None:
     text.append(f"HIGH:             {s.high_findings}\n", style="bright_red")
     text.append(f"MEDIUM:           {s.medium_findings}\n", style="yellow")
     text.append(f"LOW / INFO:       {s.low_findings + s.info_findings}\n", style="green")
+
+    cve_count = sum(
+        1 for f in report.all_findings if getattr(f, "cve_id", None) or getattr(f, "cve", None)
+    )
+    kev_count = sum(1 for f in report.all_findings if getattr(f, "is_cisa_kev", False))
+    if cve_count > 0:
+        kev_txt = f" (CISA KEV: {kev_count})" if kev_count > 0 else ""
+        text.append(
+            f"CVEs Tracked:     {cve_count}{kev_txt}\n",
+            style="bold red" if kev_count > 0 else "yellow",
+        )
 
     panel = Panel(
         text,
@@ -833,6 +882,18 @@ def render_cloud_summary_table(report: CloudAuditReport) -> None:
         else "[green]0 (Secure)[/green]",
     )
     table.add_row(
+        "Exposed DevOps & CI/CD Control Planes",
+        f"[bold red]{len(report.devops_findings)}[/bold red]"
+        if report.devops_findings
+        else "[green]0 (Secure)[/green]",
+    )
+    table.add_row(
+        "Serverless & Cloud Function Flaws",
+        f"[bold red]{len(report.serverless_findings)}[/bold red]"
+        if report.serverless_findings
+        else "[green]0 (Secure)[/green]",
+    )
+    table.add_row(
         "IMDS SSRF Exposure Vectors",
         f"[bold red]{len(report.imds_findings)}[/bold red]"
         if report.imds_findings
@@ -1116,12 +1177,16 @@ def render_gate_evaluation_table(result: GateEvaluationResult) -> None:
         "Gate Status",
         f"[bold {status_color}]{'PASSED' if result.passed else 'FAILED'}[/bold {status_color}] (exit code: {result.exit_code})",
     )
-    table.add_row("Pipeline Action", f"[{status_color}]{result.action.value.upper()}[/{status_color}]")
+    table.add_row(
+        "Pipeline Action", f"[{status_color}]{result.action.value.upper()}[/{status_color}]"
+    )
     table.add_row("Policy Name", result.policy.name)
     table.add_row("Total Scanned Findings", str(result.total_findings))
     if result.baseline_findings_count > 0:
         table.add_row("Baseline Known Findings", str(result.baseline_findings_count))
-        table.add_row("New Findings Introduced", f"[bold yellow]{result.new_findings_count}[/bold yellow]")
+        table.add_row(
+            "New Findings Introduced", f"[bold yellow]{result.new_findings_count}[/bold yellow]"
+        )
 
     table.add_row(
         "Violations Triggered",
@@ -1213,7 +1278,9 @@ def render_exploit_verification_table(result: ExploitVerificationResult) -> None
 
     table.add_row("Target Endpoint", result.target_url)
     table.add_row("Vulnerability Type", result.vulnerability_type)
-    table.add_row("Verification Status", f"[bold {status_color}]{status_text}[/bold {status_color}]")
+    table.add_row(
+        "Verification Status", f"[bold {status_color}]{status_text}[/bold {status_color}]"
+    )
     table.add_row("Confidence Level", f"{result.confidence:.1%}")
     table.add_row("Non-Destructive Safe Probe", "Yes (No Persistent Side Effects)")
     if result.response_status:
@@ -1250,8 +1317,14 @@ def render_batch_verification_table(results: list[ExploitVerificationResult]) ->
     table.add_column("Evidence Preview", style="dim white", overflow="ellipsis")
 
     for r in results:
-        status_badge = "[bold green]CONFIRMED[/bold green]" if r.verified else "[bold yellow]UNVERIFIED[/bold yellow]"
-        evidence_snippet = r.extracted_evidence[:50] + ("..." if len(r.extracted_evidence) > 50 else "")
+        status_badge = (
+            "[bold green]CONFIRMED[/bold green]"
+            if r.verified
+            else "[bold yellow]UNVERIFIED[/bold yellow]"
+        )
+        evidence_snippet = r.extracted_evidence[:50] + (
+            "..." if len(r.extracted_evidence) > 50 else ""
+        )
         table.add_row(
             status_badge,
             r.vuln_type or "Vulnerability",
@@ -1268,7 +1341,9 @@ def render_batch_verification_table(results: list[ExploitVerificationResult]) ->
 def render_vulnerability_chains_table(chains: list[VulnerabilityChain]) -> None:
     """Renders correlated vulnerability exploit chains and attack paths."""
     if not chains:
-        console.print("\n[bold green]✔ No multi-stage exploit chains detected across findings.[/bold green]")
+        console.print(
+            "\n[bold green]✔ No multi-stage exploit chains detected across findings.[/bold green]"
+        )
         return
 
     table = Table(
@@ -1329,7 +1404,9 @@ def render_vulnerability_chains_table(chains: list[VulnerabilityChain]) -> None:
 def render_takeover_findings_table(findings: list[TakeoverFinding]) -> None:
     """Renders formatted table of subdomain takeover vulnerability checks."""
     if not findings:
-        console.print("\n[bold green]✔ No subdomain takeover vulnerabilities detected.[/bold green]")
+        console.print(
+            "\n[bold green]✔ No subdomain takeover vulnerabilities detected.[/bold green]"
+        )
         return
 
     table = Table(
@@ -1433,15 +1510,11 @@ def render_surface_drift_table(drift: SurfaceDriftReport) -> None:
     )
     table.add_row(
         "Newly Exposed Ports",
-        f"[bold red]+{len(drift.added_ports)}[/bold red]"
-        if drift.added_ports
-        else "[dim]0[/dim]",
+        f"[bold red]+{len(drift.added_ports)}[/bold red]" if drift.added_ports else "[dim]0[/dim]",
     )
     table.add_row(
         "Closed Ports",
-        f"[dim]-{len(drift.closed_ports)}[/dim]"
-        if drift.closed_ports
-        else "[dim]0[/dim]",
+        f"[dim]-{len(drift.closed_ports)}[/dim]" if drift.closed_ports else "[dim]0[/dim]",
     )
     table.add_row(
         "New Vulnerabilities",
@@ -1549,7 +1622,9 @@ def render_msf_modules_table(modules: list[MsfModule]) -> None:
 def render_msf_sessions_table(sessions: list[MsfSession]) -> None:
     """Renders active Meterpreter and shell sessions from MSF-RPC."""
     if not sessions:
-        console.print("\n[bold yellow]No active Meterpreter or shell sessions open on Metasploit daemon.[/bold yellow]")
+        console.print(
+            "\n[bold yellow]No active Meterpreter or shell sessions open on Metasploit daemon.[/bold yellow]"
+        )
         return
 
     table = Table(
@@ -1614,11 +1689,21 @@ def render_network_audit_report(report: NetworkAuditReport) -> None:
             table.add_row(
                 f"{s.host}:{s.port}",
                 "[bold red]YES[/bold red]" if s.smb_v1_enabled else "[green]NO[/green]",
-                "[green]ENFORCED[/green]" if s.signing_required else "[bold red]DISABLED[/bold red]",
-                "[bold red]VULNERABLE[/bold red]" if s.ntlm_relay_vulnerable else "[green]SAFE[/green]",
-                "[bold red]VULNERABLE[/bold red]" if s.ms17_010_vulnerable else "[green]CLEAN[/green]",
-                "[bold red]VULNERABLE[/bold red]" if s.smbghost_vulnerable else "[green]CLEAN[/green]",
-                "[bold red]ALLOWED[/bold red]" if s.null_session_allowed else "[green]DENIED[/green]",
+                "[green]ENFORCED[/green]"
+                if s.signing_required
+                else "[bold red]DISABLED[/bold red]",
+                "[bold red]VULNERABLE[/bold red]"
+                if s.ntlm_relay_vulnerable
+                else "[green]SAFE[/green]",
+                "[bold red]VULNERABLE[/bold red]"
+                if s.ms17_010_vulnerable
+                else "[green]CLEAN[/green]",
+                "[bold red]VULNERABLE[/bold red]"
+                if s.smbghost_vulnerable
+                else "[green]CLEAN[/green]",
+                "[bold red]ALLOWED[/bold red]"
+                if s.null_session_allowed
+                else "[green]DENIED[/green]",
                 ", ".join(s.accessible_shares) if s.accessible_shares else "-",
             )
         console.print()
@@ -1626,7 +1711,9 @@ def render_network_audit_report(report: NetworkAuditReport) -> None:
 
     # 2. LDAP Table
     if report.ldap_findings:
-        table = Table(title="🌳 Active Directory LDAP Directory Service (Port 389/636)", border_style="blue")
+        table = Table(
+            title="🌳 Active Directory LDAP Directory Service (Port 389/636)", border_style="blue"
+        )
         table.add_column("Host", style="cyan")
         table.add_column("SSL", justify="center")
         table.add_column("Anon Bind", justify="center")
@@ -1638,10 +1725,16 @@ def render_network_audit_report(report: NetworkAuditReport) -> None:
             table.add_row(
                 f"{ld.host}:{ld.port}",
                 "[green]YES[/green]" if ld.ssl else "[yellow]NO[/yellow]",
-                "[bold red]ALLOWED[/bold red]" if ld.anonymous_bind_allowed else "[green]DENIED[/green]",
+                "[bold red]ALLOWED[/bold red]"
+                if ld.anonymous_bind_allowed
+                else "[green]DENIED[/green]",
                 ld.default_naming_context or "-",
-                f"{ld.domain_functionality} / {ld.forest_functionality}" if ld.domain_functionality else "-",
-                ", ".join(ld.supported_sasl_mechanisms[:3]) if ld.supported_sasl_mechanisms else "-",
+                f"{ld.domain_functionality} / {ld.forest_functionality}"
+                if ld.domain_functionality
+                else "-",
+                ", ".join(ld.supported_sasl_mechanisms[:3])
+                if ld.supported_sasl_mechanisms
+                else "-",
             )
         console.print()
         console.print(table)
@@ -1659,7 +1752,9 @@ def render_network_audit_report(report: NetworkAuditReport) -> None:
             table.add_row(
                 f"{k.host}:{k.port}",
                 k.realm or "-",
-                ", ".join(k.asrep_roastable_accounts) if k.asrep_roastable_accounts else "[dim]None[/dim]",
+                ", ".join(k.asrep_roastable_accounts)
+                if k.asrep_roastable_accounts
+                else "[dim]None[/dim]",
                 ", ".join(k.preauth_required_accounts[:5]) if k.preauth_required_accounts else "-",
                 "[bold red]POSSIBLE[/bold red]" if k.user_enumeration_possible else "[dim]No[/dim]",
             )
@@ -1678,9 +1773,15 @@ def render_network_audit_report(report: NetworkAuditReport) -> None:
         for r in report.rdp_findings:
             table.add_row(
                 f"{r.host}:{r.port}",
-                "[green]YES[/green]" if r.nla_required else "[bold red]NO (CredSSP Optional)[/bold red]",
-                "[bold red]ALLOWED[/bold red]" if r.weak_encryption_allowed else "[green]BLOCKED[/green]",
-                "[bold red]VULNERABLE[/bold red]" if r.bluekeep_vulnerable else "[green]CLEAN[/green]",
+                "[green]YES[/green]"
+                if r.nla_required
+                else "[bold red]NO (CredSSP Optional)[/bold red]",
+                "[bold red]ALLOWED[/bold red]"
+                if r.weak_encryption_allowed
+                else "[green]BLOCKED[/green]",
+                "[bold red]VULNERABLE[/bold red]"
+                if r.bluekeep_vulnerable
+                else "[green]CLEAN[/green]",
                 r.certificate_subject or "-",
             )
         console.print()
@@ -1697,7 +1798,9 @@ def render_network_audit_report(report: NetworkAuditReport) -> None:
         for sn in report.snmp_findings:
             table.add_row(
                 f"{sn.host}:{sn.port}",
-                f"[bold red]{sn.community_string_found}[/bold red]" if sn.community_string_found else "[dim]Protected[/dim]",
+                f"[bold red]{sn.community_string_found}[/bold red]"
+                if sn.community_string_found
+                else "[dim]Protected[/dim]",
                 sn.system_description or "-",
                 sn.system_name or "-",
             )
@@ -1765,7 +1868,9 @@ def render_oob_interactions(interactions: list[OobInteraction]) -> None:
 def render_oob_findings(findings: list[OobFinding]) -> None:
     """Renders confirmed blind vulnerabilities verified via OOB callbacks."""
     if not findings:
-        console.print("\n[bold green]Zero blind out-of-band vulnerabilities confirmed.[/bold green]")
+        console.print(
+            "\n[bold green]Zero blind out-of-band vulnerabilities confirmed.[/bold green]"
+        )
         return
 
     table = Table(
@@ -1824,7 +1929,9 @@ def render_proxy_session(
     console.print(panel)
 
 
-def render_proxy_flows_table(flows: list[ProxyFlow], title: str = "Captured HTTP/HTTPS Flows") -> None:
+def render_proxy_flows_table(
+    flows: list[ProxyFlow], title: str = "Captured HTTP/HTTPS Flows"
+) -> None:
     """Renders tabular overview of captured proxy flows."""
     if not flows:
         console.print("\n[dim]No proxy traffic recorded yet.[/dim]")
@@ -1859,7 +1966,9 @@ def render_proxy_flows_table(flows: list[ProxyFlow], title: str = "Captured HTTP
             else "dim white"
         )
         status_text = Text(str(status) if status else "-", style=status_style)
-        tampered_text = Text("YES", style="bold red") if flow.is_tampered else Text("NO", style="dim green")
+        tampered_text = (
+            Text("YES", style="bold red") if flow.is_tampered else Text("NO", style="dim green")
+        )
 
         table.add_row(
             flow.id,
@@ -1874,4 +1983,78 @@ def render_proxy_flows_table(flows: list[ProxyFlow], title: str = "Captured HTTP
     console.print(table)
 
 
+def render_remediation_bundle_table(
+    bundle: RemediationBundle, output_dir: str | None = None
+) -> None:
+    """Renders tabular overview of synthesized autonomous remediation patches."""
+    if not bundle.patches:
+        console.print(
+            "\n[dim]No remediation patches synthesized (no applicable vulnerabilities identified).[/dim]"
+        )
+        return
 
+    table = Table(
+        title=f"🛠️ Autonomous Remediation & Patch Synthesizer ({bundle.total_patches} Patches)",
+        border_style="cyan",
+    )
+    table.add_column("Patch ID", style="dim cyan", width=14)
+    table.add_column("CVE / Rule", style="bold red", width=16)
+    table.add_column("Target Tech", style="bold white", width=16)
+    table.add_column("Type", justify="center", width=16)
+    table.add_column("Artifact File", style="bold yellow", width=36)
+    table.add_column("Remediation Title", style="white", overflow="fold")
+
+    for patch in bundle.patches:
+        type_str = str(patch.patch_type)
+        if patch.patch_type == PatchType.BASH_SCRIPT:
+            type_style = "bold green"
+            badge = "Bash Script"
+        elif patch.patch_type == PatchType.ANSIBLE_PLAYBOOK:
+            type_style = "bold yellow"
+            badge = "Ansible"
+        elif patch.patch_type == PatchType.CONFIG_SNIPPET:
+            type_style = "bold cyan"
+            badge = "Config Snippet"
+        elif patch.patch_type == PatchType.DOCKER_OVERLAY:
+            type_style = "bold blue"
+            badge = "Docker"
+        else:
+            type_style = "bold magenta"
+            badge = type_str.upper()
+
+        cve_display = patch.cve_id or (patch.finding_id[:14] if patch.finding_id else "HARDENING")
+
+        table.add_row(
+            patch.patch_id,
+            cve_display,
+            patch.target_technology,
+            Text(badge, style=type_style),
+            patch.file_name,
+            patch.title,
+        )
+
+    console.print()
+    console.print(table)
+
+    summary_lines = [
+        f"[bold white]Target Host / Scope:[/bold white]    [cyan]{bundle.target}[/cyan]",
+        f"[bold white]Synthesized Patches:[/bold white]    [bold green]{bundle.total_patches}[/bold green]",
+        "[bold white]Ansible Playbook:[/bold white]       "
+        + (
+            "[bold green]Automated (site_remediation.yml)[/bold green]"
+            if bundle.ansible_playbook
+            else "[dim]None[/dim]"
+        ),
+    ]
+    if output_dir:
+        summary_lines.append(
+            f"[bold white]Export Directory:[/bold white]       [bold yellow]{output_dir}[/bold yellow]"
+        )
+
+    panel = Panel(
+        "\n".join(summary_lines),
+        title="[bold cyan]Autonomous Remediation Summary[/bold cyan]",
+        border_style="cyan",
+        padding=(0, 2),
+    )
+    console.print(panel)

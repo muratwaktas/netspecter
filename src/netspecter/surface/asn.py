@@ -182,7 +182,9 @@ class AsnLookupEngine:
                 resp = await client.get(url)
                 if resp.status_code == 200:
                     raw_data = resp.json()
-                    data: dict[str, Any] = await raw_data if inspect.isawaitable(raw_data) else raw_data
+                    data: dict[str, Any] = (
+                        await raw_data if inspect.isawaitable(raw_data) else raw_data
+                    )
 
                     # Check standard RDAP format or mock format
                     asn_raw = data.get("asn") or data.get("autnum")
@@ -240,7 +242,9 @@ class AsnLookupEngine:
                 resp = await client.get(url)
                 if resp.status_code == 200:
                     raw_data = resp.json()
-                    res: dict[str, Any] = await raw_data if inspect.isawaitable(raw_data) else raw_data
+                    res: dict[str, Any] = (
+                        await raw_data if inspect.isawaitable(raw_data) else raw_data
+                    )
                     data = res.get("data", {})
                     asns = data.get("asns", [])
                     prefix = data.get("prefix", f"{ip_str}/32")

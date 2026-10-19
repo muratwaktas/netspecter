@@ -70,16 +70,18 @@ class C2Simulator:
         edr_matrix: list[dict[str, Any]] = []
         for hop in lateral_plan.hops:
             fp = hop.edr_footprint
-            edr_matrix.append({
-                "hop": hop.step_number,
-                "technique": hop.technique_name,
-                "mitre_id": fp.mitre_technique_id,
-                "sysmon_events": fp.sysmon_event_ids,
-                "windows_events": fp.windows_event_ids,
-                "process": fp.process_spawned,
-                "network_port": fp.network_indicator,
-                "detection_risk": fp.detection_risk,
-            })
+            edr_matrix.append(
+                {
+                    "hop": hop.step_number,
+                    "technique": hop.technique_name,
+                    "mitre_id": fp.mitre_technique_id,
+                    "sysmon_events": fp.sysmon_event_ids,
+                    "windows_events": fp.windows_event_ids,
+                    "process": fp.process_spawned,
+                    "network_port": fp.network_indicator,
+                    "detection_risk": fp.detection_risk,
+                }
+            )
 
         # 5. Resilience rating & Strategic recommendation
         resilience = "CRITICAL_EXPOSURE" if lateral_plan.detection_probability < 0.4 else "MODERATE"

@@ -40,15 +40,33 @@ class ScanProfile(StrEnum):
 class ScanRequest(BaseModel):
     """Client configuration payload submitted to initiate a security audit."""
 
-    target: str = Field(..., description="Target hostname, IP, or base URL (e.g. https://example.com)")
-    profile: ScanProfile = Field(default=ScanProfile.FULL, description="Scanning scope and depth preset")
-    ports: str | None = Field(default="top20", description="Port range specifier ('top20', 'top100', '1-1024', etc.)")
-    concurrency: int = Field(default=10, ge=1, le=50, description="Concurrent socket and HTTP worker count")
-    template_tags: list[str] = Field(default_factory=list, description="Filter Nuclei/community template tags")
-    template_ids: list[str] = Field(default_factory=list, description="Explicit template IDs to execute")
-    include_secrets: bool = Field(default=True, description="Enable credential and secret leak discovery")
-    include_surface: bool = Field(default=True, description="Enable subdomain and attack surface reconnaissance")
-    subdomains: list[str] = Field(default_factory=list, description="Optional seed subdomains for surface analysis")
+    target: str = Field(
+        ..., description="Target hostname, IP, or base URL (e.g. https://example.com)"
+    )
+    profile: ScanProfile = Field(
+        default=ScanProfile.FULL, description="Scanning scope and depth preset"
+    )
+    ports: str | None = Field(
+        default="top20", description="Port range specifier ('top20', 'top100', '1-1024', etc.)"
+    )
+    concurrency: int = Field(
+        default=10, ge=1, le=50, description="Concurrent socket and HTTP worker count"
+    )
+    template_tags: list[str] = Field(
+        default_factory=list, description="Filter Nuclei/community template tags"
+    )
+    template_ids: list[str] = Field(
+        default_factory=list, description="Explicit template IDs to execute"
+    )
+    include_secrets: bool = Field(
+        default=True, description="Enable credential and secret leak discovery"
+    )
+    include_surface: bool = Field(
+        default=True, description="Enable subdomain and attack surface reconnaissance"
+    )
+    subdomains: list[str] = Field(
+        default_factory=list, description="Optional seed subdomains for surface analysis"
+    )
 
 
 class LogMessage(BaseModel):
@@ -159,7 +177,9 @@ class ScanDetail(BaseModel):
                 else:
                     data.setdefault("target", getattr(summary, "target", ""))
                     data.setdefault("status", getattr(summary, "status", ScanStatus.PENDING))
-                    data.setdefault("scan_id", getattr(summary, "id", "") or getattr(summary, "scan_id", ""))
+                    data.setdefault(
+                        "scan_id", getattr(summary, "id", "") or getattr(summary, "scan_id", "")
+                    )
         return data
 
 

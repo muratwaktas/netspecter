@@ -144,8 +144,12 @@ def audit_security_headers(
                 if "'unsafe-inline'" in val_lower:
                     csp_issues.append("contains 'unsafe-inline' (allows inline script execution)")
                 if "'unsafe-eval'" in val_lower:
-                    csp_issues.append("contains 'unsafe-eval' (allows eval and dynamic code execution)")
-                if "data:" in val_lower and ("script-src" in val_lower or "default-src" in val_lower):
+                    csp_issues.append(
+                        "contains 'unsafe-eval' (allows eval and dynamic code execution)"
+                    )
+                if "data:" in val_lower and (
+                    "script-src" in val_lower or "default-src" in val_lower
+                ):
                     csp_issues.append("allows 'data:' scheme in script context")
                 if " *" in val_lower or "default-src *" in val_lower or "script-src *" in val_lower:
                     csp_issues.append("contains wildcard script/default source (*)")

@@ -84,8 +84,6 @@ def test_detect_tech_stack():
     assert any("React" in t for t in tech)
 
 
-
-
 @pytest.mark.asyncio
 async def test_audit_information_disclosure_mock() -> None:
     async def _handler(request: httpx.Request) -> httpx.Response:
@@ -124,6 +122,7 @@ async def test_safe_probe_timeout_guard():
 @pytest.mark.asyncio
 async def test_safe_probe_exception_resilience():
     """Verify that a probe raising arbitrary exceptions is caught without crashing the engine."""
+
     async def _failing_probe() -> list[WebFinding]:
         raise RuntimeError("Unexpected probe crash")
 
@@ -141,5 +140,3 @@ async def test_audit_web_target_unreachable_fast_exit():
     )
     assert rep.status_code == 0
     assert "Connection failed" in (rep.server_banner or "")
-
-

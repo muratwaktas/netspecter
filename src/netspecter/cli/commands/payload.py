@@ -32,20 +32,28 @@ app = typer.Typer(
 )
 
 
-@app.command(name="list", help="List all supported reverse shell languages, encodings, and polyglots.")
+@app.command(
+    name="list", help="List all supported reverse shell languages, encodings, and polyglots."
+)
 def list_payload_templates_command() -> None:
     """Displays comprehensive tables of supported languages, encodings, and polyglots."""
     print_banner()
 
     # 1. Languages Table
-    lang_table = Table(title="Supported Reverse Shell Languages & Environments", border_style="cyan")
+    lang_table = Table(
+        title="Supported Reverse Shell Languages & Environments", border_style="cyan"
+    )
     lang_table.add_column("Identifier", style="bold yellow")
     lang_table.add_column("Display Name", style="white")
     lang_table.add_column("Default Shell Binary", style="dim cyan")
     lang_table.add_column("TLS Encryption", style="green")
 
     for lang in ShellLanguage:
-        tls_support = "Yes" if lang in (ShellLanguage.PYTHON, ShellLanguage.POWERSHELL, ShellLanguage.SOCAT) else "No (TCP/UDP)"
+        tls_support = (
+            "Yes"
+            if lang in (ShellLanguage.PYTHON, ShellLanguage.POWERSHELL, ShellLanguage.SOCAT)
+            else "No (TCP/UDP)"
+        )
         default_bin = "powershell.exe" if lang == ShellLanguage.POWERSHELL else "/bin/bash"
         lang_table.add_row(lang.value, lang.name.capitalize(), default_bin, tls_support)
 
@@ -76,20 +84,45 @@ def list_payload_templates_command() -> None:
     poly_table.add_column("Bypassed Contexts", style="dim white")
 
     for p in BUILTIN_POLYGLOTS:
-        poly_table.add_row(p.id, p.category.value.upper(), p.name, f"{len(p.contexts_bypassed)} contexts")
+        poly_table.add_row(
+            p.id, p.category.value.upper(), p.name, f"{len(p.contexts_bypassed)} contexts"
+        )
 
     console.print(poly_table)
 
 
-@app.command(name="generate", help="Generate a customized reverse shell payload with listener command.")
+@app.command(
+    name="generate", help="Generate a customized reverse shell payload with listener command."
+)
 def generate_payload_command(
-    lhost: Annotated[str, typer.Option("--lhost", "-i", help="Attacker listening IP or hostname")] = "10.10.14.2",
+    lhost: Annotated[
+        str, typer.Option("--lhost", "-i", help="Attacker listening IP or hostname")
+    ] = "10.10.14.2",
     lport: Annotated[int, typer.Option("--lport", "-p", help="Attacker listening port")] = 4444,
-    language: Annotated[str, typer.Option("--language", "-l", help="Payload language (bash, powershell, python, php, etc.)")] = "bash",
-    platform: Annotated[str, typer.Option("--platform", help="Target OS platform (linux, windows, darwin)")] = "linux",
-    shell_type: Annotated[str, typer.Option("--type", "-t", help="Connection type (reverse_tcp, reverse_udp, reverse_tls)")] = "reverse_tcp",
-    encoding: Annotated[str, typer.Option("--encode", "-e", help="Obfuscation encoding (raw, base64, url, powershell_base64)")] = "raw",
-    shell_binary: Annotated[str, typer.Option("--binary", "-b", help="Target shell binary path")] = "/bin/bash",
+    language: Annotated[
+        str,
+        typer.Option(
+            "--language", "-l", help="Payload language (bash, powershell, python, php, etc.)"
+        ),
+    ] = "bash",
+    platform: Annotated[
+        str, typer.Option("--platform", help="Target OS platform (linux, windows, darwin)")
+    ] = "linux",
+    shell_type: Annotated[
+        str,
+        typer.Option(
+            "--type", "-t", help="Connection type (reverse_tcp, reverse_udp, reverse_tls)"
+        ),
+    ] = "reverse_tcp",
+    encoding: Annotated[
+        str,
+        typer.Option(
+            "--encode", "-e", help="Obfuscation encoding (raw, base64, url, powershell_base64)"
+        ),
+    ] = "raw",
+    shell_binary: Annotated[
+        str, typer.Option("--binary", "-b", help="Target shell binary path")
+    ] = "/bin/bash",
 ) -> None:
     """Generates tailored weaponized payload."""
     print_banner()
@@ -147,9 +180,15 @@ def generate_payload_command(
     )
 
 
-@app.command(name="polyglots", help="Inspect universal injection polyglots for XSS, SQLi, CMDi, SSTI, and LFI.")
+@app.command(
+    name="polyglots",
+    help="Inspect universal injection polyglots for XSS, SQLi, CMDi, SSTI, and LFI.",
+)
 def list_polyglots_command(
-    category: Annotated[str | None, typer.Option("--category", "-c", help="Filter by category (xss, sqli, cmdi, ssti, lfi)")] = None,
+    category: Annotated[
+        str | None,
+        typer.Option("--category", "-c", help="Filter by category (xss, sqli, cmdi, ssti, lfi)"),
+    ] = None,
 ) -> None:
     """Lists detailed polyglots with detection bypass explanations."""
     print_banner()
@@ -175,14 +214,20 @@ def list_polyglots_command(
         console.print()
 
 
-@app.command(name="listen", help="Start an asynchronous TCP reverse shell listener and interactive terminal.")
+@app.command(
+    name="listen", help="Start an asynchronous TCP reverse shell listener and interactive terminal."
+)
 def listen_command(
-    port: Annotated[int, typer.Option("--port", "-p", help="Port to listen for incoming connections")] = 4444,
+    port: Annotated[
+        int, typer.Option("--port", "-p", help="Port to listen for incoming connections")
+    ] = 4444,
     host: Annotated[str, typer.Option("--host", "-h", help="Bind IP address")] = "0.0.0.0",
 ) -> None:
     """Starts local async reverse shell listener with interactive command prompt."""
     print_banner()
-    console.print(f"[bold cyan]🎧 Starting NetSpecter TCP Reverse Shell Listener on [bold yellow]{host}:{port}[/bold yellow]...[/bold cyan]")
+    console.print(
+        f"[bold cyan]🎧 Starting NetSpecter TCP Reverse Shell Listener on [bold yellow]{host}:{port}[/bold yellow]...[/bold cyan]"
+    )
     console.print("[dim]Waiting for incoming connection. Press Ctrl+C to stop.[/dim]\n")
 
     manager = ShellListenerManager.get_instance()
@@ -193,16 +238,28 @@ def listen_command(
             console.print(f"[bold red]❌ Failed to bind listener:[/bold red] {res.get('error')}")
             return
 
-        console.print(f"[bold green]✔ Listener bound successfully on port {port}. Awaiting shells...[/bold green]")
+        console.print(
+            f"[bold green]✔ Listener bound successfully on port {port}. Awaiting shells...[/bold green]"
+        )
 
         # Wait for a session
         while True:
-            sessions = [s for s in manager.list_sessions() if s.listener_port == port and s.status == ShellSessionStatus.CONNECTED]
+            sessions = [
+                s
+                for s in manager.list_sessions()
+                if s.listener_port == port and s.status == ShellSessionStatus.CONNECTED
+            ]
             if sessions:
                 sess = sessions[0]
-                console.print(f"\n[bold green]⚡ [CONNECTION ESTABLISHED][/bold green] Shell received from [bold yellow]{sess.client_ip}:{sess.client_port}[/bold yellow]!")
-                console.print(f"[dim]Session ID: {sess.session_id} | Connected at: {sess.connected_at}[/dim]")
-                console.print("[dim]Type commands below to interact. Type 'exit' to disconnect session.[/dim]\n")
+                console.print(
+                    f"\n[bold green]⚡ [CONNECTION ESTABLISHED][/bold green] Shell received from [bold yellow]{sess.client_ip}:{sess.client_port}[/bold yellow]!"
+                )
+                console.print(
+                    f"[dim]Session ID: {sess.session_id} | Connected at: {sess.connected_at}[/dim]"
+                )
+                console.print(
+                    "[dim]Type commands below to interact. Type 'exit' to disconnect session.[/dim]\n"
+                )
 
                 # Interactive prompt loop
                 while sess.status == ShellSessionStatus.CONNECTED:

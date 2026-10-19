@@ -18,6 +18,7 @@ from netspecter.web.jwt_audit import audit_jwt
 
 def _make_jwt(header: dict, payload: dict, secret: str | None = None) -> str:
     """Helper to craft test JWT strings."""
+
     def _b64url(data: bytes) -> str:
         return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
@@ -38,7 +39,9 @@ def _make_jwt(header: dict, payload: dict, secret: str | None = None) -> str:
 
 
 def test_jwt_none_algorithm_cve_2015_9235() -> None:
-    token = _make_jwt({"alg": "none", "typ": "JWT"}, {"user": "admin", "exp": int(time.time()) + 3600})
+    token = _make_jwt(
+        {"alg": "none", "typ": "JWT"}, {"user": "admin", "exp": int(time.time()) + 3600}
+    )
     findings = audit_jwt(token)
     assert any("none" in f.title.lower() for f in findings)
     crit = [f for f in findings if f.severity == RiskSeverity.CRITICAL]

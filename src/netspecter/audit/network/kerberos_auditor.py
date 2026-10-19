@@ -89,12 +89,14 @@ class KerberosAsn1Builder:
         elif length <= 0xFFFF:
             return bytes([0x82, (length >> 8) & 0xFF, length & 0xFF])
         else:
-            return bytes([
-                0x83,
-                (length >> 16) & 0xFF,
-                (length >> 8) & 0xFF,
-                length & 0xFF,
-            ])
+            return bytes(
+                [
+                    0x83,
+                    (length >> 16) & 0xFF,
+                    (length >> 8) & 0xFF,
+                    length & 0xFF,
+                ]
+            )
 
     @classmethod
     def tag(cls, tag_num: int, content: bytes, constructed: bool = True) -> bytes:
@@ -158,7 +160,11 @@ class KerberosAsn1Builder:
         """
         if etypes is None:
             # Request RC4-HMAC first for easy cracking if roastable, along with AES
-            etypes = [KERB_ETYPE_RC4_HMAC, KERB_ETYPE_AES256_CTS_HMAC_SHA1, KERB_ETYPE_AES128_CTS_HMAC_SHA1]
+            etypes = [
+                KERB_ETYPE_RC4_HMAC,
+                KERB_ETYPE_AES256_CTS_HMAC_SHA1,
+                KERB_ETYPE_AES128_CTS_HMAC_SHA1,
+            ]
 
         # 1. KDC-OPTIONS: BIT STRING 32 bits (0x40810010: forwardable, renewable, canonicalize)
         # Unused bits byte = 0
@@ -190,7 +196,9 @@ class KerberosAsn1Builder:
         etype_tag = cls.context_tag(8, cls.tag(0x10, etypes_seq, constructed=True))
 
         # Combine KDC-REQ-BODY (SEQUENCE)
-        req_body = cls.tag(0x10, kdc_options + cname + realm_tag + sname + till + rtime + nonce + etype_tag)
+        req_body = cls.tag(
+            0x10, kdc_options + cname + realm_tag + sname + till + rtime + nonce + etype_tag
+        )
 
         # PVNO [1] INTEGER 5
         pvno = cls.context_tag(1, cls.encode_integer(5))
@@ -427,7 +435,9 @@ class AsyncKerberosAuditor:
                 resp_len = struct.unpack(">I", len_bytes)[0]
                 if resp_len > 65536:
                     return None
-                resp_data = await asyncio.wait_for(reader.readexactly(resp_len), timeout=self.timeout)
+                resp_data = await asyncio.wait_for(
+                    reader.readexactly(resp_len), timeout=self.timeout
+                )
                 return resp_data
             finally:
                 writer.close()

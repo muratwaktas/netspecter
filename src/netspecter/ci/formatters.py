@@ -39,7 +39,9 @@ def format_github_markdown(
         f"![Security Gate Status](https://img.shields.io/badge/Security_Gate-{badge_text}-{badge_color}?style=for-the-badge&logo=shield)"
     )
     lines.append("")
-    lines.append(f"> **Policy:** `{evaluation.policy_applied.name}` | **Evaluated at:** `{evaluation.evaluated_at.strftime('%Y-%m-%d %H:%M:%S UTC')}`")
+    lines.append(
+        f"> **Policy:** `{evaluation.policy_applied.name}` | **Evaluated at:** `{evaluation.evaluated_at.strftime('%Y-%m-%d %H:%M:%S UTC')}`"
+    )
     lines.append("")
     status_label = "✅ **PASS**" if evaluation.passed else "🚫 **FAIL (Build Blocked)**"
     lines.append(f"| **Status** | {status_label} |")
@@ -55,10 +57,18 @@ def format_github_markdown(
     high_icon = "❌" if evaluation.high_count > evaluation.policy_applied.max_high else "✅"
     med_icon = "❌" if evaluation.medium_count > evaluation.policy_applied.max_medium else "✅"
 
-    lines.append(f"| **Critical** | `{evaluation.critical_count}` | `{evaluation.policy_applied.max_critical}` | {crit_icon} |")
-    lines.append(f"| **High** | `{evaluation.high_count}` | `{evaluation.policy_applied.max_high}` | {high_icon} |")
-    lines.append(f"| **Medium** | `{evaluation.medium_count}` | `{evaluation.policy_applied.max_medium}` | {med_icon} |")
-    lines.append(f"| **Low** | `{evaluation.low_count}` | `{evaluation.policy_applied.max_low or 'Unlimited'}` | ℹ️ |")
+    lines.append(
+        f"| **Critical** | `{evaluation.critical_count}` | `{evaluation.policy_applied.max_critical}` | {crit_icon} |"
+    )
+    lines.append(
+        f"| **High** | `{evaluation.high_count}` | `{evaluation.policy_applied.max_high}` | {high_icon} |"
+    )
+    lines.append(
+        f"| **Medium** | `{evaluation.medium_count}` | `{evaluation.policy_applied.max_medium}` | {med_icon} |"
+    )
+    lines.append(
+        f"| **Low** | `{evaluation.low_count}` | `{evaluation.policy_applied.max_low or 'Unlimited'}` | ℹ️ |"
+    )
     lines.append(f"| **Info** | `{evaluation.info_count}` | Unlimited | ℹ️ |")
     lines.append("")
 
@@ -108,7 +118,9 @@ def format_github_markdown(
         for f in findings:
             cwe = f.get("cwe_id") or "N/A"
             owasp = f.get("owasp_tag") or "N/A"
-            lines.append(f"| {f.get('title')} | `{f.get('severity')}` | `{f.get('endpoint')}` | `{cwe}` | `{owasp}` |")
+            lines.append(
+                f"| {f.get('title')} | `{f.get('severity')}` | `{f.get('endpoint')}` | `{cwe}` | `{owasp}` |"
+            )
         lines.append("")
         lines.append("</details>")
         lines.append("")
@@ -127,7 +139,11 @@ def emit_github_workflow_commands(evaluation: GateEvaluationResult) -> list[str]
     commands: list[str] = []
     for v in evaluation.violations:
         sev = getattr(v, "severity", RiskSeverity.HIGH)
-        cmd_type = "error" if sev in (RiskSeverity.CRITICAL, RiskSeverity.HIGH, "CRITICAL", "HIGH") else "warning"
+        cmd_type = (
+            "error"
+            if sev in (RiskSeverity.CRITICAL, RiskSeverity.HIGH, "CRITICAL", "HIGH")
+            else "warning"
+        )
         title = "NetSpecter Security Gate"
         rule = getattr(v, "rule_name", getattr(v, "rule", None))
         msg = getattr(v, "message", "")
@@ -211,12 +227,14 @@ def format_gitlab_sast_report(
         sev_val = f.get("severity") or f.get("risk_severity") or "Info"
         sev_val = getattr(sev_val, "value", sev_val)
         sev_raw = str(sev_val).capitalize()
-        vuln_id = f.get("id") or f"netspecter-vuln-{idx+1}"
+        vuln_id = f.get("id") or f"netspecter-vuln-{idx + 1}"
         cwe_val = f.get("cwe_id")
         title = f.get("title") or f.get("rule_name") or "Security Finding"
         desc = f.get("description", "")
         remed = f.get("remediation", "Review and fix vulnerability.")
-        endpoint = f.get("endpoint") or f.get("target_url") or f.get("source_url") or "target-network"
+        endpoint = (
+            f.get("endpoint") or f.get("target_url") or f.get("source_url") or "target-network"
+        )
 
         identifiers = [
             {

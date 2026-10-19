@@ -106,7 +106,7 @@ SQL_ERROR_SIGNATURES: list[SqlEngineSignature] = [
     ),
 ]
 
-ERROR_PROBES = ["'", "\"", "')", "';", "\\", "`", "'--"]
+ERROR_PROBES = ["'", '"', "')", "';", "\\", "`", "'--"]
 
 
 async def audit_error_based_sqli(
@@ -216,12 +216,12 @@ async def audit_boolean_blind_sqli(
             false_url = urlunparse(parsed._replace(query=urlencode(false_params)))
             resp_false = await client.get(false_url, timeout=4.0)
 
-            true_matches_baseline = (
-                resp_true.status_code == baseline_code and abs(len(resp_true.text) - baseline_len) < (baseline_len * 0.08)
-            )
-            false_differs = (
-                resp_false.status_code != baseline_code or abs(len(resp_false.text) - baseline_len) > (baseline_len * 0.20)
-            )
+            true_matches_baseline = resp_true.status_code == baseline_code and abs(
+                len(resp_true.text) - baseline_len
+            ) < (baseline_len * 0.08)
+            false_differs = resp_false.status_code != baseline_code or abs(
+                len(resp_false.text) - baseline_len
+            ) > (baseline_len * 0.20)
 
             if true_matches_baseline and false_differs:
                 findings.append(

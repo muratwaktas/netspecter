@@ -488,11 +488,15 @@ class TemplateEngine:
                     req_url = f"{self.base_url}{clean_path}"
 
                 step_headers = {
-                    k: interpolate_variables(v, self.base_url, custom_context=step_context, oast_host=oob_host)
+                    k: interpolate_variables(
+                        v, self.base_url, custom_context=step_context, oast_host=oob_host
+                    )
                     for k, v in step.headers.items()
                 }
                 step_body = (
-                    interpolate_variables(step.body, self.base_url, custom_context=step_context, oast_host=oob_host)
+                    interpolate_variables(
+                        step.body, self.base_url, custom_context=step_context, oast_host=oob_host
+                    )
                     if step.body
                     else None
                 )
@@ -558,7 +562,9 @@ class TemplateEngine:
             matcher_results: list[bool] = []
 
             for matcher in step.matchers:
-                matched, indicators = await self._evaluate_matcher(response, matcher, oob_token=oob_token)
+                matched, indicators = await self._evaluate_matcher(
+                    response, matcher, oob_token=oob_token
+                )
                 matcher_results.append(matched)
                 if matched and indicators:
                     all_indicators.extend(indicators)

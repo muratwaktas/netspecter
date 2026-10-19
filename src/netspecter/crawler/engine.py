@@ -205,8 +205,11 @@ class AsyncCrawlerEngine:
             robots_task = asyncio.create_task(run_robots())
             apis_task = asyncio.create_task(run_apis())
 
+            detected_server_banner: str | None = None
+
             # Parallel Worker Task for URL Crawling
             async def worker() -> None:
+                nonlocal detected_server_banner
                 while True:
                     try:
                         current_url, depth, source = await queue.get()
@@ -227,6 +230,10 @@ class AsyncCrawlerEngine:
                                 status_code = response.status_code
                                 content_type = response.headers.get("content-type", "").lower()
                                 content_length = len(response.content)
+                                if detected_server_banner is None:
+                                    detected_server_banner = response.headers.get(
+                                        "server"
+                                    ) or response.headers.get("x-powered-by")
                             except Exception as e:
                                 logger.debug(f"Request failed for {current_url}: {e}")
                                 queue.task_done()
@@ -382,6 +389,7 @@ class AsyncCrawlerEngine:
             base_domain=self.base_domain,
             max_depth=self.max_depth,
             total_crawled=len(discovered_endpoints),
+            server_banner=detected_server_banner,
             endpoints=discovered_endpoints,
             forms=discovered_forms,
             api_surfaces=api_surfaces,

@@ -53,10 +53,14 @@ def test_dacl_abuse_edges_extraction():
 
     # 1. Owner privilege edge
     edges = DaclParser.extract_abuse_edges(target_sid, sec_desc, target_type="User")
-    assert any(e.edge_type == ADEdgeType.OWNER and e.source_sid == "S-1-5-21-100-200-300-500" for e in edges)
+    assert any(
+        e.edge_type == ADEdgeType.OWNER and e.source_sid == "S-1-5-21-100-200-300-500"
+        for e in edges
+    )
 
     # 2. WriteDacl ACE
     from netspecter.audit.network.ad.models import ADACE, AceType
+
     ace_write_dac = ADACE(
         ace_type=AceType.ACCESS_ALLOWED,
         principal_sid=attacker_sid,
@@ -104,9 +108,33 @@ def test_attack_graph_shortest_path_dijkstra():
     graph.add_node(g_da)
 
     # Edges: intern -> GenericWrite -> helpdesk -> MemberOf -> Tier1 -> WriteDacl -> Domain Admins
-    graph.add_edge(ADEdge(source_sid=u_intern.object_sid, target_sid=u_helpdesk.object_sid, edge_type=ADEdgeType.GENERIC_WRITE, label="GenericWrite", weight=1.5))
-    graph.add_edge(ADEdge(source_sid=u_helpdesk.object_sid, target_sid=g_tier1.object_sid, edge_type=ADEdgeType.MEMBER_OF, label="MemberOf", weight=0.1))
-    graph.add_edge(ADEdge(source_sid=g_tier1.object_sid, target_sid=g_da.object_sid, edge_type=ADEdgeType.WRITE_DACL, label="WriteDacl", weight=1.0))
+    graph.add_edge(
+        ADEdge(
+            source_sid=u_intern.object_sid,
+            target_sid=u_helpdesk.object_sid,
+            edge_type=ADEdgeType.GENERIC_WRITE,
+            label="GenericWrite",
+            weight=1.5,
+        )
+    )
+    graph.add_edge(
+        ADEdge(
+            source_sid=u_helpdesk.object_sid,
+            target_sid=g_tier1.object_sid,
+            edge_type=ADEdgeType.MEMBER_OF,
+            label="MemberOf",
+            weight=0.1,
+        )
+    )
+    graph.add_edge(
+        ADEdge(
+            source_sid=g_tier1.object_sid,
+            target_sid=g_da.object_sid,
+            edge_type=ADEdgeType.WRITE_DACL,
+            label="WriteDacl",
+            weight=1.0,
+        )
+    )
 
     path = graph.find_shortest_path(u_intern.object_sid, g_da.object_sid)
     assert path is not None

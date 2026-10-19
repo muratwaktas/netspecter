@@ -96,7 +96,9 @@ class RdpResponseParser:
             msg_type = data[offset]
             if msg_type == TYPE_RDP_NEG_RSP:
                 # Type (1B), Flags (1B), Length (2B LE), selectedProtocol (4B LE)
-                _, flags, length, selected_protocol = struct.unpack("<BBHI", data[offset : offset + 8])
+                _, flags, length, selected_protocol = struct.unpack(
+                    "<BBHI", data[offset : offset + 8]
+                )
                 return {
                     "status": "NEG_RSP",
                     "flags": flags,

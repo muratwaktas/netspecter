@@ -42,6 +42,7 @@ repeater_history: list[dict[str, Any]] = []
 # Pydantic Schemas
 # -----------------------------------------------------------------------------
 
+
 class ProxyStartRequest(BaseModel):
     host: str = "127.0.0.1"
     port: int = 8080
@@ -84,6 +85,7 @@ class RepeaterResponse(BaseModel):
 # Event Broadcasting Helpers
 # -----------------------------------------------------------------------------
 
+
 async def broadcast_flow(flow: ProxyFlow) -> None:
     """Dispatches a newly processed flow event to all connected dashboard websockets."""
     flow_data = flow.model_dump(mode="json")
@@ -125,6 +127,7 @@ dashboard_proxy_engine.server.add_flow_listener(_on_flow_completed)
 # -----------------------------------------------------------------------------
 # REST Endpoints: Proxy Lifecycle
 # -----------------------------------------------------------------------------
+
 
 @proxy_router.get("/status")
 async def get_proxy_status() -> dict[str, Any]:
@@ -191,6 +194,7 @@ async def stop_proxy_server() -> dict[str, Any]:
 # REST Endpoints: Flows & History
 # -----------------------------------------------------------------------------
 
+
 @proxy_router.get("/flows")
 async def list_proxy_flows(
     query: str | None = None,
@@ -233,6 +237,7 @@ async def clear_proxy_flows() -> dict[str, Any]:
 # REST Endpoints: Interception & Tamper Breakpoint
 # -----------------------------------------------------------------------------
 
+
 @proxy_router.post("/intercept/toggle")
 async def toggle_intercept(req: InterceptToggleRequest) -> dict[str, Any]:
     """Toggles manual traffic interception breakpoint mode ON/OFF."""
@@ -263,7 +268,9 @@ async def resolve_intercept_decision(req: InterceptActionRequest) -> dict[str, A
             raise HTTPException(status_code=404, detail="Flow not found in engine")
 
         raw_req = original_flow.request
-        body_bytes = req.modified_body.encode("utf-8") if req.modified_body is not None else raw_req.body
+        body_bytes = (
+            req.modified_body.encode("utf-8") if req.modified_body is not None else raw_req.body
+        )
 
         modified_req = ProxyRequest(
             id=raw_req.id,
@@ -289,7 +296,9 @@ async def resolve_intercept_decision(req: InterceptActionRequest) -> dict[str, A
     )
 
     if not success:
-        raise HTTPException(status_code=400, detail=f"Flow '{req.flow_id}' was not found in pending intercept queue")
+        raise HTTPException(
+            status_code=400, detail=f"Flow '{req.flow_id}' was not found in pending intercept queue"
+        )
 
     return {"flow_id": req.flow_id, "action": action_upper, "resolved": True}
 
@@ -297,6 +306,7 @@ async def resolve_intercept_decision(req: InterceptActionRequest) -> dict[str, A
 # -----------------------------------------------------------------------------
 # REST Endpoints: Repeater Workbench
 # -----------------------------------------------------------------------------
+
 
 @proxy_router.post("/repeater/send", response_model=RepeaterResponse)
 async def send_repeater_request(req: RepeaterSendRequest) -> RepeaterResponse:
@@ -355,6 +365,7 @@ async def get_repeater_history() -> dict[str, Any]:
 # -----------------------------------------------------------------------------
 # WebSockets: Real-time Traffic and Intercept Streams
 # -----------------------------------------------------------------------------
+
 
 @proxy_router.websocket("/ws/traffic")
 async def websocket_proxy_traffic(websocket: WebSocket) -> None:

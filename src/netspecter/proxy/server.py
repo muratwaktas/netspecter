@@ -296,7 +296,9 @@ class MitmProxyServer:
         # 1. Apply Request Tamper Rules
         req, should_drop = self.tamper.apply_request_rules(req)
         if should_drop:
-            writer.write(b"HTTP/1.1 403 Forbidden (Blocked by NetSpecter Rule)\r\nContent-Length: 0\r\n\r\n")
+            writer.write(
+                b"HTTP/1.1 403 Forbidden (Blocked by NetSpecter Rule)\r\nContent-Length: 0\r\n\r\n"
+            )
             await writer.drain()
             return True
 
@@ -305,7 +307,9 @@ class MitmProxyServer:
             intercepted_req, was_paused = await self.tamper.handle_manual_intercept(req)
             if intercepted_req is None:
                 # User chose DROP
-                writer.write(b"HTTP/1.1 502 Bad Gateway (Dropped by Interceptor)\r\nContent-Length: 0\r\n\r\n")
+                writer.write(
+                    b"HTTP/1.1 502 Bad Gateway (Dropped by Interceptor)\r\nContent-Length: 0\r\n\r\n"
+                )
                 await writer.drain()
                 return True
             req = intercepted_req
@@ -348,7 +352,9 @@ class MitmProxyServer:
             # 4. Apply Response Tamper Rules
             proxy_resp, resp_dropped = self.tamper.apply_response_rules(proxy_resp)
             if resp_dropped:
-                writer.write(b"HTTP/1.1 502 Bad Gateway (Response Dropped by NetSpecter Rule)\r\n\r\n")
+                writer.write(
+                    b"HTTP/1.1 502 Bad Gateway (Response Dropped by NetSpecter Rule)\r\n\r\n"
+                )
                 await writer.drain()
                 return True
 

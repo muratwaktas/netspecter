@@ -34,7 +34,10 @@ from netspecter.reporting.sarif_reporter import export_sarif_report
 
 def run_auto_command(
     target: Annotated[
-        str, typer.Argument(help="Target IP address or hostname (e.g. 192.168.1.50, scanme.nmap.org, example.com)")
+        str,
+        typer.Argument(
+            help="Target IP address or hostname (e.g. 192.168.1.50, scanme.nmap.org, example.com)"
+        ),
     ],
     concurrency: Annotated[
         int, typer.Option("--concurrency", "-c", help="Concurrent socket & HTTP workers")
@@ -46,7 +49,8 @@ def run_auto_command(
         bool, typer.Option("--no-cloud", help="Skip public cloud storage bucket reconnaissance")
     ] = False,
     no_templates: Annotated[
-        bool, typer.Option("--no-templates", help="Skip targeted Nuclei-style vulnerability templates")
+        bool,
+        typer.Option("--no-templates", help="Skip targeted Nuclei-style vulnerability templates"),
     ] = False,
     output_html: Annotated[
         str | None, typer.Option("--html", help="Path to save interactive HTML report")
@@ -86,12 +90,16 @@ def run_auto_command(
         console.print(d.format_cli())
 
     def _on_phase(phase: AutonomousPhase, desc: str) -> None:
-        console.print(f"\n[bold bright_white]─── 🚀 Phase: [bold magenta]{phase.value.upper()}[/bold magenta] ───[/bold bright_white]")
+        console.print(
+            f"\n[bold bright_white]─── 🚀 Phase: [bold magenta]{phase.value.upper()}[/bold magenta] ───[/bold bright_white]"
+        )
         console.print(f"[dim cyan]ℹ {desc}[/dim cyan]")
 
     def _on_finding(f: WebFinding) -> None:
         sev_color = "red" if f.severity.value in ("CRITICAL", "HIGH") else "yellow"
-        console.print(f"  [bold {sev_color}]⚡ [VULN IDENTIFIED][/bold {sev_color}] [bold white]{f.title}[/bold white] [dim]({f.endpoint})[/dim]")
+        console.print(
+            f"  [bold {sev_color}]⚡ [VULN IDENTIFIED][/bold {sev_color}] [bold white]{f.title}[/bold white] [dim]({f.endpoint})[/dim]"
+        )
 
     orchestrator = AutonomousOrchestrator(
         on_decision=_on_decision,
@@ -125,12 +133,27 @@ def run_auto_command(
     id_table.add_row("Target IP", context.resolved_ip or target)
     id_table.add_row("PTR Hostname", context.resolved_hostname or "-")
     id_table.add_row("Discovered Domains", ", ".join(context.discovered_domains) or "-")
-    id_table.add_row("Detected OS", (context.host_finding.os_match if context.host_finding else None) or "Unknown")
+    id_table.add_row(
+        "Detected OS",
+        (context.host_finding.os_match if context.host_finding else None) or "Unknown",
+    )
     id_table.add_row("Detected WAF", context.detected_waf or "None / Unshielded")
-    id_table.add_row("Detected Tech Stack", ", ".join(context.detected_technologies) or "Generic / Undetermined")
+    id_table.add_row(
+        "Detected Tech Stack", ", ".join(context.detected_technologies) or "Generic / Undetermined"
+    )
     id_table.add_row("Primary Web Service", context.primary_web_url or "-")
     id_table.add_row("Crawled URLs Count", str(len(context.crawled_urls)))
     id_table.add_row("Autonomous Decisions", str(len(context.decisions)))
+
+    cve_findings = [
+        f for f in report.all_findings if getattr(f, "cve_id", None) or getattr(f, "cve", None)
+    ]
+    kev_findings = [f for f in cve_findings if getattr(f, "is_cisa_kev", False)]
+    if cve_findings:
+        id_table.add_row(
+            "Correlated CVEs",
+            f"[bold red]{len(cve_findings)}[/bold red] (CISA KEV Actively Exploited: [bold red]{len(kev_findings)}[/bold red])",
+        )
 
     console.print(id_table)
     console.print()
@@ -153,15 +176,28 @@ def run_auto_command(
 
     print_final_summary(report)
 
+    rem_patches = getattr(report, "remediation_patches", [])
+    if rem_patches:
+        console.print(
+            f"[bold green]✔ Autonomous Remediation: Synthesized {len(rem_patches)} turnkey patch(es) & Ansible playbook in [cyan]./remediations/[/cyan][/bold green]"
+        )
+        console.print()
+
     # Export Reports
     if output_html:
         path = export_html_report(report, output_html)
-        console.print(f"[bold green]✔ Interactive HTML Report saved to: [cyan]{path}[/cyan][/bold green]")
+        console.print(
+            f"[bold green]✔ Interactive HTML Report saved to: [cyan]{path}[/cyan][/bold green]"
+        )
 
     if output_json:
         path = export_json_report(report, output_json)
-        console.print(f"[bold green]✔ Machine JSON Report saved to: [cyan]{path}[/cyan][/bold green]")
+        console.print(
+            f"[bold green]✔ Machine JSON Report saved to: [cyan]{path}[/cyan][/bold green]"
+        )
 
     if output_sarif:
         path = export_sarif_report(report, output_sarif)
-        console.print(f"[bold green]✔ GitHub OASIS SARIF Report saved to: [cyan]{path}[/cyan][/bold green]")
+        console.print(
+            f"[bold green]✔ GitHub OASIS SARIF Report saved to: [cyan]{path}[/cyan][/bold green]"
+        )

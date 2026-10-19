@@ -195,11 +195,13 @@ class ADAttackGraph:
             for edge in self.edges_out.get(curr_sid, []):
                 next_sid = edge.target_sid
                 if next_sid not in visited_sids:
-                    stack.append((
-                        next_sid,
-                        current_edges + [edge],
-                        visited_sids | {next_sid},
-                    ))
+                    stack.append(
+                        (
+                            next_sid,
+                            current_edges + [edge],
+                            visited_sids | {next_sid},
+                        )
+                    )
 
         return results
 
@@ -268,7 +270,7 @@ class ADAttackGraph:
 
             rec = (
                 f"Sever permissions or enforce Privileged Access Workstation (PAW) controls on '{node.sam_account_name}'. "
-                f"Securing this single object breaks {hits} ({int(ratio*100)}%) of active attack paths to High-Value Targets."
+                f"Securing this single object breaks {hits} ({int(ratio * 100)}%) of active attack paths to High-Value Targets."
             )
 
             choke_points.append(
@@ -357,7 +359,7 @@ class ADAttackGraph:
         elif etype == ADEdgeType.FORCE_CHANGE_PASSWORD:
             return f"Set-DomainUserPassword -Identity {tgt_name} -AccountPassword (ConvertTo-SecureString 'NewPass123!' -AsPlainText -Force)"
         elif etype == ADEdgeType.SELF_ADD_MEMBER:
-            return f"net group \"{tgt_name}\" {src_name} /add /domain"
+            return f'net group "{tgt_name}" {src_name} /add /domain'
         elif etype == ADEdgeType.DCSYNC:
             return f"impacket-secretsdump 'DOMAIN/{src_name}:password@dc.corp.local' -just-dc-user krbtgt"
         elif etype == ADEdgeType.MEMBER_OF:

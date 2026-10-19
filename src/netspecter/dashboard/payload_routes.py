@@ -57,16 +57,18 @@ async def get_payload_templates() -> dict[str, Any]:
             {
                 "id": lang.value,
                 "name": lang.name.capitalize(),
-                "default_binary": "powershell.exe" if lang == ShellLanguage.POWERSHELL else "/bin/bash",
-                "supports_tls": lang in (ShellLanguage.PYTHON, ShellLanguage.POWERSHELL, ShellLanguage.SOCAT),
+                "default_binary": "powershell.exe"
+                if lang == ShellLanguage.POWERSHELL
+                else "/bin/bash",
+                "supports_tls": lang
+                in (ShellLanguage.PYTHON, ShellLanguage.POWERSHELL, ShellLanguage.SOCAT),
             }
             for lang in ShellLanguage
         ],
         "platforms": [p.value for p in ShellPlatform],
         "shell_types": [st.value for st in ShellType],
         "encodings": [
-            {"id": enc.value, "label": enc.name.replace("_", " ").title()}
-            for enc in EncodingType
+            {"id": enc.value, "label": enc.name.replace("_", " ").title()} for enc in EncodingType
         ],
     }
 
@@ -74,9 +76,7 @@ async def get_payload_templates() -> dict[str, Any]:
 @payload_router.get("/polyglots")
 async def get_polyglots_catalog() -> dict[str, Any]:
     """Retrieves all embedded universal injection polyglots."""
-    return {
-        "polyglots": [p.model_dump() for p in BUILTIN_POLYGLOTS]
-    }
+    return {"polyglots": [p.model_dump() for p in BUILTIN_POLYGLOTS]}
 
 
 @payload_router.post("/generate", response_model=GeneratedPayload)

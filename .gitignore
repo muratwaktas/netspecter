@@ -13,3 +13,12 @@ wheels/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Local report and remediation outputs
+remediations/
+remediations_*/
+acılıs.txt
+netspecter*.html
+*.log
+
+

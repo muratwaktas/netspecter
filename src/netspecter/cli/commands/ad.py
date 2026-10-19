@@ -43,7 +43,9 @@ def audit_mock_domain(
         )
     )
 
-    with console.status("[bold green]Building Attack Graph & Calculating Shortest Paths...[/bold green]"):
+    with console.status(
+        "[bold green]Building Attack Graph & Calculating Shortest Paths...[/bold green]"
+    ):
         graph, report = ActiveDirectoryAuditor.audit_mock_domain()
 
     # Overview Metrics Table
@@ -56,15 +58,24 @@ def audit_mock_domain(
     summary_table.add_row("Total Groups", str(report.total_groups))
     summary_table.add_row("Total Computers", str(report.total_computers))
     summary_table.add_row("High-Value Targets (HVTs)", str(report.high_value_targets_count))
-    summary_table.add_row("Kerberoastable Accounts", ", ".join(report.kerberoastable_accounts) or "None")
-    summary_table.add_row("AS-REP Roastable Accounts", ", ".join(report.asrep_roastable_accounts) or "None")
-    summary_table.add_row("Unconstrained Delegations", ", ".join(report.unconstrained_delegations) or "None")
+    summary_table.add_row(
+        "Kerberoastable Accounts", ", ".join(report.kerberoastable_accounts) or "None"
+    )
+    summary_table.add_row(
+        "AS-REP Roastable Accounts", ", ".join(report.asrep_roastable_accounts) or "None"
+    )
+    summary_table.add_row(
+        "Unconstrained Delegations", ", ".join(report.unconstrained_delegations) or "None"
+    )
     summary_table.add_row("Vulnerable DACL Abuse Edges", str(report.weak_dacl_count))
     console.print(summary_table)
 
     # Attack Paths Table
     if report.attack_paths:
-        path_table = Table(title=f"Discovered Attack Paths to Domain Admins ({len(report.attack_paths)} paths)", border_style="red")
+        path_table = Table(
+            title=f"Discovered Attack Paths to Domain Admins ({len(report.attack_paths)} paths)",
+            border_style="red",
+        )
         path_table.add_column("#", style="dim", width=4)
         path_table.add_column("Starting Principal", style="bold cyan")
         path_table.add_column("Target (Crown Jewel)", style="bold red")
@@ -89,7 +100,9 @@ def audit_mock_domain(
 
     # Choke Points Table
     if report.choke_points:
-        cp_table = Table(title="Remediation Choke Points (High-Leverage Defensive Fixes)", border_style="green")
+        cp_table = Table(
+            title="Remediation Choke Points (High-Leverage Defensive Fixes)", border_style="green"
+        )
         cp_table.add_column("Object Name", style="bold white")
         cp_table.add_column("Type", style="cyan")
         cp_table.add_column("Paths Broken", justify="center", style="bold green")
@@ -109,7 +122,9 @@ def audit_mock_domain(
     # Export BloodHound if requested
     if export_bloodhound:
         out_path = BloodHoundExporter.save_zip(graph, export_bloodhound)
-        console.print(f"[bold green]✓[/bold green] BloodHound ZIP bundle exported to: [bold cyan]{out_path}[/bold cyan]")
+        console.print(
+            f"[bold green]✓[/bold green] BloodHound ZIP bundle exported to: [bold cyan]{out_path}[/bold cyan]"
+        )
 
 
 @ad_app.command(name="ingest-sharphound")
@@ -127,10 +142,16 @@ def ingest_sharphound(
         raise typer.Exit(1)
 
     graph = ADAttackGraph()
-    with console.status("[bold green]Ingesting SharpHound data and constructing attack graph...[/bold green]"):
+    with console.status(
+        "[bold green]Ingesting SharpHound data and constructing attack graph...[/bold green]"
+    ):
         count = ADDataCollector.ingest_sharphound_zip(zip_path, graph)
 
-    console.print(f"[bold green]✓[/bold green] Ingested {count} datasets into graph. Total nodes: {len(graph.nodes)}")
+    console.print(
+        f"[bold green]✓[/bold green] Ingested {count} datasets into graph. Total nodes: {len(graph.nodes)}"
+    )
     auditor = ActiveDirectoryAuditor(graph)
     report = auditor.audit_graph()
-    console.print(f"[bold green]✓[/bold green] Discovered {len(report.attack_paths)} attack paths to High-Value Targets.")
+    console.print(
+        f"[bold green]✓[/bold green] Discovered {len(report.attack_paths)} attack paths to High-Value Targets."
+    )

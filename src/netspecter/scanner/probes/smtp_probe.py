@@ -47,7 +47,11 @@ class SmtpProbe(BaseProbe):
             if not greeting and banner:
                 greeting = banner.strip()
 
-            if not greeting.startswith("220") and "esmtp" not in greeting.lower() and "smtp" not in greeting.lower():
+            if (
+                not greeting.startswith("220")
+                and "esmtp" not in greeting.lower()
+                and "smtp" not in greeting.lower()
+            ):
                 # Not a standard SMTP server
                 writer.close()
                 await writer.wait_closed()

@@ -20,9 +20,13 @@ class IntruderAttackMode(StrEnum):
     """
 
     SNIPER = "sniper"  # 1 payload set, iterates position by position
-    BATTERING_RAM = "battering_ram"  # 1 payload set, inserts same payload into all positions simultaneously
+    BATTERING_RAM = (
+        "battering_ram"  # 1 payload set, inserts same payload into all positions simultaneously
+    )
     PITCHFORK = "pitchfork"  # N payload sets, steps through all lists in lockstep (row-by-row)
-    CLUSTER_BOMB = "cluster_bomb"  # N payload sets, permutations across all sets (Cartesian product)
+    CLUSTER_BOMB = (
+        "cluster_bomb"  # N payload sets, permutations across all sets (Cartesian product)
+    )
 
 
 class PayloadType(StrEnum):

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from netspecter.cloud.buckets import CloudBucketAuditor
 from netspecter.cloud.containers import ContainerMicroserviceAuditor
+from netspecter.cloud.devops import DevOpsAuditor
 from netspecter.cloud.engine import AsyncCloudAuditor
 from netspecter.cloud.imds import CloudMetadataAuditor
 from netspecter.cloud.jwt import JwtSecurityAuditor
@@ -20,6 +21,7 @@ from netspecter.cloud.models import (
     CloudFindingType,
     CloudProvider,
 )
+from netspecter.cloud.serverless import ServerlessAuditor
 
 __all__ = [
     "AsyncCloudAuditor",
@@ -32,5 +34,7 @@ __all__ = [
     "CloudMetadataAuditor",
     "CloudProvider",
     "ContainerMicroserviceAuditor",
+    "DevOpsAuditor",
     "JwtSecurityAuditor",
+    "ServerlessAuditor",
 ]

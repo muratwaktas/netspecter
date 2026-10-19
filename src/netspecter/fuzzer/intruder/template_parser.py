@@ -43,8 +43,7 @@ class TemplateParser:
         # Check if raw_text is a multi-line raw HTTP request or single URL
         lines = [line.strip("\r") for line in raw_clean.split("\n")]
         is_raw_http = len(lines) > 1 and any(
-            lines[0].strip().endswith(("HTTP/1.0", "HTTP/1.1", "HTTP/2"))
-            for _ in [1]
+            lines[0].strip().endswith(("HTTP/1.0", "HTTP/1.1", "HTTP/2")) for _ in [1]
         )
 
         headers: dict[str, str] = {}
@@ -98,7 +97,9 @@ class TemplateParser:
         else:
             # Single-line URL or simplified input
             first_line = lines[0]
-            if " " in first_line and any(first_line.startswith(m) for m in ["GET ", "POST ", "PUT ", "DELETE ", "PATCH "]):
+            if " " in first_line and any(
+                first_line.startswith(m) for m in ["GET ", "POST ", "PUT ", "DELETE ", "PATCH "]
+            ):
                 method, url_part = first_line.split(" ", 1)
                 url = url_part.strip()
             else:

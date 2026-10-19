@@ -25,13 +25,25 @@ class UnkeyedHeaderProbe(NamedTuple):
 
 
 UNKEYED_HEADERS_MATRIX: list[UnkeyedHeaderProbe] = [
-    UnkeyedHeaderProbe("X-Forwarded-Host", "Host header override frequently used in script sources and redirects"),
+    UnkeyedHeaderProbe(
+        "X-Forwarded-Host", "Host header override frequently used in script sources and redirects"
+    ),
     UnkeyedHeaderProbe("X-Host", "Alternative Host header accepted by backend proxies"),
-    UnkeyedHeaderProbe("X-Forwarded-Scheme", "Protocol override triggering insecure redirect loops"),
-    UnkeyedHeaderProbe("X-Original-URL", "Internal routing override used by ASP.NET, Symfony, and Spring"),
-    UnkeyedHeaderProbe("X-Rewrite-URL", "Internal routing rewrite header used by IIS and reverse proxies"),
-    UnkeyedHeaderProbe("X-Forwarded-Prefix", "Base URL prefix header used by modern API gateways (Kong, Envoy)"),
-    UnkeyedHeaderProbe("Fastly-Client-IP", "CDN-specific client IP header used for geographical customization"),
+    UnkeyedHeaderProbe(
+        "X-Forwarded-Scheme", "Protocol override triggering insecure redirect loops"
+    ),
+    UnkeyedHeaderProbe(
+        "X-Original-URL", "Internal routing override used by ASP.NET, Symfony, and Spring"
+    ),
+    UnkeyedHeaderProbe(
+        "X-Rewrite-URL", "Internal routing rewrite header used by IIS and reverse proxies"
+    ),
+    UnkeyedHeaderProbe(
+        "X-Forwarded-Prefix", "Base URL prefix header used by modern API gateways (Kong, Envoy)"
+    ),
+    UnkeyedHeaderProbe(
+        "Fastly-Client-IP", "CDN-specific client IP header used for geographical customization"
+    ),
 ]
 
 CACHE_HIT_INDICATORS = [
@@ -86,7 +98,9 @@ async def audit_cache_poisoning(
             if reflected_in_body or reflected_in_location:
                 # Phase 2: Cache Verification (Clean request WITHOUT unkeyed header)
                 resp_clean = await client.get(target_url, follow_redirects=False)
-                clean_reflected = canary in resp_clean.text or canary in resp_clean.headers.get("Location", "")
+                clean_reflected = canary in resp_clean.text or canary in resp_clean.headers.get(
+                    "Location", ""
+                )
                 is_cached = _has_cache_indicator(resp_clean.headers)
 
                 if clean_reflected and is_cached:
@@ -120,7 +134,11 @@ async def audit_cache_poisoning(
                             cwe_id="CWE-444",
                         )
                     )
-                    logger.warning("cache_poisoning_confirmed target=%s header=%s", target_url, probe.header_name)
+                    logger.warning(
+                        "cache_poisoning_confirmed target=%s header=%s",
+                        target_url,
+                        probe.header_name,
+                    )
                     return findings
                 elif reflected_in_body or reflected_in_location:
                     # Unkeyed Header Reflection (High Risk)
@@ -147,7 +165,9 @@ async def audit_cache_poisoning(
                     )
 
         except Exception as e:
-            logger.debug("Cache poisoning probe error for %s on %s: %s", probe.header_name, target_url, e)
+            logger.debug(
+                "Cache poisoning probe error for %s on %s: %s", probe.header_name, target_url, e
+            )
 
     # 2. Web Cache Deception (WCD) Probing
     if test_deception:
@@ -177,10 +197,23 @@ async def audit_cache_poisoning(
                     is_dynamic_content = "application/json" in ct or "text/html" in ct
                     contains_sensitive_patterns = any(
                         kw in resp.text.lower()
-                        for kw in ["token", "email", "user", "profile", "account", "balance", "id", "role"]
+                        for kw in [
+                            "token",
+                            "email",
+                            "user",
+                            "profile",
+                            "account",
+                            "balance",
+                            "id",
+                            "role",
+                        ]
                     )
 
-                    if is_dynamic_content and contains_sensitive_patterns and (is_cacheable or has_cache_hit):
+                    if (
+                        is_dynamic_content
+                        and contains_sensitive_patterns
+                        and (is_cacheable or has_cache_hit)
+                    ):
                         findings.append(
                             WebFinding(
                                 category="Web Cache Deception",

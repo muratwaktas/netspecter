@@ -38,11 +38,11 @@ XSS_CONTEXT_PROBES: dict[str, XssContext] = {
     ),
     "attr_double_quote": XssContext(
         context_type="Double-Quoted Tag Attribute",
-        description="Reflected inside an HTML tag attribute enclosed in double quotes (e.g. value=\"...\").",
+        description='Reflected inside an HTML tag attribute enclosed in double quotes (e.g. value="...").',
         breakout_probes=[
-            "\" autofocus onfocus=\"1",
-            "\"><svg onload=1>",
-            "\" onmouseover=\"1",
+            '" autofocus onfocus="1',
+            '"><svg onload=1>',
+            '" onmouseover="1',
         ],
     ),
     "attr_single_quote": XssContext(
@@ -60,7 +60,7 @@ XSS_CONTEXT_PROBES: dict[str, XssContext] = {
         breakout_probes=[
             "</script><svg onload=1>",
             "'-alert(1)-'",
-            "\";alert(1);//",
+            '";alert(1);//',
         ],
     ),
 }
@@ -96,7 +96,7 @@ def analyze_reflection_context(body: str, canary: str) -> str:
         return "html_body"
 
     prefix = body[:pos]
-    suffix = body[pos + len(canary):]
+    suffix = body[pos + len(canary) :]
 
     # Check if inside <script>...</script>
     last_script_open = prefix.rfind("<script")
@@ -130,7 +130,9 @@ def detect_dom_xss(html_content: str, endpoint: str) -> list[WebFinding]:
     findings: list[WebFinding] = []
 
     # 1. Inline Script DOM Source-to-Sink Analysis
-    script_blocks = re.findall(r"<script(?:\s+[^>]*)?>(.*?)</script>", html_content, re.DOTALL | re.IGNORECASE)
+    script_blocks = re.findall(
+        r"<script(?:\s+[^>]*)?>(.*?)</script>", html_content, re.DOTALL | re.IGNORECASE
+    )
     for idx, script in enumerate(script_blocks):
         has_source = DOM_SOURCES_REGEX.search(script)
         has_sink = DOM_SINKS_REGEX.search(script)
@@ -269,7 +271,16 @@ async def audit_reflected_xss(
                 )
 
             # 4. Check for JavaScript Pseudoprotocol Reflection in URL/Link Parameters
-            url_sensitive_params = ("redirect", "url", "next", "link", "src", "target", "dest", "uri")
+            url_sensitive_params = (
+                "redirect",
+                "url",
+                "next",
+                "link",
+                "src",
+                "target",
+                "dest",
+                "uri",
+            )
             if any(p in param_name.lower() for p in url_sensitive_params):
                 js_proto_payload = f"javascript:/*{canary_base}*/alert(1)"
                 test_params[param_name] = js_proto_payload

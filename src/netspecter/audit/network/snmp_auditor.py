@@ -160,11 +160,7 @@ class SnmpAsn1Builder:
         get_pdu = cls.tag(0xA0, pdu_body)
 
         # Full SNMP Message (SEQUENCE 0x30)
-        msg_body = (
-            cls.encode_integer(version)
-            + cls.encode_octet_string(community)
-            + get_pdu
-        )
+        msg_body = cls.encode_integer(version) + cls.encode_octet_string(community) + get_pdu
         return cls.tag(0x30, msg_body)
 
 
@@ -235,7 +231,12 @@ class AsyncSnmpAuditor:
         finding = SnmpAuditFinding(host=host, port=port)
         community_list = communities or DEFAULT_COMMUNITIES
 
-        logger.info("snmp_audit_started host=%s port=%d communities_count=%d", host, port, len(community_list))
+        logger.info(
+            "snmp_audit_started host=%s port=%d communities_count=%d",
+            host,
+            port,
+            len(community_list),
+        )
 
         for comm in community_list:
             try:
@@ -259,7 +260,9 @@ class AsyncSnmpAuditor:
                 if resp and len(resp) > 10 and resp[0] == 0x30:
                     parsed = SnmpResponseParser.parse_response(resp)
                     if parsed.get("valid"):
-                        logger.warning("snmp_community_found host=%s port=%d community=%s", host, port, comm)
+                        logger.warning(
+                            "snmp_community_found host=%s port=%d community=%s", host, port, comm
+                        )
                         finding.is_vulnerable = True
                         finding.community_string_found = comm
 

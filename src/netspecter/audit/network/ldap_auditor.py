@@ -18,27 +18,27 @@ logger = logging.getLogger("netspecter.audit.network.ldap")
 
 # ASN.1 BER LDAPv3 Anonymous BindRequest (MessageID: 1, Version: 3, Name: "", Auth: Simple "")
 LDAP_ANON_BIND_REQ = bytes.fromhex(
-    "300c"      # SEQUENCE (Length 12)
-    "020101"    # INTEGER MessageID = 1
-    "6007"      # [APPLICATION 0] BindRequest (Length 7)
-    "020103"    # INTEGER Version = 3
-    "0400"      # OCTET STRING Name = ""
-    "8000"      # [0] Simple Authentication = ""
+    "300c"  # SEQUENCE (Length 12)
+    "020101"  # INTEGER MessageID = 1
+    "6007"  # [APPLICATION 0] BindRequest (Length 7)
+    "020103"  # INTEGER Version = 3
+    "0400"  # OCTET STRING Name = ""
+    "8000"  # [0] Simple Authentication = ""
 )
 
 # ASN.1 BER LDAPv3 RootDSE SearchRequest (MessageID: 2, Base: "", Scope: Base, Filter: objectClass=*)
 LDAP_ROOT_DSE_SEARCH = bytes.fromhex(
-    "3025"      # SEQUENCE (Length 37)
-    "020102"    # INTEGER MessageID = 2
-    "6320"      # [APPLICATION 3] SearchRequest (Length 32)
-    "0400"      # OCTET STRING BaseObject = ""
-    "0a0100"    # ENUMERATED Scope = baseObject (0)
-    "0a0100"    # ENUMERATED DerefAliases = neverDerefAliases (0)
-    "020100"    # INTEGER SizeLimit = 0
-    "020100"    # INTEGER TimeLimit = 0
-    "010100"    # BOOLEAN TypesOnly = False
+    "3025"  # SEQUENCE (Length 37)
+    "020102"  # INTEGER MessageID = 2
+    "6320"  # [APPLICATION 3] SearchRequest (Length 32)
+    "0400"  # OCTET STRING BaseObject = ""
+    "0a0100"  # ENUMERATED Scope = baseObject (0)
+    "0a0100"  # ENUMERATED DerefAliases = neverDerefAliases (0)
+    "020100"  # INTEGER SizeLimit = 0
+    "020100"  # INTEGER TimeLimit = 0
+    "010100"  # BOOLEAN TypesOnly = False
     "870b6f626a656374436c617373"  # [7] Filter present = "objectClass"
-    "3000"      # SEQUENCE Attributes = []
+    "3000"  # SEQUENCE Attributes = []
 )
 
 
@@ -139,7 +139,9 @@ class LdapAuditor:
                             finding.signing_enforced = False
                             finding.raw_evidence["anonymous_bind_status"] = "SUCCESS (0)"
                         else:
-                            finding.raw_evidence["anonymous_bind_status"] = f"RESULT_CODE ({result_code})"
+                            finding.raw_evidence["anonymous_bind_status"] = (
+                                f"RESULT_CODE ({result_code})"
+                            )
 
             # 2. Query RootDSE Metadata
             writer.write(LDAP_ROOT_DSE_SEARCH)
@@ -165,7 +167,9 @@ class LdapAuditor:
         text_dump = resp_data.decode("utf-8", errors="replace")
 
         # Extract Default Naming Context (e.g., DC=domain,DC=local)
-        dnc_match = re.search(r"defaultNamingContext[\x00-\x20]*([A-Za-z0-9=, -]+)", text_dump, re.IGNORECASE)
+        dnc_match = re.search(
+            r"defaultNamingContext[\x00-\x20]*([A-Za-z0-9=, -]+)", text_dump, re.IGNORECASE
+        )
         if dnc_match:
             dnc_val = dnc_match.group(1).strip()
             # Clean up non-printable
@@ -174,7 +178,9 @@ class LdapAuditor:
                 finding.default_naming_context = clean_dnc
 
         # Extract all Naming Contexts
-        nc_matches = re.findall(r"DC=[A-Za-z0-9_-]+(?:,DC=[A-Za-z0-9_-]+)+", text_dump, re.IGNORECASE)
+        nc_matches = re.findall(
+            r"DC=[A-Za-z0-9_-]+(?:,DC=[A-Za-z0-9_-]+)+", text_dump, re.IGNORECASE
+        )
         if nc_matches:
             unique_ncs = list(dict.fromkeys(nc_matches))
             finding.naming_contexts = unique_ncs
@@ -182,7 +188,9 @@ class LdapAuditor:
                 finding.default_naming_context = unique_ncs[0]
 
         # Extract DNS Hostname
-        dns_match = re.search(r"dnsHostName[\x00-\x20]*([A-Za-z0-9.-]+\.[A-Za-z]{2,})", text_dump, re.IGNORECASE)
+        dns_match = re.search(
+            r"dnsHostName[\x00-\x20]*([A-Za-z0-9.-]+\.[A-Za-z]{2,})", text_dump, re.IGNORECASE
+        )
         if dns_match:
             finding.dns_hostname = dns_match.group(1).strip()
 
@@ -217,4 +225,3 @@ class LdapAuditor:
 
 
 AsyncLdapAuditor = LdapAuditor
-

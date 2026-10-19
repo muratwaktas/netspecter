@@ -41,7 +41,9 @@ class BaselineProfile:
 
     @property
     def primary_status(self) -> int:
-        return max(set(self.status_codes), key=self.status_codes.count) if self.status_codes else 200
+        return (
+            max(set(self.status_codes), key=self.status_codes.count) if self.status_codes else 200
+        )
 
     @property
     def avg_length(self) -> float:
@@ -66,8 +68,7 @@ class AnomalyDetector:
     def __init__(self, baseline: BaselineProfile | None = None) -> None:
         self.baseline = baseline or BaselineProfile()
         self._compiled_error_regexes = [
-            (re.compile(pattern, re.IGNORECASE), label)
-            for pattern, label in OFFENSIVE_SIGNATURES
+            (re.compile(pattern, re.IGNORECASE), label) for pattern, label in OFFENSIVE_SIGNATURES
         ]
 
     def record_baseline_sample(
@@ -102,7 +103,11 @@ class AnomalyDetector:
             try:
                 m = re.search(rule.regex, response_text)
                 if m:
-                    extracted = m.group(rule.group_index) if len(m.groups()) >= rule.group_index else m.group(0)
+                    extracted = (
+                        m.group(rule.group_index)
+                        if len(m.groups()) >= rule.group_index
+                        else m.group(0)
+                    )
                     result.extracted_tokens[rule.name] = extracted[:100]
             except Exception:
                 pass
@@ -147,13 +152,19 @@ class AnomalyDetector:
             pct_delta = len_delta / base_len
             if pct_delta > 0.20 and len_delta > 50:
                 score += min(0.6, pct_delta * 0.5)
-                reasons.append(f"Length Delta ({result.response_length - base_len:+d}B, {int(pct_delta * 100)}%)")
+                reasons.append(
+                    f"Length Delta ({result.response_length - base_len:+d}B, {int(pct_delta * 100)}%)"
+                )
 
         # 6. Timing Side-Channel Detection (Blind SQLi / Command Injection sleeps)
         base_time = self.baseline.avg_time_ms
-        if result.round_trip_ms > (base_time + 4000.0) or (result.round_trip_ms > 4500.0 and base_time < 1500.0):
+        if result.round_trip_ms > (base_time + 4000.0) or (
+            result.round_trip_ms > 4500.0 and base_time < 1500.0
+        ):
             score += 0.9
-            reasons.append(f"Timing Outlier: {int(result.round_trip_ms)}ms (Baseline: {int(base_time)}ms)")
+            reasons.append(
+                f"Timing Outlier: {int(result.round_trip_ms)}ms (Baseline: {int(base_time)}ms)"
+            )
 
         # 7. Final Score Evaluation
         result.anomaly_score = round(min(1.0, score), 2)

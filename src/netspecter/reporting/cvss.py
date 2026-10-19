@@ -214,9 +214,7 @@ class CvssMetrics:
         # 1. Impact Sub-Score (ISS)
         # ISS = 1 - [ (1 - ImpactConf) * (1 - ImpactInteg) * (1 - ImpactAvail) ]
         self.iss = 1.0 - (
-            (1.0 - self.conf.weight)
-            * (1.0 - self.integ.weight)
-            * (1.0 - self.avail.weight)
+            (1.0 - self.conf.weight) * (1.0 - self.integ.weight) * (1.0 - self.avail.weight)
         )
 
         scope_changed = self.scope == Scope.CHANGED
@@ -232,11 +230,7 @@ class CvssMetrics:
         # 3. Exploitability Score
         # Exploitability = 8.22 * AV * AC * PR * UI
         raw_exploitability = (
-            8.22
-            * self.av.weight
-            * self.ac.weight
-            * self.pr.weight(scope_changed)
-            * self.ui.weight
+            8.22 * self.av.weight * self.ac.weight * self.pr.weight(scope_changed) * self.ui.weight
         )
         self.exploitability_score = round(raw_exploitability, 1)
 
@@ -351,7 +345,10 @@ class CvssEngine:
 
         # 3. Intelligent heuristic mapping based on vulnerability classes
         # Remote Code Execution / Command Injection (CWE-78, CWE-94) -> 9.8 / 10.0
-        if any(k in title for k in ["remote code execution", "rce", "command injection", "log4j", "spring4shell"]) or cwe in ["CWE-78", "CWE-94"]:
+        if any(
+            k in title
+            for k in ["remote code execution", "rce", "command injection", "log4j", "spring4shell"]
+        ) or cwe in ["CWE-78", "CWE-94"]:
             if "unauthenticated" in title or "zero-day" in title:
                 return cls.parse_vector("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H")  # 10.0
             return cls.parse_vector("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")  # 9.8
@@ -369,11 +366,19 @@ class CvssEngine:
             return cls.parse_vector("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")  # 9.8
 
         # Authentication Bypass / Broken Access Control (CWE-287, CWE-306) -> 9.1 Critical
-        if any(k in title for k in ["auth bypass", "authentication bypass", "unauthorized access"]) or cwe in ["CWE-287", "CWE-306"]:
+        if any(
+            k in title for k in ["auth bypass", "authentication bypass", "unauthorized access"]
+        ) or cwe in ["CWE-287", "CWE-306"]:
             return cls.parse_vector("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N")  # 9.1
 
         # Local File Inclusion (LFI) / Path Traversal (CWE-22) -> 7.5 High
-        if any(k in title for k in ["path traversal", "directory traversal", "lfi", "file inclusion"]) or cwe == "CWE-22":
+        if (
+            any(
+                k in title
+                for k in ["path traversal", "directory traversal", "lfi", "file inclusion"]
+            )
+            or cwe == "CWE-22"
+        ):
             return cls.parse_vector("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N")  # 7.5
 
         # Subdomain Takeover -> 8.6 High
@@ -383,7 +388,9 @@ class CvssEngine:
         # Cross-Site Scripting (XSS) (CWE-79)
         if "xss" in title or "cross-site scripting" in title or cwe == "CWE-79":
             if "stored" in title:
-                return cls.parse_vector("CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N")  # 5.4 Medium
+                return cls.parse_vector(
+                    "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N"
+                )  # 5.4 Medium
             return cls.parse_vector("CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N")  # 6.1 Medium
 
         # Open Redirect (CWE-601) -> 6.1 Medium
@@ -504,13 +511,15 @@ def generate_radar_chart_svg(
             anchor = "end"
 
         val_score = scores[i]
-        score_color = "#10b981" if val_score >= 80 else ("#f59e0b" if val_score >= 50 else "#ef4444")
+        score_color = (
+            "#10b981" if val_score >= 80 else ("#f59e0b" if val_score >= 50 else "#ef4444")
+        )
 
         label_elements.append(
             f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" '
             f'fill="#94a3b8" font-family="Inter, -apple-system, sans-serif" font-size="11" font-weight="600">'
             f'{label} <tspan fill="{score_color}" font-weight="700">({val_score:.0f}%)</tspan>'
-            f'</text>'
+            f"</text>"
         )
 
     # Data polygon
@@ -542,7 +551,9 @@ def generate_radar_chart_svg(
 
     # Optional center badge if overall score provided
     if center_score is not None:
-        c_badge_color = "#10b981" if center_score >= 80 else ("#f59e0b" if center_score >= 50 else "#ef4444")
+        c_badge_color = (
+            "#10b981" if center_score >= 80 else ("#f59e0b" if center_score >= 50 else "#ef4444")
+        )
         svg_parts.append(
             f'<circle cx="{center_x:.1f}" cy="{center_y:.1f}" r="22" fill="#121824" stroke="{c_badge_color}" stroke-width="2" />'
             f'<text x="{center_x:.1f}" y="{center_y + 5:.1f}" text-anchor="middle" fill="#ffffff" '

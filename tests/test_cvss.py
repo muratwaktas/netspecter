@@ -103,9 +103,7 @@ def test_derive_from_findings():
     explicit_finding = {
         "title": "Custom CVE Finding",
         "severity": "HIGH",
-        "metadata": {
-            "cvss_metrics": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"
-        },
+        "metadata": {"cvss_metrics": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"},
     }
     exp_cvss = CvssEngine.derive_from_finding(explicit_finding)
     assert exp_cvss.base_score == 10.0

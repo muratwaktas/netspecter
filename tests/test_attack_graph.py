@@ -50,11 +50,23 @@ def build_test_report() -> NetSpecterReport:
     )
 
     # Infrastructure hosts
-    p80 = PortFinding(port=80, status=PortStatus.OPEN, service=ServiceInfo(name="http", product="nginx/1.24"))
-    p443 = PortFinding(port=443, status=PortStatus.OPEN, service=ServiceInfo(name="https", product="nginx/1.24", ssl_enabled=True))
-    p3389 = PortFinding(port=3389, status=PortStatus.OPEN, service=ServiceInfo(name="rdp", product="Microsoft RDP"))
-    p22 = PortFinding(port=22, status=PortStatus.OPEN, service=ServiceInfo(name="ssh", product="OpenSSH 8.9"))
-    host = HostFinding(ip="10.100.4.15", hostname="gateway.fintech-cloud.internal", ports=[p80, p443, p3389, p22])
+    p80 = PortFinding(
+        port=80, status=PortStatus.OPEN, service=ServiceInfo(name="http", product="nginx/1.24")
+    )
+    p443 = PortFinding(
+        port=443,
+        status=PortStatus.OPEN,
+        service=ServiceInfo(name="https", product="nginx/1.24", ssl_enabled=True),
+    )
+    p3389 = PortFinding(
+        port=3389, status=PortStatus.OPEN, service=ServiceInfo(name="rdp", product="Microsoft RDP")
+    )
+    p22 = PortFinding(
+        port=22, status=PortStatus.OPEN, service=ServiceInfo(name="ssh", product="OpenSSH 8.9")
+    )
+    host = HostFinding(
+        ip="10.100.4.15", hostname="gateway.fintech-cloud.internal", ports=[p80, p443, p3389, p22]
+    )
     report.hosts = [host]
 
     # Findings
@@ -178,7 +190,9 @@ def test_choke_point_centrality():
     # 2 Entry points -> 1 Common Choke Point Vuln -> 2 Objectives
     e1 = AttackNode(id="e1", name="Entry 1", node_type=AttackNodeType.ENTRY_POINT)
     e2 = AttackNode(id="e2", name="Entry 2", node_type=AttackNodeType.ENTRY_POINT)
-    choke = AttackNode(id="vuln-auth", name="Authentication Bypass", node_type=AttackNodeType.VULNERABILITY)
+    choke = AttackNode(
+        id="vuln-auth", name="Authentication Bypass", node_type=AttackNodeType.VULNERABILITY
+    )
     obj1 = AttackNode(id="obj1", name="DB Exfil", node_type=AttackNodeType.OBJECTIVE)
     obj2 = AttackNode(id="obj2", name="RCE Shell", node_type=AttackNodeType.OBJECTIVE)
 
@@ -201,7 +215,9 @@ def test_choke_point_centrality():
 def test_mermaid_renderer():
     graph = AttackGraph()
     e = AttackNode(id="entry", name="Internet Perimeter", node_type=AttackNodeType.ENTRY_POINT)
-    v = AttackNode(id="vuln1", name="SQL Injection", node_type=AttackNodeType.VULNERABILITY, cvss_score=8.5)
+    v = AttackNode(
+        id="vuln1", name="SQL Injection", node_type=AttackNodeType.VULNERABILITY, cvss_score=8.5
+    )
     o = AttackNode(id="obj1", name="Data Exfiltration", node_type=AttackNodeType.OBJECTIVE)
 
     graph.add_node(e)
@@ -352,7 +368,11 @@ def test_dashboard_attack_graph_api_endpoint():
     # Put mock report in scan_storage
     report = build_test_report()
     scan_id = "test-scan-attack-graph-123"
-    asyncio.run(scan_storage.create_scan(scan_id, ScanRequest(target=report.target, profile=ScanProfile.QUICK)))
+    asyncio.run(
+        scan_storage.create_scan(
+            scan_id, ScanRequest(target=report.target, profile=ScanProfile.QUICK)
+        )
+    )
     asyncio.run(scan_storage.complete_scan(scan_id, report, duration_seconds=2.5))
 
     try:

@@ -52,12 +52,18 @@ class MockStreamWriter:
 # 1. CPE 2.3 Synthesizer Tests
 # =====================================================================
 
+
 def test_generate_cpe_23_known_products() -> None:
     assert generate_cpe_23("OpenSSH", "9.6p1") == "cpe:2.3:a:openbsd:openssh:9.6p1:*:*:*:*:*:*:*"
     assert generate_cpe_23("nginx", "1.24.0") == "cpe:2.3:a:f5:nginx:1.24.0:*:*:*:*:*:*:*"
-    assert generate_cpe_23("Apache", "2.4.49") == "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*"
+    assert (
+        generate_cpe_23("Apache", "2.4.49") == "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*"
+    )
     assert generate_cpe_23("Redis", "7.0.5") == "cpe:2.3:a:redis:redis:7.0.5:*:*:*:*:*:*:*"
-    assert generate_cpe_23("PostgreSQL", "15.2") == "cpe:2.3:a:postgresql:postgresql:15.2:*:*:*:*:*:*:*"
+    assert (
+        generate_cpe_23("PostgreSQL", "15.2")
+        == "cpe:2.3:a:postgresql:postgresql:15.2:*:*:*:*:*:*:*"
+    )
     assert generate_cpe_23("MySQL", "8.0.32") == "cpe:2.3:a:oracle:mysql:8.0.32:*:*:*:*:*:*:*"
     assert generate_cpe_23("vsftpd", "2.3.4") == "cpe:2.3:a:beasts:vsftpd:2.3.4:*:*:*:*:*:*:*"
     assert generate_cpe_23("Postfix", "3.6.4") == "cpe:2.3:a:postfix:postfix:3.6.4:*:*:*:*:*:*:*"
@@ -77,6 +83,7 @@ def test_generate_cpe_23_edge_cases() -> None:
 # =====================================================================
 # 2. Known Vulnerability & CVE Correlator Tests
 # =====================================================================
+
 
 def test_correlate_cves_regresshion() -> None:
     # OpenSSH 9.2p1 is vulnerable to CVE-2024-6387 (RegreSSHion)
@@ -136,6 +143,7 @@ def test_correlate_cves_vsftpd_backdoor() -> None:
 # =====================================================================
 # 3. Protocol Probe Unit Tests
 # =====================================================================
+
 
 @pytest.mark.asyncio
 async def test_ssh_probe_success() -> None:
@@ -386,7 +394,9 @@ async def test_dns_probe_version_bind() -> None:
     probe = DnsProbe()
     reader = AsyncMock()
     # Response length prefix: 2 bytes
-    body = b"\x13\x37\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00\x009.18.18-0ubuntu0.22.04.1-Ubuntu\x00"
+    body = (
+        b"\x13\x37\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00\x009.18.18-0ubuntu0.22.04.1-Ubuntu\x00"
+    )
     reader.read.side_effect = [
         len(body).to_bytes(2, "big"),
         body,
@@ -406,6 +416,7 @@ async def test_dns_probe_version_bind() -> None:
 # =====================================================================
 # 4. Probe Registry & End-to-End Orchestrator Tests
 # =====================================================================
+
 
 def test_probe_registry_candidate_ordering() -> None:
     registry = get_default_probe_registry()
@@ -441,7 +452,11 @@ async def test_identify_service_with_cve_correlation() -> None:
     assert "CVE-2024-6387" in service_info.cves
     assert len(findings) == 1
     assert "RegreSSHion" in findings[0].title
-    assert "OpenSSH" in service_info.summary() and "v9.2p1" in service_info.summary() and "[1 CVEs]" in service_info.summary()
+    assert (
+        "OpenSSH" in service_info.summary()
+        and "v9.2p1" in service_info.summary()
+        and "[1 CVEs]" in service_info.summary()
+    )
 
 
 def test_service_info_summary_formatting() -> None:

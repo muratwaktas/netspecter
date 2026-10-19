@@ -78,7 +78,9 @@ class DnsPacketHandler:
         ans_bytes = bytearray()
         if qtype == 1:
             ans_bytes.extend(b"\xc0\x0c")  # Pointer to qname at offset 12
-            ans_bytes.extend(struct.pack(">HHIH", 1, 1, 60, 4))  # TYPE A, CLASS IN, TTL 60, RDLENGTH 4
+            ans_bytes.extend(
+                struct.pack(">HHIH", 1, 1, 60, 4)
+            )  # TYPE A, CLASS IN, TTL 60, RDLENGTH 4
             ip_parts = [int(p) for p in resolve_ip.split(".")]
             ans_bytes.extend(bytes(ip_parts))
 
@@ -201,12 +203,16 @@ class LocalOobListener:
         if self._session:
             self._session.interactions_received.append(interaction)
 
-        logger.info("local_oob_dns_interaction client=%s qname=%s qtype=%s", addr[0], qname, qtype_str)
+        logger.info(
+            "local_oob_dns_interaction client=%s qname=%s qtype=%s", addr[0], qname, qtype_str
+        )
 
         # Send response back if transport available
         if transport:
             try:
-                resp = DnsPacketHandler.build_response(tx_id, qname, qtype, resolve_ip=self.listen_host)
+                resp = DnsPacketHandler.build_response(
+                    tx_id, qname, qtype, resolve_ip=self.listen_host
+                )
                 transport.sendto(resp, addr)
             except Exception:
                 pass
@@ -274,7 +280,13 @@ class LocalOobListener:
             if self._session:
                 self._session.interactions_received.append(interaction)
 
-            logger.info("local_oob_http_interaction client=%s method=%s path=%s token=%s", client_ip, method, path, token)
+            logger.info(
+                "local_oob_http_interaction client=%s method=%s path=%s token=%s",
+                client_ip,
+                method,
+                path,
+                token,
+            )
 
             # Reply with HTTP 200 OK
             body = b"OK\n"

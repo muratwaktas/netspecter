@@ -173,7 +173,9 @@ async def audit_websocket_endpoint(
                     f"Sec-WebSocket-Accept: {resp_evil.headers.get('sec-websocket-accept', 'Present')}",
                 ]
                 if null_bypassed:
-                    evidence_lines.append(f"Null Origin: 'null' -> Status {resp_null.status_code} (Sandboxed iframe bypass confirmed)")
+                    evidence_lines.append(
+                        f"Null Origin: 'null' -> Status {resp_null.status_code} (Sandboxed iframe bypass confirmed)"
+                    )
 
                 findings.append(
                     WebFinding(

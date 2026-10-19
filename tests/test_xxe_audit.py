@@ -192,4 +192,3 @@ async def test_xxe_php_filter_base64_disclosure() -> None:
         )
         assert len(findings) == 1
         assert "PHP Filter" in (findings[0].evidence or "")
-

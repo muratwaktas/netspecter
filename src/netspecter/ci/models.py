@@ -306,7 +306,10 @@ class GateEvaluationResult(BaseModel):
                 remediation=remediation,
             )
         )
-        if severity in (RiskSeverity.CRITICAL, RiskSeverity.HIGH) or self.policy_applied.strict_mode:
+        if (
+            severity in (RiskSeverity.CRITICAL, RiskSeverity.HIGH)
+            or self.policy_applied.strict_mode
+        ):
             self.status = GateStatus.FAILED
             self.passed = False
             self.exit_code = 1
@@ -338,4 +341,6 @@ class GateEvaluationResult(BaseModel):
         if self.passed:
             self.summary = f"Security Gate PASSED. Found {self.total_findings} findings ({v_count} non-blocking warnings)."
         else:
-            self.summary = f"Security Gate FAILED. {v_count} policy violation(s) exceeded security thresholds."
+            self.summary = (
+                f"Security Gate FAILED. {v_count} policy violation(s) exceeded security thresholds."
+            )

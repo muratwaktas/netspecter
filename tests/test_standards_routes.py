@@ -55,7 +55,11 @@ def test_evaluate_compliance_endpoint(client: TestClient) -> None:
 
 def test_jwt_audit_endpoint(client: TestClient) -> None:
     # Craft 'none' algorithm token
-    h = base64.urlsafe_b64encode(json.dumps({"alg": "none", "typ": "JWT"}).encode()).rstrip(b"=").decode()
+    h = (
+        base64.urlsafe_b64encode(json.dumps({"alg": "none", "typ": "JWT"}).encode())
+        .rstrip(b"=")
+        .decode()
+    )
     p = base64.urlsafe_b64encode(json.dumps({"sub": "admin"}).encode()).rstrip(b"=").decode()
     token = f"{h}.{p}."
 
@@ -144,4 +148,3 @@ def test_json_audit_endpoint(client: TestClient) -> None:
     assert data["issues_count"] >= 2
     assert "__proto__" not in data["sanitized"]
     assert "user" in data["sanitized"]
-

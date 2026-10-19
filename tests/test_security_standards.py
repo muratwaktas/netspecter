@@ -52,7 +52,9 @@ def test_evaluate_standards_with_vulnerabilities() -> None:
         ),
     ]
 
-    report = evaluate_standards_compliance("https://vulnerable.example.com", web_findings=mock_findings)
+    report = evaluate_standards_compliance(
+        "https://vulnerable.example.com", web_findings=mock_findings
+    )
     assert report.compliance_score_percent < 100.0
     assert len(report.failed_rules) >= 2
     assert "SEC-STD-RBAC-01" in report.failed_rules

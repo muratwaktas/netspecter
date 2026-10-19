@@ -90,7 +90,9 @@ class RdpProbe(BaseProbe):
                         ssl_enabled = False
                         security_protocol = "Legacy RDP (No NLA)"
                 elif neg_type == 0x03:  # RDP_NEG_FAILURE
-                    failure_code = struct.unpack("<I", response[15:19])[0] if len(response) >= 19 else 0
+                    failure_code = (
+                        struct.unpack("<I", response[15:19])[0] if len(response) >= 19 else 0
+                    )
                     if failure_code == 5:  # HYBRID_REQUIRED_BY_SERVER
                         nla_supported = True
                         ssl_enabled = True

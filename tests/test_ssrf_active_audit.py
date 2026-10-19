@@ -110,7 +110,9 @@ async def test_ssrf_connection_error_diagnostic_leak() -> None:
 @pytest.mark.asyncio
 async def test_ssrf_safe_endpoint() -> None:
     async def _handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, text="External asset loaded successfully with static dimensions.")
+        return httpx.Response(
+            200, text="External asset loaded successfully with static dimensions."
+        )
 
     transport = httpx.MockTransport(_handler)
     async with httpx.AsyncClient(transport=transport) as client:
@@ -181,4 +183,3 @@ async def test_ssrf_oracle_cloud_metadata() -> None:
         )
         assert len(findings) == 1
         assert "Oracle Cloud" in findings[0].description
-

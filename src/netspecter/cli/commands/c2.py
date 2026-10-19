@@ -55,7 +55,11 @@ def list_c2_profiles_command() -> None:
 def simulate_beacon_command(
     profile: Annotated[
         str,
-        typer.Option("--profile", "-p", help="Adversary profile (apt29_cozy_bear, apt28_fancy_bear, cobalt_strike_jquery)"),
+        typer.Option(
+            "--profile",
+            "-p",
+            help="Adversary profile (apt29_cozy_bear, apt28_fancy_bear, cobalt_strike_jquery)",
+        ),
     ] = "apt29_cozy_bear",
     count: Annotated[
         int,
@@ -70,8 +74,12 @@ def simulate_beacon_command(
     print_banner()
     p_obj = MalleableEngine.get_profile(profile)
 
-    console.print(f"[bold cyan]🛰 Launching C2 Beacon Simulation for [bold yellow]{p_obj.adversary_group}[/bold yellow]...[/bold cyan]")
-    console.print(f"  [dim white]Protocol: {p_obj.protocol.value} | Base Interval: {p_obj.sleep_interval_sec}s | Jitter: ±{p_obj.jitter_percent}%[/dim white]\n")
+    console.print(
+        f"[bold cyan]🛰 Launching C2 Beacon Simulation for [bold yellow]{p_obj.adversary_group}[/bold yellow]...[/bold cyan]"
+    )
+    console.print(
+        f"  [dim white]Protocol: {p_obj.protocol.value} | Base Interval: {p_obj.sleep_interval_sec}s | Jitter: ±{p_obj.jitter_percent}%[/dim white]\n"
+    )
 
     dummy_beacon = BeaconInstance(
         host_ip=host,
@@ -104,7 +112,9 @@ def simulate_beacon_command(
     console.print(table)
 
 
-@app.command(name="lateral", help="Simulate multi-hop lateral movement trajectory & EDR detection footprint.")
+@app.command(
+    name="lateral", help="Simulate multi-hop lateral movement trajectory & EDR detection footprint."
+)
 def simulate_lateral_command(
     report_file: Annotated[
         Path | None,
@@ -135,11 +145,15 @@ def simulate_lateral_command(
         try:
             report_dict = json.loads(report_file.read_text(encoding="utf-8"))
             report = NetSpecterReport.model_validate(report_dict)
-            console.print(f"[bold cyan]📄 Loaded network topology from report: [bold white]{report_file.name}[/bold white][/bold cyan]")
+            console.print(
+                f"[bold cyan]📄 Loaded network topology from report: [bold white]{report_file.name}[/bold white][/bold cyan]"
+            )
         except Exception:
             pass
 
-    console.print(f"[bold cyan]⚔️ Simulating Adversary Lateral Movement from [bold yellow]{entry_host}[/bold yellow] ➔ [bold red]{target}[/bold red]...[/bold cyan]\n")
+    console.print(
+        f"[bold cyan]⚔️ Simulating Adversary Lateral Movement from [bold yellow]{entry_host}[/bold yellow] ➔ [bold red]{target}[/bold red]...[/bold cyan]\n"
+    )
 
     sim_report = C2Simulator.run_simulation(
         target_org="Enterprise Target Corp",
@@ -161,7 +175,11 @@ def simulate_lateral_command(
     hops_table.add_column("Required Credential", style="green")
 
     for h in plan.hops:
-        noise_color = "green" if h.estimated_noise_level == "Stealthy" else ("yellow" if h.estimated_noise_level == "Detectable" else "red")
+        noise_color = (
+            "green"
+            if h.estimated_noise_level == "Stealthy"
+            else ("yellow" if h.estimated_noise_level == "Detectable" else "red")
+        )
         hops_table.add_row(
             str(h.step_number),
             f"{h.source_host} ➔ {h.target_host}",
@@ -174,7 +192,9 @@ def simulate_lateral_command(
     console.print(hops_table)
 
     # 2. EDR & SIEM Detection Matrix Table
-    edr_table = Table(title="Anticipated EDR & SOC Detection Telemetry Footprint", border_style="yellow")
+    edr_table = Table(
+        title="Anticipated EDR & SOC Detection Telemetry Footprint", border_style="yellow"
+    )
     edr_table.add_column("Hop #", style="bold white", width=6)
     edr_table.add_column("MITRE ID", style="bold cyan", width=12)
     edr_table.add_column("Sysmon IDs", style="green", width=12)
@@ -208,4 +228,6 @@ def simulate_lateral_command(
     if output:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(sim_report.model_dump_json(indent=2), encoding="utf-8")
-        console.print(f"[bold green]✔ Simulation report saved successfully to: [cyan]{output.resolve()}[/cyan][/bold green]")
+        console.print(
+            f"[bold green]✔ Simulation report saved successfully to: [cyan]{output.resolve()}[/cyan][/bold green]"
+        )

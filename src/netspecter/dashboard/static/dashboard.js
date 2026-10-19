@@ -96,6 +96,7 @@
       ['IntruderSuite', initIntruderSuite],
       ['C2Suite', initC2Suite],
       ['PayloadsSuite', initPayloadsSuite],
+      ['CveSuite', initCveSuite],
     ];
     for (const [name, fn] of inits) {
       try {
@@ -110,6 +111,7 @@
     try { fetchSystemHealth(); } catch (e) { console.warn(e); }
     try { fetchScans(); } catch (e) { console.warn(e); }
     try { fetchTemplates(); } catch (e) { console.warn(e); }
+    try { fetchCveStats(); } catch (e) { console.warn(e); }
 
     // Background health heartbeat
     if (!isLocalFile) {
@@ -172,6 +174,16 @@
         refreshPayloadsWorkspace();
       } else if (viewName === 'standards') {
         fetchStandardsAndRules();
+      } else if (viewName === 'cve') {
+        fetchCveStats();
+        fetchCveCatalog();
+      } else if (viewName === 'bas') {
+        fetchBasProfiles();
+        refreshBasScansList();
+        fetchBasMatrix();
+      } else if (viewName === 'remediation') {
+        refreshRemediationScansList();
+        loadRemediationBundle();
       }
     } catch (err) {
       console.warn(`Error updating view ${viewName}:`, err);
@@ -1200,6 +1212,9 @@
         <h4 class="drawer-section-title">Remediation & Hardening Recommendations</h4>
         <div class="remediation-box">
           <p>${escapeHtml(f.remediation || 'Apply vendor security patches, restrict network perimeter access, and audit associated credentials.')}</p>
+          <div class="mt-2">
+            <button class="btn btn-sm btn-primary" onclick="closeDrawer(); switchView('remediation');">🛠️ Open Remediation & Patch Synthesizer</button>
+          </div>
         </div>
       </div>
     `;
@@ -2348,12 +2363,21 @@
   };
 
   // ==========================================
-  // Autonomous Attack Graph & Choke Point Suite
+  // Autonomous Attack Graph, What-If Simulation & Remediation Suite
   // ==========================================
+  const attackGraphState = {
+    currentScanId: null,
+    currentRemediations: null,
+    currentPatches: [],
+  };
+
   function initAttackGraphSuite() {
     const scanSelect = document.getElementById('attackgraph-scan-select');
     const recomputeBtn = document.getElementById('btn-recompute-attackgraph');
     const copyMermaidBtn = document.getElementById('btn-copy-ag-mermaid');
+    const whatifBtn = document.getElementById('btn-ag-run-whatif');
+    const whatifInput = document.getElementById('ag-whatif-input');
+    const patchSelect = document.getElementById('ag-patch-select');
 
     if (scanSelect) {
       scanSelect.addEventListener('change', () => {
@@ -2390,6 +2414,36 @@
         }
       });
     }
+
+    if (whatifBtn) {
+      whatifBtn.addEventListener('click', () => {
+        const target = whatifInput ? whatifInput.value.trim() : '';
+        if (!target) {
+          alert('Please enter a CVE ID (e.g. CVE-2024-6387) or Node endpoint to simulate.');
+          return;
+        }
+        const scanId = attackGraphState.currentScanId || (scanSelect ? scanSelect.value : null) || state.currentScanId;
+        if (!scanId) {
+          alert('Please load an audit task first.');
+          return;
+        }
+        runWhatIfSimulation(scanId, target);
+      });
+    }
+
+    if (whatifInput) {
+      whatifInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          if (whatifBtn) whatifBtn.click();
+        }
+      });
+    }
+
+    if (patchSelect) {
+      patchSelect.addEventListener('change', () => {
+        updateActiveRemediationCode(patchSelect.value);
+      });
+    }
   }
 
   function refreshAttackGraphScansList() {
@@ -2419,6 +2473,7 @@
   }
 
   async function loadAttackGraphData(scanId) {
+    attackGraphState.currentScanId = scanId;
     const container = document.getElementById('ag-path-container');
     const chokeTbody = document.getElementById('ag-choke-tbody');
     const mermaidCode = document.getElementById('ag-mermaid-code');
@@ -2492,7 +2547,7 @@
         }
       }
 
-      // Render Choke Points Table
+      // Render Choke Points Table with single-click What-If button
       if (chokeTbody) {
         const chokePoints = graph.choke_points || [];
         if (chokePoints.length === 0) {
@@ -2500,7 +2555,12 @@
         } else {
           chokeTbody.innerHTML = chokePoints.map(cp => `
             <tr>
-              <td><strong style="color: var(--color-cyan);">${escapeHtml(cp.node_id || cp.node_name)}</strong></td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <strong style="color: var(--color-cyan);">${escapeHtml(cp.node_id || cp.node_name)}</strong>
+                  <button class="btn btn-xs btn-outline" onclick="quickSimulateWhatIf('${escapeHtml(cp.node_id || cp.node_name)}')">🧪 Simulate</button>
+                </div>
+              </td>
               <td><span class="badge badge-purple">${(cp.betweenness_centrality || cp.centrality || 0).toFixed(3)}</span></td>
               <td><strong style="color: var(--color-clean);">${cp.paths_broken !== undefined ? cp.paths_broken : (cp.paths_intersected || 1)} paths severed</strong></td>
               <td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(cp.recommendation || cp.remediation || 'Harden credential hygiene and restrict lateral ingress routes.')}</td>
@@ -2508,11 +2568,369 @@
           `).join('');
         }
       }
+
+      // Load Turnkey Remediations
+      loadAttackRemediations(scanId);
+
     } catch (err) {
       if (container) container.innerHTML = `<div class="text-danger py-4 text-center">Failed to load attack graph: ${escapeHtml(err.message)}</div>`;
       if (chokeTbody) chokeTbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-danger">Error loading choke points.</td></tr>';
     }
   }
+
+  async function loadAttackRemediations(scanId) {
+    const patchSelect = document.getElementById('ag-patch-select');
+    const codePre = document.getElementById('ag-remediation-code');
+
+    try {
+      const res = await fetch(`/api/attack/remediations/${scanId}`);
+      if (!res.ok) return;
+
+      const data = await res.json();
+      attackGraphState.currentRemediations = data;
+      attackGraphState.currentPatches = data.patches || [];
+
+      if (patchSelect) {
+        patchSelect.innerHTML = '<option value="__ansible__">Ansible Playbook (site_remediation.yml)</option>';
+        (data.patches || []).forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.file_name;
+          opt.textContent = `${p.file_name} (${(p.patch_type || 'bash').toUpperCase()})`;
+          patchSelect.appendChild(opt);
+        });
+      }
+
+      updateActiveRemediationCode('__ansible__');
+    } catch (e) {
+      console.warn('Failed to load remediations for scan:', e);
+    }
+  }
+
+  function updateActiveRemediationCode(selectedKey) {
+    const codePre = document.getElementById('ag-remediation-code');
+    if (!codePre) return;
+
+    const rem = attackGraphState.currentRemediations;
+    if (!rem) {
+      codePre.textContent = '# No remediations synthesized for current graph.';
+      return;
+    }
+
+    if (selectedKey === '__ansible__') {
+      codePre.textContent = rem.ansible_playbook || '# Ansible playbook empty';
+    } else {
+      const match = (attackGraphState.currentPatches || []).find(p => p.file_name === selectedKey);
+      if (match) {
+        codePre.textContent = match.script_content || match.code || '# Patch script content';
+      } else {
+        codePre.textContent = '# Patch not found';
+      }
+    }
+  }
+
+  async function runWhatIfSimulation(scanId, target) {
+    const resultBox = document.getElementById('ag-whatif-result');
+    if (!resultBox) return;
+
+    resultBox.style.display = 'block';
+    resultBox.innerHTML = '<div class="text-cyan text-xs">Simulating adversary path re-routing and graph modification...</div>';
+
+    try {
+      const payload = target.toUpperCase().startsWith('CVE-') ? { cve_id: target } : { node_id: target };
+      const res = await fetch(`/api/attack/simulation/${scanId}/what-if`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.detail || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      const riskDrop = (data.risk_reduction_percentage || 0).toFixed(1);
+      const isZeroResidual = data.residual_viable_paths === 0;
+
+      resultBox.innerHTML = `
+        <div class="d-flex align-items-center justify-between mb-2">
+          <span class="badge badge-clean">Patch Target: ${escapeHtml(data.patched_target || target)}</span>
+          <strong style="color: var(--color-clean); font-size: 1.15rem;">${riskDrop}% Attack Risk Eliminated</strong>
+        </div>
+        <div class="mb-2 text-xs" style="color: var(--text-muted);">
+          Paths severed: <strong style="color: var(--color-cyan);">${data.paths_severed}</strong> / Initial: ${data.initial_viable_paths} | Residual viable paths: <strong style="${isZeroResidual ? 'color: var(--color-clean);' : 'color: var(--color-critical);'}">${data.residual_viable_paths}</strong>
+        </div>
+        <div class="p-2 border-radius-sm" style="background: rgba(15, 23, 42, 0.8); border-left: 3px solid ${isZeroResidual ? '#10b981' : '#f59e0b'}; font-size: 0.8rem; color: ${isZeroResidual ? '#10b981' : '#fb923c'};">
+          ${isZeroResidual ? '🛡️ SUCCESS: Threat actor is completely severed from all lateral routes and high-value objectives!' : '⚠️ NOTE: Residual secondary attack paths still exist. Apply secondary choke point mitigations.'}
+        </div>
+      `;
+    } catch (err) {
+      resultBox.innerHTML = `<div class="text-danger text-xs">Simulation error: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  window.quickSimulateWhatIf = function (target) {
+    const input = document.getElementById('ag-whatif-input');
+    if (input) input.value = target;
+    const scanId = attackGraphState.currentScanId || state.currentScanId;
+    if (scanId) {
+      runWhatIfSimulation(scanId, target);
+    }
+  };
+
+  window.copyActiveRemediationScript = function () {
+    const pre = document.getElementById('ag-remediation-code');
+    const btn = document.getElementById('btn-copy-ag-playbook');
+    if (pre && pre.textContent) {
+      navigator.clipboard.writeText(pre.textContent).then(() => {
+        if (btn) {
+          const orig = btn.textContent;
+          btn.textContent = '✅ Copied!';
+          setTimeout(() => { btn.textContent = orig; }, 2000);
+        }
+      }).catch(() => alert('Failed to copy to clipboard.'));
+    }
+  };
+
+  window.downloadActiveRemediationScript = function () {
+    const pre = document.getElementById('ag-remediation-code');
+    const select = document.getElementById('ag-patch-select');
+    if (!pre || !pre.textContent) return;
+
+    const fileName = select && select.value && select.value !== '__ansible__' ? select.value : 'site_remediation.yml';
+    const blob = new Blob([pre.textContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  // ==========================================
+  // Threat Intelligence & CVE Catalog Suite
+  // ==========================================
+  function initCveSuite() {
+    const searchInput = document.getElementById('cve-search-input');
+    const minCvssInput = document.getElementById('cve-min-cvss');
+    const filterKevCheck = document.getElementById('cve-filter-kev');
+    const evalVerInput = document.getElementById('cve-eval-version');
+    const evalBannerInput = document.getElementById('cve-eval-banner');
+
+    if (searchInput) {
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') fetchCveCatalog();
+      });
+    }
+
+    if (minCvssInput) {
+      minCvssInput.addEventListener('change', fetchCveCatalog);
+    }
+
+    if (filterKevCheck) {
+      filterKevCheck.addEventListener('change', fetchCveCatalog);
+    }
+
+    if (evalVerInput) {
+      evalVerInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') runCveVersionEvaluation();
+      });
+    }
+
+    if (evalBannerInput) {
+      evalBannerInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') runCveVersionEvaluation();
+      });
+    }
+  }
+
+  async function fetchCveStats() {
+    const kpiKev = document.getElementById('cve-kpi-kev');
+    const kpiWeap = document.getElementById('cve-kpi-weaponized');
+    const kpiEpss = document.getElementById('cve-kpi-epss');
+    const kpiTotal = document.getElementById('cve-kpi-total');
+    const badge = document.getElementById('sidebar-cve-badge');
+
+    try {
+      const res = await fetch('/api/cve/stats');
+      if (!res.ok) return;
+      const data = await res.json();
+
+      if (kpiKev) kpiKev.textContent = data.cisa_kev_count || 0;
+      if (kpiWeap) kpiWeap.textContent = data.weaponized_count || 0;
+      if (kpiEpss) kpiEpss.textContent = data.high_epss_count || 0;
+      if (kpiTotal) kpiTotal.textContent = data.total_cves || 0;
+
+      if (badge && data.cisa_kev_count > 0) {
+        badge.textContent = data.cisa_kev_count;
+        badge.style.display = 'inline-block';
+      }
+    } catch (e) {
+      console.warn('fetchCveStats error:', e);
+    }
+  }
+
+  async function fetchCveCatalog() {
+    const tbody = document.getElementById('cve-catalog-tbody');
+    const qInput = document.getElementById('cve-search-input');
+    const cvssInput = document.getElementById('cve-min-cvss');
+    const kevCheck = document.getElementById('cve-filter-kev');
+
+    if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Querying Threat Intelligence records...</td></tr>';
+
+    try {
+      const query = qInput ? encodeURIComponent(qInput.value.trim()) : '';
+      const minCvss = cvssInput ? parseFloat(cvssInput.value || '0') : 0;
+      const kev = kevCheck ? kevCheck.checked : false;
+
+      let url = `/api/cve/search?min_cvss=${minCvss}&cisa_kev=${kev}`;
+      if (query) url += `&q=${query}`;
+
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const data = await res.json();
+      const records = data.results || [];
+
+      if (tbody) {
+        if (records.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No matching CVE vulnerabilities found.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = records.map(r => {
+          const cvss = r.cvss_score || 0;
+          const cvssClass = cvss >= 9.0 ? 'text-critical' : cvss >= 7.0 ? 'text-warning' : 'text-cyan';
+          const epssPct = ((r.epss_score || 0) * 100).toFixed(1);
+
+          return `
+            <tr>
+              <td><strong class="text-cyan font-mono">${escapeHtml(r.cve_id)}</strong></td>
+              <td>${escapeHtml((r.vendor || '') + ' ' + (r.product || ''))}</td>
+              <td><strong class="${cvssClass}">${cvss.toFixed(1)}</strong></td>
+              <td>
+                <span class="badge ${r.epss_score >= 0.5 ? 'badge-critical' : 'badge-primary'}">${epssPct}%</span>
+              </td>
+              <td>${r.is_cisa_kev ? '<span class="badge badge-critical">CISA KEV</span>' : '<span class="text-muted text-xs">No</span>'}</td>
+              <td>${r.weaponized ? '<span class="badge badge-warning">⚡ Weaponized</span>' : '<span class="text-muted text-xs">No</span>'}</td>
+              <td class="text-xs text-muted" style="max-width: 300px; white-space: normal;">${escapeHtml(r.summary || r.description || '')}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+    } catch (e) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger">Failed to load CVE catalog: ${escapeHtml(e.message)}</td></tr>`;
+    }
+  }
+
+  async function runCveVersionEvaluation() {
+    const prodInput = document.getElementById('cve-eval-product');
+    const verInput = document.getElementById('cve-eval-version');
+    const srvInput = document.getElementById('cve-eval-service');
+    const bannerInput = document.getElementById('cve-eval-banner');
+    const resBox = document.getElementById('cve-eval-result');
+
+    if (!resBox) return;
+    resBox.style.display = 'block';
+    resBox.innerHTML = '<div class="text-cyan text-xs">Matching software telemetry against CVE version boundaries...</div>';
+
+    const payload = {
+      product: prodInput ? prodInput.value.trim() : null,
+      version: verInput ? verInput.value.trim() : null,
+      service: srvInput ? srvInput.value.trim() : 'http',
+      banner: bannerInput ? bannerInput.value.trim() : null,
+      target: '127.0.0.1',
+      port: 80,
+    };
+
+    try {
+      const res = await fetch('/api/cve/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const cves = data.cves || [];
+
+      if (cves.length === 0) {
+        resBox.innerHTML = `
+          <div class="p-3 border-radius-sm" style="background: rgba(16, 185, 129, 0.1); border-left: 3px solid #10b981;">
+            <strong style="color: #10b981;">✅ No known weaponized CVEs matched!</strong>
+            <p class="text-xs text-muted mt-1 mb-0">${escapeHtml(data.product || payload.product || 'Target')} version ${escapeHtml(data.version || payload.version || '')} appears patched against indexed catalog threats.</p>
+          </div>
+        `;
+        return;
+      }
+
+      let cveCards = cves.map(c => `
+        <div class="glass-panel p-2 mb-2" style="border-left: 3px solid #ef4444;">
+          <div class="d-flex align-items-center justify-between">
+            <strong class="text-critical font-mono">${escapeHtml(c.cve_id)}</strong>
+            <div class="d-flex gap-2">
+              <span class="badge badge-critical">CVSS ${c.cvss_score || 'N/A'}</span>
+              ${c.is_cisa_kev ? '<span class="badge badge-warning">CISA KEV</span>' : ''}
+              ${c.weaponized ? '<span class="badge badge-purple">PoC Exists</span>' : ''}
+            </div>
+          </div>
+          <p class="text-xs text-muted mt-1 mb-1">${escapeHtml(c.summary || c.description || '')}</p>
+          <div class="text-xs" style="color: var(--color-cyan);">Remediation: ${escapeHtml(c.remediation || 'Upgrade to latest vendor security release.')}</div>
+        </div>
+      `).join('');
+
+      resBox.innerHTML = `
+        <div class="d-flex align-items-center justify-between mb-2">
+          <strong class="text-critical">⚠️ ${cves.length} Critical Vulnerabilities Detected in Target Service!</strong>
+          <span class="badge badge-critical">Exploitable</span>
+        </div>
+        ${cveCards}
+      `;
+    } catch (err) {
+      resBox.innerHTML = `<div class="text-danger text-xs">Evaluation failed: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  window.setCvePreset = function (prod, ver, srv) {
+    const prodInput = document.getElementById('cve-eval-product');
+    const verInput = document.getElementById('cve-eval-version');
+    const srvInput = document.getElementById('cve-eval-service');
+    if (prodInput) prodInput.value = prod;
+    if (verInput) verInput.value = ver;
+    if (srvInput) srvInput.value = srv;
+    runCveVersionEvaluation();
+  };
+
+  window.syncThreatFeeds = async function () {
+    const btn = document.getElementById('btn-cve-sync');
+    if (btn) btn.textContent = '🔄 Syncing Feeds...';
+
+    try {
+      const res = await fetch('/api/cve/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ offline: false }),
+      });
+      if (res.ok) {
+        alert('CISA KEV & EPSS threat feeds successfully synchronized!');
+        fetchCveStats();
+        fetchCveCatalog();
+      } else {
+        alert('Feed sync encountered an error.');
+      }
+    } catch (e) {
+      alert(`Sync failed: ${e.message}`);
+    } finally {
+      if (btn) btn.textContent = '🔄 Sync Threat Feeds';
+    }
+  };
+
+  window.runCveVersionEvaluation = runCveVersionEvaluation;
+  window.fetchCveCatalog = fetchCveCatalog;
+  window.fetchCveStats = fetchCveStats;
+
 
   // ==========================================
   // Web Intruder & Fuzzing Workbench Suite
@@ -4021,6 +4439,827 @@
     }
   }
 
+  // ==========================================
+  // Breach and Attack Simulation (BAS) & MITRE ATT&CK Engine
+  // ==========================================
+  const basState = {
+    profiles: [],
+    matrixData: null,
+    currentCampaign: null,
+    activeTab: 'matrix',
+  };
+
+  async function fetchBasProfiles() {
+    try {
+      const res = await fetch('/api/bas/profiles');
+      if (!res.ok) return;
+      const data = await res.json();
+      basState.profiles = data.profiles || [];
+      const select = document.getElementById('bas-profile-select');
+      if (select && basState.profiles.length) {
+        select.innerHTML = basState.profiles.map(p =>
+          `<option value="${escapeHtml(p.actor_id)}">${escapeHtml(p.name)} (${p.sophistication.replace('_', ' ')})</option>`
+        ).join('');
+      }
+    } catch (e) {
+      console.warn('Failed to fetch BAS profiles:', e);
+    }
+  }
+
+  function refreshBasScansList() {
+    const select = document.getElementById('bas-scan-select');
+    if (!select) return;
+    const currentVal = select.value;
+    let html = '<option value="">-- Manual Target Input --</option>';
+    if (state.scans && state.scans.length) {
+      state.scans.forEach(s => {
+        html += `<option value="${escapeHtml(s.id)}">${escapeHtml(s.target)} [${escapeHtml(s.id)}]</option>`;
+      });
+    }
+    select.innerHTML = html;
+    if (currentVal) select.value = currentVal;
+  }
+
+  window.onBasScanSelectChanged = function() {
+    const select = document.getElementById('bas-scan-select');
+    const targetInput = document.getElementById('bas-target-input');
+    if (!select || !targetInput) return;
+    const scanId = select.value;
+    if (scanId) {
+      const matched = state.scans.find(s => s.id === scanId);
+      if (matched && matched.target) {
+        targetInput.value = matched.target;
+      }
+    }
+  };
+
+  async function fetchBasMatrix(campaignId = null) {
+    try {
+      const url = campaignId ? `/api/bas/matrix?campaign_id=${encodeURIComponent(campaignId)}` : '/api/bas/matrix';
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const data = await res.json();
+      basState.matrixData = data;
+      renderBasMatrixGrid(data);
+    } catch (e) {
+      console.warn('Failed to fetch BAS matrix:', e);
+    }
+  }
+
+  function getVerdictBadgeStyle(verdict) {
+    const v = (verdict || 'UNTESTED').toUpperCase();
+    if (v === 'BLOCKED') return { bg: 'rgba(16, 185, 129, 0.2)', color: '#10b981', border: '#10b981', label: 'BLOCKED' };
+    if (v === 'DETECTED') return { bg: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b', border: '#f59e0b', label: 'DETECTED' };
+    if (v === 'LOGGED_ONLY' || v === 'LOGGED') return { bg: 'rgba(59, 130, 246, 0.2)', color: '#3b82f6', border: '#3b82f6', label: 'LOGGED' };
+    if (v === 'BLIND_SPOT') return { bg: 'rgba(239, 68, 68, 0.25)', color: '#ef4444', border: '#ef4444', label: 'BLIND SPOT' };
+    return { bg: 'rgba(148, 163, 184, 0.08)', color: '#94a3b8', border: '#334155', label: 'UNTESTED' };
+  }
+
+  function renderBasMatrixGrid(matrixData) {
+    const grid = document.getElementById('bas-matrix-grid');
+    if (!grid || !matrixData || !matrixData.tactics) return;
+
+    let html = '';
+    let totalRendered = 0;
+
+    matrixData.tactics.forEach(tac => {
+      totalRendered += tac.techniques.length;
+      html += `
+        <div class="bas-tactic-column" style="flex: 1; min-width: 155px; background: rgba(15, 23, 42, 0.6); border: 1px solid #1e293b; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden;">
+          <div class="bas-tactic-header" style="background: rgba(30, 41, 59, 0.8); padding: 8px 10px; border-bottom: 1px solid #334155;">
+            <div class="d-flex justify-between align-center">
+              <span class="text-xs font-mono font-bold text-cyan">${escapeHtml(tac.tactic_id)}</span>
+              <span class="badge badge-xs text-xs">${tac.techniques.length}</span>
+            </div>
+            <div class="text-xs font-semibold text-white mt-1 text-truncate" title="${escapeHtml(tac.tactic_name)}">${escapeHtml(tac.tactic_name)}</div>
+          </div>
+          <div class="bas-techniques-list" style="padding: 6px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 520px;">
+      `;
+
+      tac.techniques.forEach(tech => {
+        const style = getVerdictBadgeStyle(tech.verdict);
+        const isBlindSpot = tech.verdict === 'BLIND_SPOT';
+        const pulseClass = isBlindSpot ? 'style="border-left: 3px solid #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.3);"' : '';
+
+        html += `
+          <div class="bas-tech-card" data-tech-id="${escapeHtml(tech.technique_id)}" data-tech-name="${escapeHtml(tech.name)}" onclick="inspectBasTechnique('${escapeHtml(tech.technique_id)}')" ${pulseClass}
+               style="background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; border-radius: 4px; padding: 6px 8px; cursor: pointer; transition: all 0.2s ease;">
+            <div class="d-flex justify-between align-center mb-1">
+              <span class="text-xs font-mono text-cyan font-bold">${escapeHtml(tech.technique_id)}</span>
+              <span class="badge" style="font-size: 9px; padding: 1px 4px; background: ${style.bg}; color: ${style.color}; border: 1px solid ${style.border};">${style.label}</span>
+            </div>
+            <div class="text-xs text-light" style="font-size: 11px; line-height: 1.3;" title="${escapeHtml(tech.name)}">${escapeHtml(tech.name)}</div>
+          </div>
+        `;
+      });
+
+      html += `
+          </div>
+        </div>
+      `;
+    });
+
+    grid.innerHTML = html;
+    const countBadge = document.getElementById('bas-matrix-count-badge');
+    if (countBadge) countBadge.textContent = `Showing ${totalRendered} techniques`;
+  }
+
+  window.filterBasMatrix = function() {
+    const input = document.getElementById('bas-matrix-filter');
+    if (!input) return;
+    const query = input.value.trim().toLowerCase();
+    const cards = document.querySelectorAll('.bas-tech-card');
+    let visible = 0;
+    cards.forEach(card => {
+      const id = (card.getAttribute('data-tech-id') || '').toLowerCase();
+      const name = (card.getAttribute('data-tech-name') || '').toLowerCase();
+      if (!query || id.includes(query) || name.includes(query)) {
+        card.style.display = 'block';
+        visible++;
+      } else {
+        card.style.display = 'none';
+      }
+    });
+    const countBadge = document.getElementById('bas-matrix-count-badge');
+    if (countBadge) countBadge.textContent = `Showing ${visible} of ${cards.length} techniques`;
+  };
+
+  window.runBasEmulation = async function() {
+    const profileSelect = document.getElementById('bas-profile-select');
+    const targetInput = document.getElementById('bas-target-input');
+    const scanSelect = document.getElementById('bas-scan-select');
+    const dryRunToggle = document.getElementById('bas-dryrun-toggle');
+    const runBtn = document.getElementById('bas-run-btn');
+
+    const profileId = profileSelect ? profileSelect.value : 'apt29';
+    let target = targetInput ? targetInput.value.trim() : '';
+    const scanId = scanSelect ? scanSelect.value.trim() : null;
+    const dryRun = dryRunToggle ? dryRunToggle.checked : true;
+
+    if (!target) {
+      if (state.currentScan && state.currentScan.target) {
+        target = state.currentScan.target;
+      } else {
+        target = '127.0.0.1';
+      }
+      if (targetInput) targetInput.value = target;
+    }
+
+    if (runBtn) {
+      runBtn.disabled = true;
+      runBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Simulating Kill Chain...';
+    }
+
+    try {
+      const res = await fetch('/api/bas/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target: target,
+          profile_id: profileId,
+          dry_run: dryRun,
+          scan_id: scanId || null,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        alert(`Simulation error: ${err.detail || 'Execution failed'}`);
+        return;
+      }
+
+      const report = await res.json();
+      basState.currentCampaign = report;
+
+      // Update KPIs
+      const detEl = document.getElementById('bas-kpi-detection-score');
+      if (detEl) detEl.textContent = `${report.detection_posture_score}%`;
+      const prevEl = document.getElementById('bas-kpi-prevention-score');
+      if (prevEl) prevEl.textContent = `${report.prevention_efficiency_score}%`;
+      const ttpsEl = document.getElementById('bas-kpi-total-ttps');
+      if (ttpsEl) ttpsEl.textContent = report.total_techniques;
+      const blindEl = document.getElementById('bas-kpi-blindspots');
+      if (blindEl) blindEl.textContent = report.blind_spot_count;
+      const sigmaEl = document.getElementById('bas-kpi-sigma-rules');
+      if (sigmaEl) sigmaEl.textContent = (report.recommended_sigma_pack || []).length;
+
+      // Sidebar badge
+      const sideBadge = document.getElementById('sidebar-bas-badge');
+      if (sideBadge) {
+        if (report.blind_spot_count > 0) {
+          sideBadge.style.display = 'inline-block';
+          sideBadge.textContent = report.blind_spot_count;
+        } else {
+          sideBadge.style.display = 'none';
+        }
+      }
+
+      // Show export button
+      const exportBtn = document.getElementById('bas-export-sigma-btn');
+      if (exportBtn) exportBtn.style.display = 'inline-flex';
+
+      // Executive Narrative Box
+      const narrativeBox = document.getElementById('bas-narrative-box');
+      const narrativeText = document.getElementById('bas-narrative-text');
+      const narrativeMeta = document.getElementById('bas-narrative-meta');
+      if (narrativeBox && narrativeText && narrativeMeta) {
+        narrativeBox.style.display = 'block';
+        narrativeMeta.textContent = `Campaign: ${report.campaign_id} • Target: ${report.target} • Actor: ${report.profile.name}`;
+        narrativeText.textContent = report.executive_summary;
+      }
+
+      // Overlay verdicts onto Matrix Grid
+      fetchBasMatrix(report.campaign_id);
+
+      // Render timeline, sigma, and compliance tabs
+      renderBasTimeline(report);
+      renderBasSigma(report);
+      renderBasCompliance(report);
+
+    } catch (e) {
+      alert(`Simulation failed: ${e.message}`);
+    } finally {
+      if (runBtn) {
+        runBtn.disabled = false;
+        runBtn.innerHTML = '<span>🚀 Launch Adversary Emulation</span>';
+      }
+    }
+  };
+
+  function renderBasTimeline(report) {
+    const container = document.getElementById('bas-timeline-container');
+    const countBadge = document.getElementById('bas-timeline-count');
+    if (!container) return;
+
+    if (!report || !report.results || !report.results.length) {
+      container.innerHTML = '<p class="text-sm text-muted p-3">No steps to display.</p>';
+      return;
+    }
+
+    if (countBadge) countBadge.textContent = `${report.results.length} Steps`;
+
+    let html = '<div class="timeline" style="display: flex; flex-direction: column; gap: 12px;">';
+    report.results.forEach((res, idx) => {
+      const style = getVerdictBadgeStyle(res.verdict);
+      html += `
+        <div class="glass-panel p-3" style="border-left: 4px solid ${style.border};">
+          <div class="d-flex justify-between align-center mb-1">
+            <div class="d-flex align-center gap-2">
+              <span class="badge badge-neutral font-mono font-bold">Step ${idx + 1}</span>
+              <span class="text-sm font-bold text-white">${escapeHtml(res.technique_id)} - ${escapeHtml(res.technique_name)}</span>
+              <span class="badge badge-primary text-xs">${escapeHtml(res.tactic)}</span>
+            </div>
+            <span class="badge font-bold" style="background: ${style.bg}; color: ${style.color}; border: 1px solid ${style.border};">${style.label}</span>
+          </div>
+          <div class="text-xs text-muted mb-2">
+            <strong>Expected Telemetry:</strong> ${escapeHtml(res.telemetry_source)}
+          </div>
+          <div class="text-xs mb-2">
+            <div class="text-light mb-1"><strong>Simulated Atomic Command:</strong></div>
+            <pre class="code-block-sm text-cyan p-2 font-mono" style="background: #090d16; border-radius: 4px; border: 1px solid #1e293b;">${escapeHtml(res.simulated_command)}</pre>
+          </div>
+          <div class="text-xs text-light mb-1">
+            <strong>Defense Evaluation:</strong> ${escapeHtml(res.defense_gap_notes)}
+          </div>
+          ${res.matched_vulnerability_finding ? `
+            <div class="p-2 mb-1 text-xs" style="background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; border-radius: 4px; color: #fca5a5;">
+              ⚠️ <strong>Matched Target Finding:</strong> ${escapeHtml(res.matched_vulnerability_finding)}
+            </div>
+          ` : ''}
+          <div class="text-xs text-green">
+            <strong>Remediation:</strong> ${escapeHtml(res.remediation_advice)}
+          </div>
+        </div>
+      `;
+    });
+    html += '</div>';
+    container.innerHTML = html;
+  }
+
+  function renderBasSigma(report) {
+    const viewer = document.getElementById('bas-sigma-yaml-viewer');
+    if (!viewer) return;
+
+    if (!report || !report.recommended_sigma_pack || !report.recommended_sigma_pack.length) {
+      viewer.textContent = '# No defensive blind spots detected. System posture is fully covered by existing alert rules.';
+      return;
+    }
+
+    let combined = `# NetSpecter BAS Generated Sigma Defense Pack\n# Campaign: ${report.campaign_id}\n# Actor Profile: ${report.profile.name}\n# Total Defense Rules: ${report.recommended_sigma_pack.length}\n\n`;
+    report.recommended_sigma_pack.forEach(r => {
+      combined += `---\n# Rule ID: ${r.rule_id} (${r.level.toUpperCase()})\n# Technique: ${r.title}\n${r.detection_yaml.trim()}\n\n`;
+    });
+
+    viewer.textContent = combined;
+  }
+
+  function renderBasCompliance(report) {
+    const cardsGrid = document.getElementById('bas-compliance-cards-grid');
+    const tbody = document.getElementById('bas-compliance-tbody');
+    if (!cardsGrid || !tbody) return;
+
+    if (!report || !report.compliance_summaries || !report.compliance_summaries.length) {
+      cardsGrid.innerHTML = '';
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted p-3">No compliance failures recorded yet.</td></tr>';
+      return;
+    }
+
+    // Render Cards
+    cardsGrid.innerHTML = report.compliance_summaries.map(cs => {
+      const color = cs.readiness_percentage >= 80 ? 'text-success' : (cs.readiness_percentage >= 50 ? 'text-warning' : 'text-critical');
+      return `
+        <div class="glass-panel p-3 border-glow">
+          <div class="d-flex justify-between align-center mb-1">
+            <span class="text-xs font-bold text-white">${escapeHtml(cs.framework)}</span>
+            <span class="badge ${cs.controls_failed === 0 ? 'badge-clean' : 'badge-danger'}">${cs.controls_failed} Gaps</span>
+          </div>
+          <div class="kpi-value ${color} my-1" style="font-size: 24px;">${cs.readiness_percentage}%</div>
+          <div class="progress-bar-container mb-2">
+            <div class="progress-bar-fill" style="width: ${cs.readiness_percentage}%; background: ${cs.readiness_percentage >= 80 ? '#10b981' : '#f59e0b'};"></div>
+          </div>
+          <div class="d-flex justify-between text-xs text-muted">
+            <span>Passed: ${cs.controls_passed}</span>
+            <span>Tested: ${cs.total_controls_tested}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // Render Failures Table
+    let failHtml = '';
+    report.compliance_summaries.forEach(cs => {
+      cs.failed_controls.forEach(fc => {
+        failHtml += `
+          <tr>
+            <td><code class="code-pill text-cyan">${escapeHtml(cs.framework)}</code></td>
+            <td><strong>${escapeHtml(fc.control_id)}</strong></td>
+            <td>${escapeHtml(fc.title)}</td>
+            <td><code class="code-pill text-magenta">${escapeHtml(fc.technique_id)}</code> ${escapeHtml(fc.technique_name)}</td>
+            <td><span class="badge badge-critical">${escapeHtml(fc.verdict)}</span></td>
+            <td class="text-xs text-muted">${escapeHtml(fc.gap_description)}</td>
+          </tr>
+        `;
+      });
+    });
+
+    if (!failHtml) {
+      failHtml = '<tr><td colspan="6" class="text-center text-success p-3">✔ 100% of tested compliance controls passed detection criteria!</td></tr>';
+    }
+    tbody.innerHTML = failHtml;
+  }
+
+  window.switchBasTab = function(tabName) {
+    basState.activeTab = tabName;
+    ['matrix', 'timeline', 'sigma', 'compliance'].forEach(t => {
+      const btn = document.getElementById(`bas-tab-btn-${t}`);
+      const pane = document.getElementById(`subview-bas-${t}`);
+      if (btn) {
+        if (t === tabName) btn.classList.add('active');
+        else btn.classList.remove('active');
+      }
+      if (pane) {
+        pane.style.display = (t === tabName) ? 'block' : 'none';
+      }
+    });
+  };
+
+  window.inspectBasTechnique = async function(techniqueId) {
+    try {
+      const res = await fetch(`/api/bas/technique/${encodeURIComponent(techniqueId)}`);
+      if (!res.ok) return;
+      const tech = await res.json();
+
+      const drawer = document.getElementById('details-drawer');
+      const overlay = document.getElementById('drawer-overlay');
+      const titleEl = document.getElementById('drawer-title');
+      const bodyEl = document.getElementById('drawer-body');
+      if (!drawer || !bodyEl || !titleEl) return;
+
+      titleEl.textContent = `${tech.technique_id}: ${tech.name}`;
+
+      const atomic = (tech.atomic_tests && tech.atomic_tests[0]) ? tech.atomic_tests[0] : null;
+      const sigma = (tech.sigma_rules && tech.sigma_rules[0]) ? tech.sigma_rules[0] : null;
+
+      let complianceHtml = '';
+      if (tech.compliance_controls && tech.compliance_controls.length) {
+        complianceHtml = tech.compliance_controls.map(c =>
+          `<div class="p-2 mb-1 glass-panel text-xs"><strong class="text-cyan">${escapeHtml(c.framework)} ${escapeHtml(c.control_id)}:</strong> ${escapeHtml(c.title)} - <span class="text-muted">${escapeHtml(c.description)}</span></div>`
+        ).join('');
+      } else {
+        complianceHtml = '<p class="text-xs text-muted">No explicit regulatory mapping defined.</p>';
+      }
+
+      bodyEl.innerHTML = `
+        <div class="drawer-header-meta mb-3">
+          <span class="badge badge-primary">${escapeHtml(tech.tactic)}</span>
+          <span class="badge badge-info">Difficulty: ${escapeHtml(tech.detection_difficulty)}</span>
+        </div>
+
+        <div class="drawer-section mb-3">
+          <h4 class="drawer-section-title">MITRE Technique Overview</h4>
+          <p class="text-sm text-light">${escapeHtml(tech.description)}</p>
+          <div class="text-xs text-muted"><strong>Primary Telemetry:</strong> ${escapeHtml(tech.telemetry_data_source)}</div>
+        </div>
+
+        ${atomic ? `
+          <div class="drawer-section mb-3">
+            <div class="d-flex justify-between align-center mb-1">
+              <h4 class="drawer-section-title mb-0">Atomic Emulation Procedure</h4>
+              <button class="btn btn-xs btn-secondary" onclick="navigator.clipboard.writeText('${escapeHtml(atomic.command).replace(/'/g, "\\'")}'); alert('Atomic command copied!');">📋 Copy</button>
+            </div>
+            <div class="text-xs text-muted mb-1">${escapeHtml(atomic.name)}: ${escapeHtml(atomic.description)}</div>
+            <pre class="code-block text-xs font-mono p-2" style="background: #090d16; border-radius: 4px; border: 1px solid #1e293b; color: #a5f3fc;">${escapeHtml(atomic.command)}</pre>
+            <div class="text-xs text-muted mt-1"><strong>Expected Telemetry:</strong> ${escapeHtml(atomic.expected_telemetry)}</div>
+          </div>
+        ` : ''}
+
+        ${sigma ? `
+          <div class="drawer-section mb-3">
+            <div class="d-flex justify-between align-center mb-1">
+              <h4 class="drawer-section-title mb-0">Sigma Detection Rule (${escapeHtml(sigma.level.toUpperCase())})</h4>
+              <button class="btn btn-xs btn-secondary" onclick="navigator.clipboard.writeText(document.getElementById('drawer-sigma-code').textContent); alert('Sigma rule copied!');">📋 Copy Sigma</button>
+            </div>
+            <pre class="code-block text-xs font-mono p-2" id="drawer-sigma-code" style="max-height: 250px; overflow-y: auto; background: #090d16; border-radius: 4px; border: 1px solid #1e293b; color: #fde047;">${escapeHtml(sigma.detection_yaml)}</pre>
+          </div>
+        ` : ''}
+
+        <div class="drawer-section mb-3">
+          <h4 class="drawer-section-title">Regulatory Compliance Impact</h4>
+          ${complianceHtml}
+        </div>
+      `;
+
+      drawer.classList.add('open');
+      if (overlay) overlay.classList.add('open');
+    } catch (e) {
+      console.warn('Failed to inspect technique:', e);
+    }
+  };
+
+  window.downloadCampaignSigma = function() {
+    if (!basState.currentCampaign || !basState.currentCampaign.campaign_id) {
+      alert('Please launch an adversary emulation campaign first.');
+      return;
+    }
+    window.open(`/api/bas/campaign/${encodeURIComponent(basState.currentCampaign.campaign_id)}/sigma`);
+  };
+
+  window.copyBasSigmaPack = function() {
+    const el = document.getElementById('bas-sigma-yaml-viewer');
+    if (!el || !el.textContent) return;
+    navigator.clipboard.writeText(el.textContent).then(() => {
+      alert('Sigma defense pack copied to clipboard!');
+    });
+  };
+
+  // ==========================================
+  // Autonomous Remediation & Patch Synthesizer
+  // ==========================================
+  const remediationState = {
+    bundle: null,
+    activeTab: 'workbench',
+    activePatchId: null,
+    activePatch: null,
+    filterQuery: '',
+  };
+
+  async function refreshRemediationScansList() {
+    const select = document.getElementById('remediation-scan-select');
+    if (!select) return;
+
+    try {
+      const res = await fetch('/api/scans');
+      if (!res.ok) return;
+      const data = await res.json();
+      const scans = data.scans || [];
+
+      const currentVal = select.value || 'latest';
+      select.innerHTML = '<option value="latest">Latest Completed Assessment</option>';
+
+      scans.forEach((s) => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        const targetText = s.target || 'Unknown Target';
+        const dateText = s.created_at ? new Date(s.created_at).toLocaleTimeString() : '';
+        opt.textContent = `${targetText} (${s.id.substring(0, 8)}) - ${s.status} ${dateText}`;
+        select.appendChild(opt);
+      });
+
+      select.value = currentVal;
+    } catch (e) {
+      console.warn('Failed to refresh remediation scans:', e);
+    }
+  }
+
+  async function loadRemediationBundle(overrideScanId) {
+    const select = document.getElementById('remediation-scan-select');
+    const scanId = overrideScanId || (select ? select.value : 'latest') || 'latest';
+    const listEl = document.getElementById('remediation-patches-list');
+    if (listEl) {
+      listEl.innerHTML = '<div class="text-xs text-muted p-3">Synthesizing & loading patches...</div>';
+    }
+
+    try {
+      const res = await fetch(`/api/remediation/bundle/${encodeURIComponent(scanId)}`);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const bundle = await res.json();
+      remediationState.bundle = bundle;
+      renderRemediationBundleUI(bundle);
+    } catch (err) {
+      if (listEl) {
+        listEl.innerHTML = `<div class="text-xs text-danger p-3">Failed to load remediation bundle: ${escapeHtml(err.message)}</div>`;
+      }
+      console.error('Error loading remediation bundle:', err);
+    }
+  }
+
+  function renderRemediationBundleUI(bundle) {
+    if (!bundle) return;
+
+    const patches = bundle.patches || [];
+
+    // 1. KPI cards
+    const totalEl = document.getElementById('remediation-kpi-total');
+    const bashEl = document.getElementById('remediation-kpi-bash');
+    const configsEl = document.getElementById('remediation-kpi-configs');
+    const pbStatusEl = document.getElementById('remediation-kpi-playbook');
+    const badgeEl = document.getElementById('sidebar-remediation-badge');
+    const patchBadgeEl = document.getElementById('remediation-patch-badge');
+
+    const bashCount = patches.filter(p => p.patch_type === 'bash_script' || (p.file_name && p.file_name.endsWith('.sh'))).length;
+    const configCount = patches.filter(p => p.patch_type === 'config_snippet' || (p.file_name && (p.file_name.endsWith('.conf') || p.file_name.endsWith('.xml') || p.file_name.endsWith('.json')))).length;
+
+    if (totalEl) totalEl.textContent = patches.length;
+    if (bashEl) bashEl.textContent = bashCount;
+    if (configsEl) configsEl.textContent = configCount;
+    if (pbStatusEl) {
+      pbStatusEl.textContent = bundle.ansible_playbook ? 'Ready' : 'Not Generated';
+      pbStatusEl.className = bundle.ansible_playbook ? 'kpi-value text-purple' : 'kpi-value text-muted';
+    }
+    if (badgeEl) {
+      badgeEl.textContent = patches.length;
+      badgeEl.style.display = patches.length ? 'inline-block' : 'none';
+    }
+    if (patchBadgeEl) {
+      patchBadgeEl.textContent = `${patches.length} Fixes`;
+    }
+
+    // 2. Render Ansible Playbook
+    const pbViewer = document.getElementById('remediation-playbook-viewer');
+    if (pbViewer) {
+      pbViewer.textContent = bundle.ansible_playbook || '# No Ansible playbook generated for this bundle.';
+    }
+
+    // 3. Render Patch List
+    filterRemediationList();
+
+    // 4. Select first patch by default
+    if (patches.length > 0) {
+      selectRemediationPatch(patches[0].patch_id);
+    } else {
+      resetRemediationInspector();
+    }
+  }
+
+  function filterRemediationList() {
+    const listEl = document.getElementById('remediation-patches-list');
+    if (!listEl) return;
+
+    const patches = (remediationState.bundle && remediationState.bundle.patches) ? remediationState.bundle.patches : [];
+    const query = (document.getElementById('remediation-search-input')?.value || '').toLowerCase().trim();
+
+    const filtered = patches.filter(p => {
+      if (!query) return true;
+      return (
+        (p.title && p.title.toLowerCase().includes(query)) ||
+        (p.cve_id && p.cve_id.toLowerCase().includes(query)) ||
+        (p.target_technology && p.target_technology.toLowerCase().includes(query)) ||
+        (p.file_name && p.file_name.toLowerCase().includes(query)) ||
+        (p.patch_id && p.patch_id.toLowerCase().includes(query))
+      );
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<p class="text-xs text-muted p-3">No matching remediation patches found.</p>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(p => {
+      const isSelected = p.patch_id === remediationState.activePatchId;
+      const typeBadgeClass = p.patch_type === 'bash_script' ? 'badge-success' : 'badge-warning';
+      const cveTag = p.cve_id ? `<span class="badge badge-danger text-xs">${escapeHtml(p.cve_id)}</span>` : '';
+
+      return `
+        <div class="patch-item p-2 mb-2 glass-panel ${isSelected ? 'border-glow' : ''}" 
+             style="cursor: pointer; border-radius: 6px; transition: all 0.2s; ${isSelected ? 'background: rgba(0, 242, 254, 0.08);' : ''}"
+             onclick="selectRemediationPatch('${escapeHtml(p.patch_id)}')">
+          <div class="d-flex justify-between align-center mb-1">
+            <span class="badge ${typeBadgeClass} text-xs font-mono">${escapeHtml(p.patch_type.toUpperCase())}</span>
+            ${cveTag}
+          </div>
+          <div class="text-xs font-bold text-light mb-1">${escapeHtml(p.title)}</div>
+          <div class="d-flex justify-between align-center text-xs text-muted font-mono">
+            <span>💻 ${escapeHtml(p.target_technology)}</span>
+            <span class="text-cyan">${escapeHtml(p.file_name)}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function selectRemediationPatch(patchId) {
+    remediationState.activePatchId = patchId;
+    const patches = (remediationState.bundle && remediationState.bundle.patches) ? remediationState.bundle.patches : [];
+    const patch = patches.find(p => p.patch_id === patchId) || patches[0];
+    if (!patch) return;
+
+    remediationState.activePatch = patch;
+
+    // Update list selection highlight
+    filterRemediationList();
+
+    // Update Inspector Elements
+    const titleEl = document.getElementById('remediation-active-title');
+    const metaEl = document.getElementById('remediation-active-meta');
+    const filenameEl = document.getElementById('remediation-active-filename');
+    const typeEl = document.getElementById('remediation-active-type');
+    const codeEl = document.getElementById('remediation-code-viewer');
+    const verifyEl = document.getElementById('remediation-verify-cmd');
+    const rollbackEl = document.getElementById('remediation-rollback-cmd');
+    const instrEl = document.getElementById('remediation-instructions-text');
+
+    if (titleEl) titleEl.textContent = patch.title;
+    if (metaEl) {
+      metaEl.innerHTML = `Target: <strong class="text-cyan">${escapeHtml(patch.target_technology)}</strong> | Patch ID: <span class="font-mono text-muted">${escapeHtml(patch.patch_id)}</span> ${patch.cve_id ? `| CVE: <strong class="text-danger">${escapeHtml(patch.cve_id)}</strong>` : ''}`;
+    }
+    if (filenameEl) filenameEl.textContent = patch.file_name;
+    if (typeEl) {
+      typeEl.textContent = patch.patch_type.toUpperCase();
+      typeEl.className = patch.patch_type === 'bash_script' ? 'badge badge-success text-xs' : 'badge badge-warning text-xs';
+    }
+    if (codeEl) codeEl.textContent = patch.content || '# No script content available.';
+    if (verifyEl) verifyEl.textContent = patch.verification_command || '# No automatic verification command.';
+    if (rollbackEl) rollbackEl.textContent = patch.safe_rollback || '# No rollback defined.';
+    if (instrEl) instrEl.textContent = patch.instructions || 'Review code snippet and deploy to targeted server.';
+  }
+
+  function resetRemediationInspector() {
+    const titleEl = document.getElementById('remediation-active-title');
+    const codeEl = document.getElementById('remediation-code-viewer');
+    if (titleEl) titleEl.textContent = 'No patch selected';
+    if (codeEl) codeEl.textContent = '# No patches generated for current scope.';
+  }
+
+  function switchRemediationTab(tabName) {
+    remediationState.activeTab = tabName;
+    ['workbench', 'playbook', 'adhoc'].forEach(t => {
+      const btn = document.getElementById(`rem-tab-btn-${t}`);
+      const pane = document.getElementById(`subview-rem-${t}`);
+      if (btn) {
+        if (t === tabName) btn.classList.add('active');
+        else btn.classList.remove('active');
+      }
+      if (pane) {
+        pane.style.display = (t === tabName) ? 'block' : 'none';
+      }
+    });
+  }
+
+  function copyCurrentPatchCode() {
+    const codeEl = document.getElementById('remediation-code-viewer');
+    if (!codeEl || !codeEl.textContent) return;
+    navigator.clipboard.writeText(codeEl.textContent).then(() => {
+      alert('Remediation patch code copied to clipboard!');
+    });
+  }
+
+  function downloadCurrentPatchFile() {
+    const patch = remediationState.activePatch;
+    if (!patch || !patch.content) {
+      alert('No active patch selected to download.');
+      return;
+    }
+    const blob = new Blob([patch.content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = patch.file_name || 'patch.sh';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function copyVerificationCommand() {
+    const el = document.getElementById('remediation-verify-cmd');
+    if (!el || !el.textContent) return;
+    navigator.clipboard.writeText(el.textContent).then(() => {
+      alert('Verification command copied to clipboard!');
+    });
+  }
+
+  function copyRollbackCommand() {
+    const el = document.getElementById('remediation-rollback-cmd');
+    if (!el || !el.textContent) return;
+    navigator.clipboard.writeText(el.textContent).then(() => {
+      alert('Rollback command copied to clipboard!');
+    });
+  }
+
+  function copyAnsiblePlaybook() {
+    const el = document.getElementById('remediation-playbook-viewer');
+    if (!el || !el.textContent) return;
+    navigator.clipboard.writeText(el.textContent).then(() => {
+      alert('Ansible playbook copied to clipboard!');
+    });
+  }
+
+  function downloadAnsiblePlaybook() {
+    const pb = remediationState.bundle?.ansible_playbook;
+    if (!pb) {
+      alert('No Ansible playbook available for download.');
+      return;
+    }
+    const blob = new Blob([pb], { type: 'text/yaml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'site_remediation.yml';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  async function exportRemediationToDisk() {
+    const select = document.getElementById('remediation-scan-select');
+    const scanId = (select ? select.value : 'latest') || 'latest';
+    try {
+      const res = await fetch('/api/remediation/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scan_id: scanId }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      alert(`✔ Remediation bundle exported to disk!\n\nTarget: ${data.target}\nDirectory: ${data.output_directory}\nTotal Patches: ${data.total_patches}\nFiles Written: ${data.written_files.length}`);
+    } catch (e) {
+      alert('Failed to export bundle to disk: ' + e.message);
+    }
+  }
+
+  function setAdhocPreset(presetKey) {
+    const cvesInput = document.getElementById('adhoc-rem-cves');
+    if (!cvesInput) return;
+
+    if (presetKey.startsWith('CVE-')) {
+      const cur = cvesInput.value.trim();
+      if (!cur) {
+        cvesInput.value = presetKey;
+      } else if (!cur.includes(presetKey)) {
+        cvesInput.value = `${cur}, ${presetKey}`;
+      }
+    } else if (presetKey === 'docker') {
+      cvesInput.value = 'CVE-2019-5736, Docker-API-Exposure';
+    } else if (presetKey === 'elastic') {
+      cvesInput.value = 'CVE-2015-1427, Elasticsearch-Cluster-Exposure';
+    } else if (presetKey === 'perimeter') {
+      cvesInput.value = 'Sensitive-Dotfiles-Leak, CORS-Wildcard-Hardening';
+    }
+  }
+
+  async function generateAdhocRemediation() {
+    const targetInput = document.getElementById('adhoc-rem-target');
+    const cvesInput = document.getElementById('adhoc-rem-cves');
+    const target = (targetInput?.value || '').trim() || 'corp-production.local';
+    const cvesRaw = (cvesInput?.value || '').trim();
+
+    const cvesList = cvesRaw ? cvesRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+    try {
+      const res = await fetch('/api/remediation/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target: target,
+          cves: cvesList,
+          include_playbook: true,
+        }),
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const bundle = await res.json();
+      remediationState.bundle = bundle;
+      renderRemediationBundleUI(bundle);
+      switchRemediationTab('workbench');
+      alert(`✔ Synthesized ${bundle.total_patches} remediation patch(es) for ${target}!`);
+    } catch (e) {
+      alert('Error generating ad-hoc remediation: ' + e.message);
+    }
+  }
+
   // Export to global scope
   window.fetchStandardsAndRules = fetchStandardsAndRules;
   window.switchStandardsTab = switchStandardsTab;
@@ -4035,5 +5274,25 @@
   window.setRedirectPreset = setRedirectPreset;
   window.loadSamplePollutionJson = loadSamplePollutionJson;
   window.runJsonPollutionAudit = runJsonPollutionAudit;
+  window.fetchBasProfiles = fetchBasProfiles;
+  window.refreshBasScansList = refreshBasScansList;
+  window.fetchBasMatrix = fetchBasMatrix;
+
+  // Remediation exports
+  window.refreshRemediationScansList = refreshRemediationScansList;
+  window.loadRemediationBundle = loadRemediationBundle;
+  window.filterRemediationList = filterRemediationList;
+  window.selectRemediationPatch = selectRemediationPatch;
+  window.switchRemediationTab = switchRemediationTab;
+  window.copyCurrentPatchCode = copyCurrentPatchCode;
+  window.downloadCurrentPatchFile = downloadCurrentPatchFile;
+  window.copyVerificationCommand = copyVerificationCommand;
+  window.copyRollbackCommand = copyRollbackCommand;
+  window.copyAnsiblePlaybook = copyAnsiblePlaybook;
+  window.downloadAnsiblePlaybook = downloadAnsiblePlaybook;
+  window.exportRemediationToDisk = exportRemediationToDisk;
+  window.setAdhocPreset = setAdhocPreset;
+  window.generateAdhocRemediation = generateAdhocRemediation;
 })();
+
 

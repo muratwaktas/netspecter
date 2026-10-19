@@ -27,6 +27,7 @@ def correlate_service_cves(
     target_ip: str,
     port: int,
     metadata: dict[str, Any] | None = None,
+    include_catalog: bool = False,
 ) -> tuple[list[str], list[WebFinding]]:
     """
     Evaluates detected service details against high-confidence vulnerability rules.
@@ -42,6 +43,15 @@ def correlate_service_cves(
     product_str = (product or "").lower()
     version_str = (version or "").lower()
     srv_name = (service_name or "").lower()
+
+    # Fallback: Extract version from banner if version string was not provided
+    if not version_str and meta.get("banner"):
+        banner_text = str(meta.get("banner"))
+        if "openssh" in product_str or srv_name == "ssh" or "openssh" in banner_text.lower():
+            b_m = re.search(r"OpenSSH[_-](\d+\.\d+(?:p\d+)?)", banner_text, re.IGNORECASE)
+            if b_m:
+                version_str = b_m.group(1).lower()
+
     semver = _parse_semver(version_str) if version_str else None
 
     # 1. OpenSSH: RegreSSHion (CVE-2024-6387)
@@ -67,6 +77,10 @@ def correlate_service_cves(
                         title=f"OpenSSH RegreSSHion RCE Vulnerability ({cve_id}) on Port {port}",
                         severity=RiskSeverity.HIGH,
                         endpoint=f"{target_ip}:{port}",
+                        cve_id=cve_id,
+                        cve=cve_id,
+                        is_cisa_kev=True,
+                        epss_score=0.958,
                         description=(
                             f"OpenSSH {version} is vulnerable to a signal handler race condition in sshd (RegreSSHion), "
                             "allowing unauthenticated remote attackers to execute arbitrary code with root privileges on Linux."
@@ -126,7 +140,9 @@ def correlate_service_cves(
     if "nginx" in product_str or ("nginx" in srv_name and "nginx" in version_str):
         if semver:
             # CVE-2023-44487: Rapid Reset on nginx < 1.25.3 / 1.24.1
-            if (semver >= (1, 25, 0) and semver < (1, 25, 3)) or (semver >= (1, 24, 0) and semver < (1, 24, 1)):
+            if (semver >= (1, 25, 0) and semver < (1, 25, 3)) or (
+                semver >= (1, 24, 0) and semver < (1, 24, 1)
+            ):
                 cve_id = "CVE-2023-44487"
                 if cve_id not in cves:
                     cves.append(cve_id)
@@ -265,7 +281,9 @@ def correlate_service_cves(
 
     # 6. OpenSSL: Heartbleed (CVE-2014-0160) & Buffer Overflow (CVE-2022-3602)
     if "openssl" in product_str or "openssl" in version_str:
-        if "1.0.1" in version_str and any(version_str.endswith(f"1.0.1{x}") for x in ("a", "b", "c", "d", "e", "f", "")):
+        if "1.0.1" in version_str and any(
+            version_str.endswith(f"1.0.1{x}") for x in ("a", "b", "c", "d", "e", "f", "")
+        ):
             cve_id = "CVE-2014-0160"
             cves.append(cve_id)
             findings.append(
@@ -518,4 +536,158 @@ def correlate_service_cves(
             )
         )
 
+    # 17. Unauthenticated Docker Daemon Remote Code Execution
+    if ("docker" in product_str or srv_name == "docker" or port == 2375) and (
+        meta.get("unauthenticated_api_exposed") or meta.get("is_critical_remote_takeover")
+    ):
+        findings.append(
+            WebFinding(
+                category="Critical Network Vulnerability - Container Daemon RCE",
+                title=f"Unauthenticated Docker Daemon API Exposed on Port {port}",
+                severity=RiskSeverity.CRITICAL,
+                endpoint=f"{target_ip}:{port}",
+                description="The Docker daemon REST API is exposed without authentication or TLS mutual auth, allowing remote attackers to create privileged containers, mount the host root filesystem, and achieve full root host takeover.",
+                evidence=f"Accessible Docker API endpoint with version {version or 'unknown'} on {target_ip}:{port}.",
+                remediation="Bind Docker daemon to Unix socket (/var/run/docker.sock) or enable TLS mutual certificate authentication (mTLS) on port 2376.",
+                cwe_id="CWE-306",
+                owasp_tag="A01:2021-Broken Access Control",
+            )
+        )
+
+    # 18. Memcached Unauthenticated Cache & UDP Amplification (CVE-2018-1000115)
+    if "memcached" in product_str or srv_name == "memcached" or port == 11211:
+        if meta.get("unauthenticated_access") or meta.get("is_amplification_vector"):
+            cve_id = "CVE-2018-1000115"
+            cves.append(cve_id)
+            findings.append(
+                WebFinding(
+                    category="Network Vulnerability - Remote Cache Dump & DDoS Amplification",
+                    title=f"Unauthenticated Memcached Server & UDP Amplification ({cve_id}) on Port {port}",
+                    severity=RiskSeverity.HIGH,
+                    endpoint=f"{target_ip}:{port}",
+                    description="Memcached instance responds to unauthenticated queries, exposing sensitive session tokens in memory and vulnerable to high-factor UDP DDoS reflection.",
+                    evidence=f"Memcached responded to 'stats' command on {target_ip}:{port}.",
+                    remediation="Bind Memcached to 127.0.0.1, disable UDP (--listen 127.0.0.1 -U 0), and enable SASL authentication.",
+                    cwe_id="CWE-306",
+                    owasp_tag="A05:2021-Security Misconfiguration",
+                )
+            )
+
+    # 19. Anonymous Active Directory LDAP Binding & Information Disclosure
+    if ("ldap" in srv_name or port in (389, 3268)) and meta.get("anonymous_bind_allowed"):
+        findings.append(
+            WebFinding(
+                category="Directory Services Vulnerability - Information Disclosure",
+                title=f"Anonymous Active Directory LDAP RootDSE Access on Port {port}",
+                severity=RiskSeverity.MEDIUM,
+                endpoint=f"{target_ip}:{port}",
+                description="The LDAP directory server permits unauthenticated RootDSE queries, leaking domain controller hostnames, Active Directory naming contexts, and forest functionality levels.",
+                evidence=f"Directory naming context {meta.get('domain_name') or 'RootDSE'} enumerated without credentials.",
+                remediation="Configure LDAP server policy to require LDAP signing and disable anonymous LDAP binds (dsHeuristics or registry setting).",
+                cwe_id="CWE-200",
+                owasp_tag="A01:2021-Broken Access Control",
+            )
+        )
+
+    # 20. Unauthenticated Elasticsearch Cluster Exposure
+    if (
+        "elasticsearch" in product_str or "opensearch" in product_str or port in (9200, 9201)
+    ) and meta.get("unauthenticated_cluster_access"):
+        findings.append(
+            WebFinding(
+                category="Database Vulnerability - Unauthenticated Data Exposure",
+                title=f"Unauthenticated Elasticsearch / OpenSearch Cluster on Port {port}",
+                severity=RiskSeverity.HIGH,
+                endpoint=f"{target_ip}:{port}",
+                description="Elasticsearch database cluster is exposed without authentication, allowing remote users to query indices, dump stored documents, and tamper with database records.",
+                evidence=f"Cluster '{meta.get('cluster_name') or 'default'}' version {version or 'unknown'} accessible on {target_ip}:{port}.",
+                remediation="Enable Elastic Security / X-Pack security features (xpack.security.enabled: true) and configure TLS and user authentication.",
+                cwe_id="CWE-306",
+                owasp_tag="A01:2021-Broken Access Control",
+            )
+        )
+
+    # 21. Automated Threat Intelligence Catalog & CPE Version Matching
+    if include_catalog:
+        try:
+            from netspecter.cve.database import CveDatabase
+
+            banner_info = meta.get("banner") or meta.get("server_header") or product_str
+            cve_result = CveDatabase.get_instance().evaluate_service(
+                target_endpoint=target_ip,
+                port=port,
+                service_name=service_name,
+                product=product,
+                version=version,
+                banner=banner_info,
+            )
+
+            existing_cve_set = set(cves)
+            for rec in cve_result.cves:
+                if rec.cve_id not in existing_cve_set:
+                    cves.append(rec.cve_id)
+                    existing_cve_set.add(rec.cve_id)
+
+            # Append novel findings or enrich existing findings from threat intelligence
+            for finding in cve_result.findings:
+                finding_cve = getattr(finding, "cve_id", None)
+                if finding_cve:
+                    matched_existing = next(
+                        (
+                            f
+                            for f in findings
+                            if (getattr(f, "cve_id", None) == finding_cve or finding_cve in f.title)
+                        ),
+                        None,
+                    )
+                    if matched_existing:
+                        matched_existing.cve_id = finding_cve
+                        matched_existing.cve = finding_cve
+                        if getattr(finding, "is_cisa_kev", False):
+                            matched_existing.is_cisa_kev = True
+                            matched_existing.cisa_due_date = getattr(finding, "cisa_due_date", None)
+                        if getattr(finding, "epss_score", None) is not None:
+                            matched_existing.epss_score = finding.epss_score
+                            matched_existing.epss_percentile = getattr(
+                                finding, "epss_percentile", None
+                            )
+                        if (
+                            getattr(finding, "cvss_score", None) is not None
+                            and getattr(matched_existing, "cvss_score", None) is None
+                        ):
+                            matched_existing.cvss_score = finding.cvss_score
+                            matched_existing.cvss_vector = getattr(finding, "cvss_vector", None)
+                        if getattr(finding, "poc_url", None) and not getattr(
+                            matched_existing, "poc_url", None
+                        ):
+                            matched_existing.poc_url = finding.poc_url
+                        if getattr(finding, "fixed_version", None) and not getattr(
+                            matched_existing, "fixed_version", None
+                        ):
+                            matched_existing.fixed_version = finding.fixed_version
+                    else:
+                        findings.append(finding)
+        except Exception:
+            pass
+
     return cves, findings
+
+
+def correlate_service_threat_intel(
+    service_name: str,
+    product: str | None,
+    version: str | None,
+    target_ip: str,
+    port: int,
+    metadata: dict[str, Any] | None = None,
+) -> tuple[list[str], list[WebFinding]]:
+    """Evaluates service against both active heuristic probes and the complete 120+ CVE threat catalog."""
+    return correlate_service_cves(
+        service_name=service_name,
+        product=product,
+        version=version,
+        target_ip=target_ip,
+        port=port,
+        metadata=metadata,
+        include_catalog=True,
+    )

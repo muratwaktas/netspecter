@@ -3,6 +3,10 @@ Minimal unit tests for the Autonomous Security Reasoning Engine,
 WAF Evasion Mutator, and Attack Path Chaining.
 """
 
+from __future__ import annotations
+
+import pytest
+
 from netspecter.autonomous.decision_engine import DecisionEngine
 from netspecter.autonomous.models import TargetContext
 from netspecter.core.models import PortFinding, PortStatus, RiskSeverity, ServiceInfo, WebFinding
@@ -108,3 +112,91 @@ def test_metasploit_matcher_and_script_generator():
     assert "exploit -j -z" in script
 
 
+def test_vulnerability_chaining_weaponized_cve():
+    from netspecter.exploit.chaining import VulnerabilityChainingEngine
+
+    cve_finding = WebFinding(
+        id="cve-find-1",
+        title="OpenSSH RegreSSHion RCE Vulnerability (CVE-2024-6387)",
+        severity=RiskSeverity.HIGH,
+        endpoint="10.0.0.15:22",
+        cve_id="CVE-2024-6387",
+        is_cisa_kev=True,
+        epss_score=0.958,
+    )
+
+    chains = VulnerabilityChainingEngine.correlate_findings([cve_finding])
+    assert len(chains) >= 1
+    cve_chain = next(c for c in chains if "cve-rce" in c.chain_id)
+    assert cve_chain.severity == RiskSeverity.CRITICAL
+    assert "CVE-2024-6387" in cve_chain.title
+    assert "CISA KEV Actively Exploited" in cve_chain.attack_narrative
+    assert len(cve_chain.chain_steps) == 2
+
+
+@pytest.mark.asyncio
+async def test_autonomous_orchestrator_threat_intel_pipeline():
+    from unittest.mock import AsyncMock, patch
+
+    from netspecter.autonomous.orchestrator import AutonomousOrchestrator
+    from netspecter.core.models import HostFinding, PortFinding, PortStatus, ServiceInfo
+
+    decisions_captured = []
+    findings_captured = []
+
+    orchestrator = AutonomousOrchestrator(
+        on_decision=lambda d: decisions_captured.append(d),
+        on_finding=lambda f: findings_captured.append(f),
+    )
+
+    # Mock socket and network scan calls to evaluate autonomous reasoning
+    mock_host = HostFinding(
+        ip="192.168.1.50",
+        is_up=True,
+        ports=[
+            PortFinding(
+                port=22,
+                status=PortStatus.OPEN,
+                service=ServiceInfo(name="ssh", product="OpenSSH", version="8.9p1"),
+            )
+        ],
+    )
+
+    with (
+        patch("socket.gethostbyname", return_value="192.168.1.50"),
+        patch(
+            "netspecter.autonomous.orchestrator.audit_dns_target",
+            new=AsyncMock(return_value=(None, [])),
+        ),
+        patch(
+            "netspecter.autonomous.orchestrator.scan_host_ports",
+            new=AsyncMock(return_value=mock_host),
+        ),
+        patch(
+            "netspecter.autonomous.orchestrator.audit_waf_target",
+            new=AsyncMock(return_value=(AsyncMock(detected=False), [])),
+        ),
+        patch(
+            "netspecter.exploit.verifier.ExploitVerifier.verify_finding",
+            new=AsyncMock(return_value=AsyncMock(verified=False)),
+        ),
+    ):
+        ctx, rep = await orchestrator.execute(
+            "test-target.corp", active_cloud_audit=False, active_templates=False
+        )
+
+        assert rep.target == "test-target.corp"
+        # Check that CVEs were correlated autonomously
+        assert any(getattr(f, "cve_id", None) == "CVE-2024-6387" for f in rep.all_findings)
+        # Check that threat intelligence prioritization was triggered
+        assert any(
+            "Threat Intelligence Alert" in d.trigger or "threat intelligence" in d.trigger.lower()
+            for d in ctx.decisions
+        )
+        # Check that attack chains were synthesized
+        assert len(rep.vulnerability_chains) >= 1
+        # Check that autonomous BAS adversary emulation was executed
+        assert rep.bas_campaign is not None
+        assert rep.bas_campaign.total_techniques > 0
+        # Check that machine-executable remediation bundle was synthesized
+        assert rep.remediation_bundle is not None

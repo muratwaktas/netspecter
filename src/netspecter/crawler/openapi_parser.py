@@ -174,7 +174,11 @@ class OpenApiParser:
                     seen_keys.add(key)
 
                     if p_in in ("query", "path"):
-                        target_url = f"{full_url}?{p_name}=test" if "?" not in full_url else f"{full_url}&{p_name}=test"
+                        target_url = (
+                            f"{full_url}?{p_name}=test"
+                            if "?" not in full_url
+                            else f"{full_url}&{p_name}=test"
+                        )
                         targets.append(
                             InjectionTarget(
                                 url=target_url,

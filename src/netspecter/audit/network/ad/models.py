@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 class ADNodeType(StrEnum):
     """Active Directory object classes represented as graph nodes."""
+
     DOMAIN = "Domain"
     USER = "User"
     GROUP = "Group"
@@ -29,6 +30,7 @@ class ADEdgeType(StrEnum):
     Active Directory graph relationship and privilege abuse edge types.
     Represents structural containment, group membership, and offensive DACL abuse primitives.
     """
+
     # Structural / Membership
     MEMBER_OF = "MemberOf"
     CONTAINS = "Contains"
@@ -62,6 +64,7 @@ class UACFlags(int, Enum):
     Active Directory userAccountControl (UAC) 32-bit flags.
     Reference: MS-SAMR Section 2.2.1.13
     """
+
     SCRIPT = 0x0001
     ACCOUNTDISABLE = 0x0002
     HOMEDIR_REQUIRED = 0x0008
@@ -77,16 +80,17 @@ class UACFlags(int, Enum):
     DONT_EXPIRE_PASSWORD = 0x10000
     MNS_LOGON_ACCOUNT = 0x20000
     SMARTCARD_REQUIRED = 0x40000
-    TRUSTED_FOR_DELEGATION = 0x80000              # Unconstrained delegation
-    NOT_DELEGATED = 0x100000                       # Sensitive, cannot be delegated
-    USE_DES_KEY_ONLY = 0x200000                    # Weak crypto
-    DONT_REQ_PREAUTH = 0x400000                    # AS-REP Roasting candidate!
+    TRUSTED_FOR_DELEGATION = 0x80000  # Unconstrained delegation
+    NOT_DELEGATED = 0x100000  # Sensitive, cannot be delegated
+    USE_DES_KEY_ONLY = 0x200000  # Weak crypto
+    DONT_REQ_PREAUTH = 0x400000  # AS-REP Roasting candidate!
     PASSWORD_EXPIRED = 0x800000
-    TRUSTED_TO_AUTH_FOR_DELEGATION = 0x1000000    # Constrained delegation with protocol transition
+    TRUSTED_TO_AUTH_FOR_DELEGATION = 0x1000000  # Constrained delegation with protocol transition
 
 
 class AceType(int, Enum):
     """Windows Access Control Entry (ACE) binary types (MS-DTYP 2.4.4.1)."""
+
     ACCESS_ALLOWED = 0x00
     ACCESS_DENIED = 0x01
     SYSTEM_AUDIT = 0x02
@@ -96,6 +100,7 @@ class AceType(int, Enum):
 
 class StandardAccessRights(int, Enum):
     """Standard security descriptor access masks (MS-DTYP 2.4.3)."""
+
     DELETE = 0x00010000
     READ_CONTROL = 0x00020000
     WRITE_DAC = 0x00040000
@@ -109,6 +114,7 @@ class StandardAccessRights(int, Enum):
 
 class DSAccessRights(int, Enum):
     """Directory Services specific access rights (MS-ADTS 5.1.3.2)."""
+
     DS_CREATE_CHILD = 0x00000001
     DS_DELETE_CHILD = 0x00000002
     DS_LIST = 0x00000004
@@ -130,6 +136,7 @@ EXTENDED_RIGHT_SELF_ADD_MEMBER = "bf9679c0-0de6-11d0-a285-00aa003049e2"
 
 class ADACE(BaseModel):
     """Discretionary Access Control Entry (ACE) representation."""
+
     ace_type: AceType
     principal_sid: str
     mask: int
@@ -141,6 +148,7 @@ class ADACE(BaseModel):
 
 class ADSecurityDescriptor(BaseModel):
     """Parsed Windows Security Descriptor (Owner, Group, DACL)."""
+
     owner_sid: str | None = None
     group_sid: str | None = None
     dacl_present: bool = True
@@ -151,6 +159,7 @@ class ADSecurityDescriptor(BaseModel):
 
 class ADObject(BaseModel):
     """Base model for any Active Directory object representation."""
+
     object_sid: str
     sam_account_name: str
     distinguished_name: str
@@ -165,6 +174,7 @@ class ADObject(BaseModel):
 
 class ADUser(ADObject):
     """Active Directory User Account."""
+
     node_type: ADNodeType = ADNodeType.USER
     user_account_control: int = 512
     service_principal_names: list[str] = Field(default_factory=list)
@@ -183,15 +193,17 @@ class ADUser(ADObject):
 
 class ADGroup(ADObject):
     """Active Directory Security Group."""
+
     node_type: ADNodeType = ADNodeType.GROUP
-    members: list[str] = Field(default_factory=list)   # Member SIDs
-    member_of: list[str] = Field(default_factory=list) # Parent group SIDs
+    members: list[str] = Field(default_factory=list)  # Member SIDs
+    member_of: list[str] = Field(default_factory=list)  # Parent group SIDs
     is_domain_admins: bool = False
     is_enterprise_admins: bool = False
 
 
 class ADComputer(ADObject):
     """Active Directory Computer / Domain Controller."""
+
     node_type: ADNodeType = ADNodeType.COMPUTER
     dns_host_name: str | None = None
     operating_system: str | None = None
@@ -201,11 +213,12 @@ class ADComputer(ADObject):
     laps_enabled: bool = False
     has_laps_password: bool = False
     sessions: list[str] = Field(default_factory=list)  # Logged-on user SIDs
-    local_admins: list[str] = Field(default_factory=list) # SIDs with local admin
+    local_admins: list[str] = Field(default_factory=list)  # SIDs with local admin
 
 
 class ADOU(ADObject):
     """Active Directory Organizational Unit."""
+
     node_type: ADNodeType = ADNodeType.OU
     gpo_links: list[str] = Field(default_factory=list)
     child_objects: list[str] = Field(default_factory=list)
@@ -213,12 +226,14 @@ class ADOU(ADObject):
 
 class ADGPO(ADObject):
     """Active Directory Group Policy Object."""
+
     node_type: ADNodeType = ADNodeType.GPO
     gpc_file_sys_path: str | None = None
 
 
 class ADDomain(ADObject):
     """Active Directory Domain."""
+
     node_type: ADNodeType = ADNodeType.DOMAIN
     functional_level: str | None = None
     forest: str | None = None
@@ -227,6 +242,7 @@ class ADDomain(ADObject):
 
 class ADEdge(BaseModel):
     """Directed graph relationship edge representing membership or attack primitive."""
+
     source_sid: str
     target_sid: str
     edge_type: ADEdgeType
@@ -239,6 +255,7 @@ class ADEdge(BaseModel):
 
 class AttackStep(BaseModel):
     """Single hop within an escalation chain."""
+
     step_number: int
     from_sid: str
     from_name: str
@@ -253,6 +270,7 @@ class AttackStep(BaseModel):
 
 class AttackPath(BaseModel):
     """Full end-to-end exploit path from compromised principal to High-Value Target."""
+
     path_id: str
     source_sid: str
     source_name: str
@@ -269,6 +287,7 @@ class ChokePoint(BaseModel):
     Critical graph intersection node or edge whose remediation severs
     the highest number of attack paths to High-Value Targets.
     """
+
     node_sid: str
     node_name: str
     node_type: ADNodeType
@@ -279,6 +298,7 @@ class ChokePoint(BaseModel):
 
 class ADAnalysisReport(BaseModel):
     """Comprehensive executive and technical Active Directory audit report."""
+
     domain_name: str
     domain_sid: str
     total_users: int = 0

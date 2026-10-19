@@ -16,11 +16,11 @@ from netspecter.scanner.probes.models import ProbeResult
 SMB2_NEGOTIATE_PACKET = bytes.fromhex(
     "00000044"  # NetBIOS header (Length 68)
     "fe534d42"  # Protocol: \xfeSMB
-    "4000"      # StructureSize: 64
-    "0000"      # CreditCharge: 0
+    "4000"  # StructureSize: 64
+    "0000"  # CreditCharge: 0
     "00000000"  # Status: 0
-    "0000"      # Command: NEGOTIATE (0)
-    "0000"      # Credits: 0
+    "0000"  # Command: NEGOTIATE (0)
+    "0000"  # Credits: 0
     "00000000"  # Flags: 0
     "00000000"  # NextCommand: 0
     "0000000000000000"  # MessageId: 0
@@ -29,14 +29,14 @@ SMB2_NEGOTIATE_PACKET = bytes.fromhex(
     "0000000000000000"  # SessionId: 0
     "00000000000000000000000000000000"  # Signature
     # Negotiate Request Body:
-    "2400"      # StructureSize: 36
-    "0200"      # DialectCount: 2
-    "0100"      # SecurityMode: Signing Enabled (1)
-    "0000"      # Reserved
+    "2400"  # StructureSize: 36
+    "0200"  # DialectCount: 2
+    "0100"  # SecurityMode: Signing Enabled (1)
+    "0000"  # Reserved
     "00000000"  # Capabilities
     "00000000000000000000000000000000"  # ClientGUID
-    "0202"      # Dialect: SMB 2.0.2
-    "1002"      # Dialect: SMB 2.1
+    "0202"  # Dialect: SMB 2.0.2
+    "1002"  # Dialect: SMB 2.1
 )
 
 

@@ -306,7 +306,9 @@ async def audit_request_smuggling(
         # Differential Timing Criteria:
         # Probe takes significantly longer than baseline (>= differential_threshold seconds)
         # indicating backend thread or socket blocked waiting for boundary bytes
-        if time_difference >= differential_threshold or (probe_elapsed >= timeout and base_elapsed < 1.0):
+        if time_difference >= differential_threshold or (
+            probe_elapsed >= timeout and base_elapsed < 1.0
+        ):
             logger.warning(
                 "request_smuggling_detected target=%s vector=%s delay=%.2fs",
                 target_url,

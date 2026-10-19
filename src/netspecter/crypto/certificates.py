@@ -79,9 +79,7 @@ class TlsCertificateAuditor:
         # 2. Extract Subject Alternative Names (SANs)
         sans: list[str] = []
         try:
-            san_ext = cert.extensions.get_extension_for_oid(
-                ExtensionOID.SUBJECT_ALTERNATIVE_NAME
-            )
+            san_ext = cert.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
             san_val = san_ext.value
             if isinstance(san_val, x509.SubjectAlternativeName):
                 sans = san_val.get_values_for_type(x509.DNSName)

@@ -273,7 +273,10 @@ async def test_fuzz_sqli_ibm_db2_detection():
     def handler(request: httpx.Request) -> httpx.Response:
         url_decoded = unquote_plus(str(request.url))
         if "'" in url_decoded:
-            return httpx.Response(500, text="[IBM][CLI Driver][DB2/LINUXX8664] SQLSTATE=42601 A character, token, or clause is invalid.")
+            return httpx.Response(
+                500,
+                text="[IBM][CLI Driver][DB2/LINUXX8664] SQLSTATE=42601 A character, token, or clause is invalid.",
+            )
         return httpx.Response(200, text="Valid record found.")
 
     transport = httpx.MockTransport(handler)

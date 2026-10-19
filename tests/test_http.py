@@ -174,4 +174,3 @@ async def test_resilient_client_max_timeout_retries_capped():
 
         # Initial attempt + exactly 1 retry = 2 attempts total (not 6)
         assert call_count == 2
-
