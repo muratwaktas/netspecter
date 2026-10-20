@@ -148,6 +148,11 @@
           <span class="nav-label">Surface Drift Monitor</span>
           <span class="badge-counter badge-danger" id="sidebar-drift-badge" style="display: none;">!</span>
         </button>
+        <button class="nav-item" data-view="iot">
+          <span class="nav-icon">🏭</span>
+          <span class="nav-label">OT / ICS &amp; IoT Audit</span>
+          <span class="badge-counter badge-danger" id="sidebar-iot-badge" style="display: none;">0</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -2237,6 +2242,144 @@ Accept: application/json
                 <div class="text-xs text-muted">Click any preset to prefill vulnerability identifiers for immediate patch generation.</div>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: OT / ICS & IoT Audit -->
+      <section class="view-panel" id="view-iot">
+        <div class="panel-header mb-3 d-flex justify-content-between align-items-center">
+          <div>
+            <h2 class="view-title">🏭 OT / ICS &amp; Industrial IoT Security Suite</h2>
+            <p class="view-subtitle text-muted">
+              Deep reconnaissance &amp; unauthenticated vulnerability audit across Modbus TCP, MQTT, BACnet/IP, CoAP, and Siemens S7comm industrial automation fabrics.
+            </p>
+          </div>
+          <div class="d-flex gap-2">
+            <span class="badge badge-info" id="iot-status-badge">STANDBY</span>
+            <button class="btn btn-outline btn-sm" onclick="exportIotDossier()">📥 Export OT Dossier</button>
+          </div>
+        </div>
+
+        <!-- Launch & Preset Bar -->
+        <div class="glass-panel card-panel p-3 mb-3">
+          <div class="grid-3col gap-3 align-items-end mb-3">
+            <div>
+              <label class="text-xs text-muted mb-1 d-block font-semibold">Target Industrial Controller / Host:</label>
+              <input type="text" id="iot-target-input" class="form-input" placeholder="e.g. 192.168.1.150, plc.plant.local, mqtt.iot.net" value="192.168.1.120" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 12px; color: #fff; font-size: 0.85rem;">
+            </div>
+            <div>
+              <label class="text-xs text-muted mb-1 d-block font-semibold">Audit Scope / Protocol:</label>
+              <select id="iot-protocol-select" class="form-input" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 12px; color: #fff; font-size: 0.85rem;">
+                <option value="scan">⚡ All Industrial Protocols (Full Scan)</option>
+                <option value="modbus">🔌 Modbus TCP (Port 502)</option>
+                <option value="mqtt">📡 MQTT Broker (Port 1883)</option>
+                <option value="bacnet">🏢 BACnet/IP BMS (UDP 47808)</option>
+                <option value="coap">🌐 CoAP IoT Endpoints (UDP 5683)</option>
+                <option value="s7">⚙️ Siemens S7comm / ISO-on-TCP (Port 102)</option>
+              </select>
+            </div>
+            <div>
+              <button class="btn btn-primary" id="btn-run-iot-audit" onclick="launchIotAudit()" style="width: 100%;">
+                ⚡ Execute Industrial Audit
+              </button>
+            </div>
+          </div>
+
+          <div class="border-top border-subtle pt-2">
+            <span class="text-xs text-muted mr-2">Industrial Test Presets:</span>
+            <div class="d-inline-flex flex-wrap gap-2 mt-1">
+              <button class="btn btn-xs btn-secondary" onclick="setIotPreset('water-plc')">💧 Water Treatment PLC (Modbus TCP)</button>
+              <button class="btn btn-xs btn-secondary" onclick="setIotPreset('bms-hvac')">❄️ Smart Building HVAC (BACnet/IP)</button>
+              <button class="btn btn-xs btn-secondary" onclick="setIotPreset('factory-mqtt')">🏭 Factory Telemetry Broker (MQTT)</button>
+              <button class="btn btn-xs btn-secondary" onclick="setIotPreset('power-substation')">⚡ Power Substation RTU (Siemens S7)</button>
+              <button class="btn btn-xs btn-secondary" onclick="setIotPreset('smartcity-coap')">🏙️ Smart City Sensor Array (CoAP)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Telemetry Cards -->
+        <div class="grid-4col gap-3 mb-3" id="iot-kpi-container">
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">Device Classification</span>
+            <div class="metric-value mt-1" id="iot-kpi-device" style="font-size: 1.15rem; color: #38bdf8;">Awaiting Target</div>
+            <span class="text-xs text-muted" id="iot-kpi-device-sub">Target not audited</span>
+          </div>
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">OT Cyber Risk Score</span>
+            <div class="metric-value mt-1" id="iot-kpi-risk" style="font-size: 1.5rem; color: #10b981;">0.0 / 10</div>
+            <span class="text-xs text-muted" id="iot-kpi-risk-sub">Severity index</span>
+          </div>
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">Active Protocols</span>
+            <div class="metric-value mt-1" id="iot-kpi-protocols" style="font-size: 1.3rem; color: #a855f7;">-</div>
+            <span class="text-xs text-muted" id="iot-kpi-protocols-sub">0 industrial services verified</span>
+          </div>
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">Vulnerability Exposure</span>
+            <div class="metric-value mt-1" id="iot-kpi-findings" style="font-size: 1.3rem; color: #f43f5e;">0 Critical</div>
+            <span class="text-xs text-muted" id="iot-kpi-findings-sub">0 total security issues</span>
+          </div>
+        </div>
+
+        <!-- Discovered Controller Information Grid -->
+        <div class="grid-2col gap-3 mb-3">
+          <!-- Controller Hardware Fingerprint Card -->
+          <div class="glass-panel card-panel p-3">
+            <h3 class="panel-title mb-2">🏷️ Industrial Hardware &amp; Controller Fingerprint</h3>
+            <div id="iot-fingerprint-viewer" class="text-xs" style="color: #cbd5e1; min-height: 140px;">
+              <p class="text-muted">Launch an audit to capture hardware details, vendor IDs, model codes, and firmware versions.</p>
+            </div>
+          </div>
+
+          <!-- Network Protocol Telemetry Card -->
+          <div class="glass-panel card-panel p-3">
+            <h3 class="panel-title mb-2">📡 Protocol Exposure &amp; Access Controls</h3>
+            <div id="iot-protocol-viewer" class="text-xs" style="color: #cbd5e1; min-height: 140px;">
+              <p class="text-muted">Protocol telemetry (authentication barriers, anonymous read/write, topic leaks) will appear here.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vulnerability Findings Table -->
+        <div class="glass-panel card-panel p-3 mb-3">
+          <div class="panel-header mb-2 d-flex justify-content-between align-items-center">
+            <div>
+              <h3 class="panel-title">⚠️ Industrial Vulnerability &amp; Risk Register</h3>
+              <p class="text-xs text-muted mb-0">Actionable findings categorized by operational impact and recommended cyber-physical safety mitigations.</p>
+            </div>
+            <span class="badge badge-warning" id="iot-findings-count-badge">0 Findings</span>
+          </div>
+          <div class="table-container" style="overflow-x: auto;">
+            <table class="data-table" id="iot-findings-table" style="width: 100%; border-collapse: collapse;">
+              <thead>
+                <tr style="border-bottom: 1px solid #1e293b; text-align: left; font-size: 0.75rem; color: #64748b;">
+                  <th style="padding: 10px;">SEVERITY</th>
+                  <th style="padding: 10px;">PROTOCOL</th>
+                  <th style="padding: 10px;">FINDING TITLE</th>
+                  <th style="padding: 10px;">OPERATIONAL RISK &amp; IMPACT</th>
+                  <th style="padding: 10px;">REMEDIATION DIRECTIVE</th>
+                </tr>
+              </thead>
+              <tbody id="iot-findings-tbody">
+                <tr>
+                  <td colspan="5" class="text-center text-muted p-4" style="font-size: 0.85rem;">
+                    No audit running. Enter a target above or select a preset to execute an audit.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Raw Industrial Dossier Inspector (JSON) -->
+        <div class="glass-panel card-panel p-3">
+          <div class="panel-header mb-2 d-flex justify-content-between align-items-center">
+            <h3 class="panel-title">📄 Raw Industrial Dossier &amp; Diagnostics</h3>
+            <button class="btn btn-xs btn-secondary" onclick="toggleIotRawView()">Toggle JSON View</button>
+          </div>
+          <div id="iot-raw-container" style="display: none;">
+            <pre class="code-block text-xs font-mono" id="iot-raw-viewer" style="max-height: 400px; overflow-y: auto; background: #070a13; border: 1px solid #1e293b; border-radius: 6px; padding: 12px; color: #38bdf8;">{}</pre>
           </div>
         </div>
       </section>

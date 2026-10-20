@@ -2197,3 +2197,81 @@ def render_ransomware_table(correlation: Any) -> None:
     )
     console.print(panel)
 
+
+def render_iot_report_table(report: Any) -> None:
+    """Renders comprehensive OT/ICS & IoT industrial security assessment findings."""
+    table = Table(
+        title=f"🏭 Industrial Control Systems (ICS/OT) & IoT Asset Inventory - {report.target}",
+        border_style="cyan",
+        header_style="bold cyan",
+    )
+    table.add_column("Protocol", style="bold yellow")
+    table.add_column("Port", justify="center", style="white")
+    table.add_column("Identified Device / Model", style="bold white")
+    table.add_column("Security Posture", style="bold red")
+
+    if report.modbus:
+        vendor = report.modbus.vendor_name or report.modbus.product_code or "Generic Modbus PLC"
+        posture = "Anonymous Read/Write Allowed" if report.modbus.allows_anonymous_read else "Responsive"
+        table.add_row("Modbus TCP", f"{502}/TCP", f"{vendor} (Unit ID #{report.modbus.unit_id})", posture)
+
+    if report.mqtt:
+        status = "Anonymous Access + Wildcard Leak" if report.mqtt.anonymous_access_allowed else "Protected Broker"
+        topics_str = f" ({len(report.mqtt.intercepted_topics)} topics)" if report.mqtt.intercepted_topics else ""
+        table.add_row("MQTT Broker", f"{report.mqtt.port}/{'TLS' if report.mqtt.is_tls else 'TCP'}", f"IoT Message Broker{topics_str}", status)
+
+    if report.bacnet:
+        vendor = report.bacnet.vendor_name or f"Vendor #{report.bacnet.vendor_id}"
+        table.add_row("BACnet/IP", f"{report.bacnet.port}/UDP", f"{vendor} (DevID: {report.bacnet.device_instance_id})", "Unauthenticated BMS Control")
+
+    if report.coap:
+        res_count = len(report.coap.discovered_resources)
+        table.add_row("CoAP", f"{report.coap.port}/UDP", f"Constrained IoT Node ({res_count} resources)", "Unauthenticated /.well-known/core")
+
+    if report.s7:
+        mod = report.s7.module_type or "Siemens S7 PLC"
+        table.add_row("Siemens S7comm", f"{report.s7.port}/TCP", mod, "Unauthenticated S7comm Connection")
+
+    console.print()
+    console.print(table)
+
+    if report.findings:
+        f_table = Table(
+            title=f"⚠️  Industrial Cyber Vulnerabilities & Misconfigurations ({len(report.findings)} issues)",
+            border_style="red",
+            header_style="bold red",
+        )
+        f_table.add_column("Severity", justify="center")
+        f_table.add_column("Protocol", style="yellow")
+        f_table.add_column("Vulnerability Title", style="bold white")
+        f_table.add_column("Operational Impact", style="dim")
+        f_table.add_column("Remediation Directive", style="green")
+
+        for f in report.findings:
+            sev_color = "bold red" if f.severity.value == "CRITICAL" else ("red" if f.severity.value == "HIGH" else "yellow")
+            f_table.add_row(
+                Text(f.severity.value, style=sev_color),
+                f.protocol.value.upper(),
+                f.title,
+                f.impact[:60] + "..." if len(f.impact) > 60 else f.impact,
+                f.remediation[:60] + "..." if len(f.remediation) > 60 else f.remediation,
+            )
+
+        console.print()
+        console.print(f_table)
+
+    score_color = "bold red" if report.risk_score >= 7.0 else ("bold yellow" if report.risk_score >= 4.0 else "bold green")
+    summary_panel = Panel(
+        f"[bold white]Target OT/IoT Host:[/bold white]       [cyan]{report.target}[/cyan]\n"
+        f"[bold white]Asset Classification:[/bold white]     [magenta]{report.device_type.value}[/magenta]\n"
+        f"[bold white]OT Cyber Risk Score:[/bold white]      [{score_color}]{report.risk_score} / 10.0[/{score_color}]\n"
+        f"[bold white]Active Protocols:[/bold white]         [yellow]{', '.join(p.value.upper() for p in report.detected_protocols) if report.detected_protocols else 'None'}[/yellow]\n"
+        f"[bold white]Vulnerability Breakdown:[/bold white] [bold red]{report.critical_count} Critical[/bold red], [red]{report.high_count} High[/red], [yellow]{report.medium_count} Medium[/yellow]\n"
+        f"[bold white]Assessment Duration:[/bold white]     [dim]{report.duration_seconds}s[/dim]",
+        title="[bold cyan]OT & Industrial Control Security Posture Summary[/bold cyan]",
+        border_style="cyan",
+        padding=(0, 2),
+    )
+    console.print(summary_panel)
+
+

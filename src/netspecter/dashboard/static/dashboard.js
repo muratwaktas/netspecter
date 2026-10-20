@@ -97,6 +97,7 @@
       ['C2Suite', initC2Suite],
       ['PayloadsSuite', initPayloadsSuite],
       ['CveSuite', initCveSuite],
+      ['IotSuite', initIotSuite],
     ];
     for (const [name, fn] of inits) {
       try {
@@ -184,6 +185,10 @@
       } else if (viewName === 'remediation') {
         refreshRemediationScansList();
         loadRemediationBundle();
+      } else if (viewName === 'iot') {
+        refreshIotDevices();
+        fetchIotProfiles();
+        fetchIotSignatures();
       }
     } catch (err) {
       console.warn(`Error updating view ${viewName}:`, err);

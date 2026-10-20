@@ -24,6 +24,7 @@ from netspecter.cli.commands.distributed import app as cluster_app
 from netspecter.cli.commands.dns import run_dns_command
 from netspecter.cli.commands.exploit import app as exploit_app
 from netspecter.cli.commands.intel import intel_app
+from netspecter.cli.commands.iot import iot_app
 
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
@@ -247,6 +248,21 @@ app.add_typer(
     intel_app,
     name="osint",
     help="Threat Intelligence, Brand Protection (Typosquatting) & Dark Web Breach Suite (alias).",
+)
+app.add_typer(
+    iot_app,
+    name="iot",
+    help="IoT, OT & Industrial Control Systems (ICS/SCADA, Modbus, MQTT, BACnet, CoAP, S7comm) Security Suite.",
+)
+app.add_typer(
+    iot_app,
+    name="ics",
+    help="IoT, OT & Industrial Control Systems (ICS/SCADA, Modbus, MQTT, BACnet, CoAP, S7comm) Security Suite (alias).",
+)
+app.add_typer(
+    iot_app,
+    name="ot",
+    help="IoT, OT & Industrial Control Systems (ICS/SCADA, Modbus, MQTT, BACnet, CoAP, S7comm) Security Suite (alias).",
 )
 
 app.command(

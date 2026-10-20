@@ -25,6 +25,7 @@ from netspecter.dashboard.c2_routes import c2_router
 from netspecter.dashboard.cve_routes import cve_router
 from netspecter.dashboard.intel_routes import router as intel_router
 from netspecter.dashboard.intruder_routes import intruder_router
+from netspecter.dashboard.iot_routes import router as iot_router
 
 from netspecter.dashboard.manager import scan_manager
 from netspecter.dashboard.models import (
@@ -89,6 +90,7 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
     app.include_router(remediation_router)
     app.include_router(surface_router)
     app.include_router(intel_router)
+    app.include_router(iot_router)
 
 
     # -------------------------------------------------------------------------
