@@ -10,6 +10,7 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from netspecter.cli.main import app as cli_app
+from netspecter.core.i18n import is_turkish
 from netspecter.core.models import (
     HostFinding,
     NetSpecterReport,
@@ -100,7 +101,12 @@ def test_cli_remediate_with_cves_and_export(tmp_path: Path):
         ],
     )
     assert res.exit_code == 0
-    assert "Autonomous Remediation & Patch Synthesizer" in res.output
+    expected_title = (
+        "Otonom Zafiyet Giderme ve Yama Sentezleyici"
+        if is_turkish()
+        else "Autonomous Remediation & Patch Synthesizer"
+    )
+    assert expected_title in res.output
     assert "192.168.1.100" in res.output
 
     assert out_dir.is_dir()

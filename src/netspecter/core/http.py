@@ -251,10 +251,12 @@ def create_http_client(
 
     if transport is not None:
         client_kwargs["transport"] = transport
+        client_kwargs["trust_env"] = False
     else:
         client_kwargs["verify"] = final_verify
         client_kwargs["follow_redirects"] = final_redirects
         client_kwargs["proxy"] = final_proxy
         client_kwargs["http2"] = final_http2
+        client_kwargs["trust_env"] = bool(final_proxy)
 
     return ResilientAsyncClient(**client_kwargs)

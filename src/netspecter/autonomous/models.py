@@ -20,6 +20,8 @@ class AutonomousPhase(StrEnum):
 
     RECON_IP_DISCOVERY = "recon_ip_discovery"
     PORT_SERVICE_ENUM = "port_service_enum"
+    OT_SCADA_AUDIT = "ot_scada_audit"
+    AI_MODEL_REDTEAM = "ai_model_redteam"
     PERIMETER_WAF_TLS = "perimeter_waf_tls"
     ATTACK_SURFACE_CRAWL = "attack_surface_crawl"
     TECH_STACK_IDENT = "tech_stack_ident"
@@ -74,6 +76,8 @@ class TargetContext(BaseModel):
     detected_waf: str | None = None
     primary_web_url: str | None = None
     web_candidates: list[str] = Field(default_factory=list)
+    ot_ports: list[int] = Field(default_factory=list)
+    ai_endpoints: list[str] = Field(default_factory=list)
 
     # Crawling & Sensitive Artefacts
     crawled_urls: list[str] = Field(default_factory=list)

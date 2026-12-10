@@ -3,8 +3,8 @@ NetSpecter Enterprise Threat Intelligence, Brand Protection & Dark Web Breach Su
 """
 
 from netspecter.intel.breach import (
-    BreachIntelligenceEngine,
     CURATED_BREACH_DATABASE,
+    BreachIntelligenceEngine,
 )
 from netspecter.intel.models import (
     BreachRecord,

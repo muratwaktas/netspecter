@@ -11,7 +11,7 @@ Thank you for your interest in contributing to **NetSpecter**! We welcome bug fi
 
 1. Fork and clone the repository:
    ```bash
-   git clone https://github.com/your-username/netspecter.git
+   git clone https://github.com/muratwaktas/netspecter.git
    cd netspecter
    ```
 

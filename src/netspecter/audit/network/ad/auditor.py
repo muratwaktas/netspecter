@@ -12,8 +12,11 @@ from netspecter.audit.network.ad.collector import ADDataCollector
 from netspecter.audit.network.ad.graph_engine import ADAttackGraph
 from netspecter.audit.network.ad.models import (
     ADAnalysisReport,
+    ADCertAuthority,
+    ADCertTemplate,
     ADComputer,
     ADGroup,
+    ADHybridIdentity,
     ADUser,
 )
 
@@ -44,6 +47,12 @@ class ActiveDirectoryAuditor:
         asrep_roastable: list[str] = []
         unconstrained_delegations: list[str] = []
 
+        all_users: list[ADUser] = []
+        all_computers: list[ADComputer] = []
+        all_templates: list[ADCertTemplate] = []
+        all_cas: list[ADCertAuthority] = []
+        all_hybrid: list[ADHybridIdentity] = []
+
         # 1. Audit node security properties
         for sid, node in self.graph.nodes.items():
             if node.domain and domain_name == "UNKNOWN":
@@ -51,6 +60,7 @@ class ActiveDirectoryAuditor:
 
             if isinstance(node, ADUser):
                 total_users += 1
+                all_users.append(node)
                 if node.is_kerberoastable or node.service_principal_names:
                     kerberoastable.append(node.sam_account_name)
                 if node.is_asrep_roastable or node.dont_req_preauth:
@@ -63,6 +73,7 @@ class ActiveDirectoryAuditor:
 
             elif isinstance(node, ADComputer):
                 total_computers += 1
+                all_computers.append(node)
                 if node.unconstrained_delegation:
                     unconstrained_delegations.append(node.sam_account_name)
 
@@ -70,7 +81,60 @@ class ActiveDirectoryAuditor:
                 domain_sid = sid
                 domain_name = node.domain or node.sam_account_name
 
-        # 2. Determine source principals for attack path search
+            elif isinstance(node, ADCertTemplate):
+                all_templates.append(node)
+
+            elif isinstance(node, ADCertAuthority):
+                all_cas.append(node)
+
+            elif isinstance(node, ADHybridIdentity):
+                all_hybrid.append(node)
+
+        # 2. AD CS (Active Directory Certificate Services) Audit
+        from netspecter.audit.network.ad.adcs import ADCSAuditor
+
+        adcs_findings = ADCSAuditor.audit_environment(all_templates, all_cas, domain_name)
+
+        # 3. Kerberos Deep Protocol & Roasting Audit
+        from netspecter.audit.network.ad.kerberos import KerberosAuditor
+
+        kerb_res = KerberosAuditor.audit_domain(all_users, all_computers, domain_name)
+        kerberos_findings = (
+            list(kerb_res.get("kerberoast", []))
+            + list(kerb_res.get("asrep", []))
+            + list(kerb_res.get("delegation", []))
+        )
+
+        # 4. Hybrid Identity / Entra ID Connect Audit
+        from netspecter.audit.network.ad.hybrid import HybridIdentityAuditor
+
+        hybrid_findings = HybridIdentityAuditor.audit_hybrid_infrastructure(
+            all_users, all_computers, all_hybrid, domain_name
+        )
+
+        # 5. Inject Offensive Edges into Graph
+        da_sid = next(
+            (
+                sid
+                for sid, node in self.graph.nodes.items()
+                if isinstance(node, ADGroup) and node.is_domain_admins
+            ),
+            f"{domain_sid}-512",
+        )
+        du_sid = next(
+            (
+                sid
+                for sid, node in self.graph.nodes.items()
+                if "domain users" in node.sam_account_name.lower()
+            ),
+            f"{domain_sid}-513",
+        )
+
+        ADCSAuditor.inject_adcs_edges_into_graph(self.graph, adcs_findings, da_sid, du_sid)
+        KerberosAuditor.inject_kerberos_edges_into_graph(self.graph, kerb_res, du_sid, da_sid)
+        HybridIdentityAuditor.inject_hybrid_edges_into_graph(self.graph, hybrid_findings, da_sid)
+
+        # 6. Determine source principals for attack path search
         owned_sids: list[str] = []
         if starting_user_sids:
             owned_sids = starting_user_sids
@@ -80,13 +144,13 @@ class ActiveDirectoryAuditor:
                 if isinstance(node, ADUser) and not node.is_high_value and node.admin_count == 0:
                     owned_sids.append(sid)
 
-        # 3. Compute multi-hop attack paths to High-Value Targets
+        # 7. Compute multi-hop attack paths to High-Value Targets
         attack_paths = self.graph.find_all_attack_paths(owned_sids=owned_sids, max_depth=6)
 
-        # 4. Identify structural choke points
+        # 8. Identify structural choke points
         choke_points = self.graph.calculate_choke_points(attack_paths)
 
-        # 5. Count weak DACL edges
+        # 9. Count weak DACL edges
         weak_dacl_count = sum(
             len(edges)
             for edges in self.graph.edges_out.values()
@@ -108,6 +172,9 @@ class ActiveDirectoryAuditor:
             asrep_roastable_accounts=asrep_roastable,
             unconstrained_delegations=unconstrained_delegations,
             weak_dacl_count=weak_dacl_count,
+            adcs_findings=adcs_findings,
+            kerberos_findings=kerberos_findings,
+            hybrid_findings=hybrid_findings,
             attack_paths=attack_paths,
             choke_points=choke_points,
         )

@@ -14,11 +14,14 @@ from typing import Any
 
 from netspecter.audit.network.ad.graph_engine import ADAttackGraph
 from netspecter.audit.network.ad.models import (
+    ADCertAuthority,
+    ADCertTemplate,
     ADComputer,
     ADDomain,
     ADEdge,
     ADEdgeType,
     ADGroup,
+    ADHybridIdentity,
     ADUser,
     UACFlags,
 )
@@ -239,6 +242,17 @@ class ADDataCollector:
         )
         graph.add_node(finance_group)
 
+        domain_users_sid = f"{domain_sid}-513"
+        domain_users_group = ADGroup(
+            object_sid=domain_users_sid,
+            sam_account_name="Domain Users",
+            distinguished_name="CN=Domain Users,CN=Users,DC=northwind,DC=corp",
+            domain=domain_name,
+            admin_count=0,
+            is_high_value=False,
+        )
+        graph.add_node(domain_users_group)
+
         # 3. Users
         # 3a. Compromised Intern (Starting Point)
         intern_sid = f"{domain_sid}-1201"
@@ -247,7 +261,7 @@ class ADDataCollector:
             sam_account_name="ali.intern",
             distinguished_name="CN=Ali Intern,OU=Interns,DC=northwind,DC=corp",
             domain=domain_name,
-            member_of=[finance_sid],
+            member_of=[finance_sid, domain_users_sid],
         )
         graph.add_node(intern_user)
 
@@ -392,5 +406,66 @@ class ADDataCollector:
                 exploit_primitive="Domain Admins can replicate all directory secrets (krbtgt NTLM hash) via DRSUAPI RPC.",
             )
         )
+
+        # 7. Enterprise AD CS Infrastructure (ESC1 & ESC8)
+        ca_sid = f"{domain_sid}-1301"
+        ca_obj = ADCertAuthority(
+            object_sid=ca_sid,
+            sam_account_name="NORTHWIND-CA01",
+            distinguished_name="CN=NORTHWIND-CA01,CN=Enrollment Services,CN=Public Key Services,DC=northwind,DC=corp",
+            domain=domain_name,
+            ca_name="NORTHWIND-ENTERPRISE-CA",
+            dns_host_name="ca01.northwind.corp",
+            published_templates=["ESC1-SubnetAuth", "ESC2-GeneralUse", "DomainController"],
+            web_enrollment_url="http://ca01.northwind.corp/certsrv/certfnsh.asp",
+            web_enrollment_http=True,
+            has_san_flag_enabled=False,
+        )
+        graph.add_node(ca_obj)
+
+        esc1_tpl_sid = f"{domain_sid}-1302"
+        esc1_tpl = ADCertTemplate(
+            object_sid=esc1_tpl_sid,
+            sam_account_name="ESC1-SubnetAuth",
+            distinguished_name="CN=ESC1-SubnetAuth,CN=Certificate Templates,CN=Public Key Services,DC=northwind,DC=corp",
+            domain=domain_name,
+            client_authentication=True,
+            enrollee_supplies_subject=True,
+            ekus=["1.3.6.1.5.5.7.3.2"],
+            enrollment_sids=[domain_users_sid],
+            authorized_signatures_required=0,
+        )
+        graph.add_node(esc1_tpl)
+
+        # 8. Hybrid Identity / Entra ID Connect Infrastructure
+        sync_user_sid = f"{domain_sid}-1303"
+        sync_user = ADUser(
+            object_sid=sync_user_sid,
+            sam_account_name="MSOL_a1b2c3d4e5f6",
+            distinguished_name="CN=MSOL_a1b2c3d4e5f6,OU=Sync,DC=northwind,DC=corp",
+            domain=domain_name,
+            admin_count=1,
+        )
+        graph.add_node(sync_user)
+
+        sso_comp_sid = f"{domain_sid}-1304"
+        sso_comp = ADComputer(
+            object_sid=sso_comp_sid,
+            sam_account_name="AZUREADSSOACC$",
+            distinguished_name="CN=AZUREADSSOACC,CN=Computers,DC=northwind,DC=corp",
+            domain=domain_name,
+        )
+        graph.add_node(sso_comp)
+
+        hybrid_node = ADHybridIdentity(
+            object_sid=f"{domain_sid}-1305",
+            sam_account_name="EntraIDConnectSync",
+            distinguished_name="CN=EntraIDConnectSync,OU=Sync,DC=northwind,DC=corp",
+            domain=domain_name,
+            sync_type="Azure AD Connect",
+            has_dcsync_rights=True,
+            key_age_days=180,
+        )
+        graph.add_node(hybrid_node)
 
         return graph

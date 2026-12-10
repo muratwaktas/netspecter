@@ -4,14 +4,13 @@ NetSpecter FastAPI Routes: Threat Intelligence, Brand Protection & Dark Web Brea
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from netspecter.intel.breach import BreachIntelligenceEngine
 from netspecter.intel.models import (
-    EmailBreachResult,
-    KAnonymityPasswordResult,
     RansomwareCampaign,
     ThreatIntelCorrelation,
     TyposquatReport,
@@ -29,19 +28,25 @@ class TyposquatRequest(BaseModel):
 
 class BreachRequest(BaseModel):
     query: str = Field(..., description="Email or domain to search")
-    password: Optional[str] = Field(None, description="Password to test via zero-knowledge k-anonymity")
+    password: str | None = Field(
+        None, description="Password to test via zero-knowledge k-anonymity"
+    )
 
 
 class RansomwareCorrelateRequest(BaseModel):
     target: str = Field("Target Host", description="Target identifier")
-    cve_ids: list[str] = Field(default_factory=list, description="List of CVE IDs identified on the target")
+    cve_ids: list[str] = Field(
+        default_factory=list, description="List of CVE IDs identified on the target"
+    )
 
 
 @router.post("/typosquat", response_model=TyposquatReport)
 async def audit_typosquatting(payload: TyposquatRequest) -> TyposquatReport:
     """Discovers typosquatting permutations, homoglyphs, and checks live registration status."""
     if not payload.domain or "." not in payload.domain:
-        raise HTTPException(status_code=400, detail="Invalid domain specified. Must contain a valid TLD.")
+        raise HTTPException(
+            status_code=400, detail="Invalid domain specified. Must contain a valid TLD."
+        )
 
     engine = TyposquatEngine(timeout=3.0)
     report = await engine.audit_domain(payload.domain, max_candidates=payload.max_candidates)

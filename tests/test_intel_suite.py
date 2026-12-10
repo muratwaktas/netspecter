@@ -32,6 +32,7 @@ def client(tmp_path):
 # 1. TyposquatEngine Tests
 # =============================================================================
 
+
 def test_typosquat_split_domain():
     engine = TyposquatEngine()
     stem, tld = engine.split_domain("https://example.com/login")
@@ -104,10 +105,10 @@ async def test_typosquat_audit_mocked(monkeypatch):
     assert report.total_registered_domains >= 1
 
 
-
 # =============================================================================
 # 2. BreachIntelligenceEngine Tests
 # =============================================================================
+
 
 @pytest.mark.asyncio
 async def test_k_anonymity_password_offline_fallback():
@@ -149,6 +150,7 @@ def test_breach_search_synthetic():
 # 3. RansomwareThreatEngine Tests
 # =============================================================================
 
+
 def test_ransomware_correlation_critical_hit():
     engine = RansomwareThreatEngine()
     # Test Citrix Bleed and Cisco ASA known cartels
@@ -173,7 +175,10 @@ def test_ransomware_correlation_clean():
     )
     assert correlation.total_associated_threat_actors == 0
     assert correlation.ransomware_exposure_score == 0.0
-    assert "CLEAN" in correlation.urgency_recommendation or "MODERATE" in correlation.urgency_recommendation
+    assert (
+        "CLEAN" in correlation.urgency_recommendation
+        or "MODERATE" in correlation.urgency_recommendation
+    )
 
 
 def test_ransomware_get_all_campaigns():
@@ -189,6 +194,7 @@ def test_ransomware_get_all_campaigns():
 # =============================================================================
 # 4. CLI Command Tests
 # =============================================================================
+
 
 def test_cli_intel_actors():
     result = runner.invoke(main_app, ["intel", "actors"])
@@ -222,6 +228,7 @@ def test_cli_intel_ransomware():
 # =============================================================================
 # 5. REST API Endpoint Tests
 # =============================================================================
+
 
 def test_api_intel_actors(client):
     res = client.get("/api/intel/actors")

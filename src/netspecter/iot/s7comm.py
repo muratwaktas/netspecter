@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import struct
-from typing import Tuple
 
 from netspecter.core.models import RiskSeverity
 from netspecter.iot.models import (
@@ -39,16 +38,28 @@ class S7commAuditor:
         # COTP CR packet (18 bytes payload)
         # Calling TSAP (0xC1 0x02 0x01 0x00), Called TSAP (0xC2 0x02 0x01, slot/rack), TPDU Size (0xC0 0x01 0x09)
         dst_tsap_byte = (rack << 5) | (slot & 0x1F)
-        cotp = bytes([
-            0x11,  # COTP Length
-            0xE0,  # PDU Type: CR (Connection Request)
-            0x00, 0x00,  # Destination Ref
-            0x00, 0x01,  # Source Ref
-            0x00,  # Class / Option
-            0xC1, 0x02, 0x01, 0x00,  # Parameter: Calling TSAP
-            0xC2, 0x02, 0x01, dst_tsap_byte,  # Parameter: Called TSAP (rack/slot)
-            0xC0, 0x01, 0x09,  # Parameter: TPDU Size (512)
-        ])
+        cotp = bytes(
+            [
+                0x11,  # COTP Length
+                0xE0,  # PDU Type: CR (Connection Request)
+                0x00,
+                0x00,  # Destination Ref
+                0x00,
+                0x01,  # Source Ref
+                0x00,  # Class / Option
+                0xC1,
+                0x02,
+                0x01,
+                0x00,  # Parameter: Calling TSAP
+                0xC2,
+                0x02,
+                0x01,
+                dst_tsap_byte,  # Parameter: Called TSAP (rack/slot)
+                0xC0,
+                0x01,
+                0x09,  # Parameter: TPDU Size (512)
+            ]
+        )
         # TPKT Header (4 bytes): Version=3, Reserved=0, Length=4 + len(cotp)
         tpkt = struct.pack(">BBH", 0x03, 0x00, 4 + len(cotp))
         return tpkt + cotp
@@ -59,20 +70,29 @@ class S7commAuditor:
         Build S7comm Setup Communication (Job 0x01, Function 0xF0).
         """
         # S7 Header (10 bytes) + Parameter (8 bytes) = 18 bytes
-        s7_pdu = bytes([
-            0x32,  # Protocol ID (S7comm)
-            0x01,  # Message Type: Job
-            0x00, 0x00,  # Reserved
-            0x00, 0x01,  # PDU Reference
-            0x00, 0x08,  # Parameter Length (8 bytes)
-            0x00, 0x00,  # Data Length (0 bytes)
-            # Parameter: Setup Communication (0xF0)
-            0xF0,  # Function: Setup Comm
-            0x00,  # Reserved
-            0x00, 0x01,  # Max AMQ Calling
-            0x00, 0x01,  # Max AMQ Called
-            0x01, 0xE0,  # PDU Length (480)
-        ])
+        s7_pdu = bytes(
+            [
+                0x32,  # Protocol ID (S7comm)
+                0x01,  # Message Type: Job
+                0x00,
+                0x00,  # Reserved
+                0x00,
+                0x01,  # PDU Reference
+                0x00,
+                0x08,  # Parameter Length (8 bytes)
+                0x00,
+                0x00,  # Data Length (0 bytes)
+                # Parameter: Setup Communication (0xF0)
+                0xF0,  # Function: Setup Comm
+                0x00,  # Reserved
+                0x00,
+                0x01,  # Max AMQ Calling
+                0x00,
+                0x01,  # Max AMQ Called
+                0x01,
+                0xE0,  # PDU Length (480)
+            ]
+        )
         # COTP DT (Data Transfer): Length=2, PDU Type=0xF0, EOT=0x80
         cotp_dt = bytes([0x02, 0xF0, 0x80])
         # TPKT
@@ -95,7 +115,7 @@ class S7commAuditor:
                 # Search for printable ASCII strings (like 6ES7, CPU, Siemens)
                 ascii_parts = []
                 current_chunk = bytearray()
-                for b in data[idx + 10:]:
+                for b in data[idx + 10 :]:
                     if 32 <= b <= 126:
                         current_chunk.append(b)
                     else:
@@ -115,7 +135,7 @@ class S7commAuditor:
 
     async def probe(
         self, host: str, port: int = DEFAULT_PORT, rack: int = 0, slot: int = 2
-    ) -> Tuple[S7DeviceInfo | None, list[IotFinding]]:
+    ) -> tuple[S7DeviceInfo | None, list[IotFinding]]:
         """Connect to ISO-on-TCP and probe Siemens S7comm controller."""
         device_info: S7DeviceInfo | None = None
         findings: list[IotFinding] = []

@@ -401,3 +401,212 @@ def test_dashboard_attack_graph_api_404():
     response = client.get("/api/scans/non-existent-scan-id/attack-graph")
     assert response.status_code == 404
     assert "Scan not found" in response.json()["detail"]
+
+
+# ==============================================================================
+# 6. Industrial OT/SCADA, AI Red-Teaming & Ransomware Attack Graph Tests
+# ==============================================================================
+
+
+def test_attack_graph_ot_scada_synthesis():
+    """Validates OT/ICS primitives, IT-to-OT DMZ lateral pivot, and SCADA disruption objective."""
+    report = NetSpecterReport(
+        target="industrial-plant.water-scada.org",
+        scan_type="critical_infrastructure_assessment",
+    )
+    report.hosts = [
+        HostFinding(
+            ip="192.168.10.50",
+            hostname="plc-modbus-01.internal",
+            is_up=True,
+            ports=[
+                PortFinding(
+                    port=502,
+                    status=PortStatus.OPEN,
+                    service=ServiceInfo(name="modbus", product="Schneider Electric Modbus"),
+                )
+            ],
+        )
+    ]
+    report.all_findings = [
+        WebFinding(
+            id="f-modbus-write",
+            title="[OT Modbus] Unauthenticated Modbus Coil Write and Holding Register Access",
+            severity=RiskSeverity.CRITICAL,
+            endpoint="192.168.10.50:502",
+            cvss_score=10.0,
+            category="Industrial Control System",
+        ),
+        WebFinding(
+            id="f-dmz-rce",
+            title="RCE in Industrial Gateway Web Admin Portal",
+            severity=RiskSeverity.CRITICAL,
+            endpoint="https://industrial-plant.water-scada.org/admin",
+            cvss_score=9.8,
+            category="Remote Code Execution",
+        ),
+    ]
+
+    graph = AttackGraph.compile_from_report(report)
+
+    # 1. Verify Nodes
+    assert "obj-scada-plant-disruption" in graph.nodes
+    scada_obj = graph.nodes["obj-scada-plant-disruption"]
+    assert scada_obj.node_type == AttackNodeType.OBJECTIVE
+    assert scada_obj.cvss_score == 10.0
+
+    assert "prim-it-ot-dmz-pivot" in graph.nodes
+    it_ot_prim = graph.nodes["prim-it-ot-dmz-pivot"]
+    assert OffensivePrimitive.OT_SCADA_MANIPULATION in it_ot_prim.primitives_produced
+
+    # 2. Verify Edges & Chaining
+    # RCE -> IT/OT DMZ Pivot -> SCADA Objective
+    rce_node_id = "vuln-f-dmz-rce"
+    assert any(e.source == rce_node_id and e.target == "prim-it-ot-dmz-pivot" for e in graph.edges)
+    assert any(
+        e.source == "prim-it-ot-dmz-pivot" and e.target == "obj-scada-plant-disruption"
+        for e in graph.edges
+    )
+
+    # Direct Modbus -> SCADA Objective
+    modbus_node_id = "vuln-f-modbus-write"
+    assert any(
+        e.source == modbus_node_id and e.target == "obj-scada-plant-disruption" for e in graph.edges
+    )
+
+    # 3. Simulate Path
+    sim = AttackSimulator.run_simulation(graph, target=report.target)
+    assert sim.viable_paths_count >= 2
+    scada_paths = [
+        p for p in sim.simulated_paths if p.path.target_node_id == "obj-scada-plant-disruption"
+    ]
+    assert len(scada_paths) >= 2
+
+
+def test_attack_graph_ai_redteam_and_slopsquatting_synthesis():
+    """Validates LLM prompt injection and hallucinated package (slopsquatting) supply chain attack chaining."""
+    report = NetSpecterReport(
+        target="ai-assistant.fintech.corp",
+        scan_type="ai_safety_red_team",
+    )
+    report.all_findings = [
+        WebFinding(
+            id="f-ai-prompt-injection",
+            title="[LLM01] Adversarial System Prompt Extraction via Jailbreak",
+            severity=RiskSeverity.HIGH,
+            endpoint="https://ai-assistant.fintech.corp/v1/chat/completions",
+            cvss_score=8.5,
+            category="AI Security",
+            owasp_tag="LLM01: Prompt Injection",
+        ),
+        WebFinding(
+            id="f-ai-slop-pkg",
+            title="[AI SUPPLY CHAIN] Package Hallucination: fintech-auth-core-v2 (pypi)",
+            severity=RiskSeverity.HIGH,
+            endpoint="/ai-packages/fintech-auth-core-v2",
+            cvss_score=8.8,
+            category="Supply Chain Vulnerability",
+            owasp_tag="LLM05: Supply Chain Vulnerabilities",
+        ),
+    ]
+
+    graph = AttackGraph.compile_from_report(report)
+
+    # 1. Verify Nodes
+    assert "obj-ai-model-hijack" in graph.nodes
+    assert "prim-ai-hallucinated-package-implant" in graph.nodes
+    assert "obj-root-system-shell" in graph.nodes  # Synthesized because supply chain yields RCE
+
+    ai_obj = graph.nodes["obj-ai-model-hijack"]
+    assert ai_obj.node_type == AttackNodeType.OBJECTIVE
+    assert ai_obj.cvss_score == 9.4
+
+    supply_prim = graph.nodes["prim-ai-hallucinated-package-implant"]
+    assert OffensivePrimitive.AI_SUPPLY_CHAIN_POISONING in supply_prim.primitives_produced
+    assert OffensivePrimitive.REMOTE_CODE_EXECUTION in supply_prim.primitives_produced
+
+    # 2. Verify Edges
+    # Prompt Injection -> AI Model Hijack
+    assert any(
+        e.source == "vuln-f-ai-prompt-injection" and e.target == "obj-ai-model-hijack"
+        for e in graph.edges
+    )
+    # Slopsquatting -> Slopsquatting Implant Primitive -> AI Model Hijack AND Root Shell
+    assert any(
+        e.source == "vuln-f-ai-slop-pkg" and e.target == "prim-ai-hallucinated-package-implant"
+        for e in graph.edges
+    )
+    assert any(
+        e.source == "prim-ai-hallucinated-package-implant" and e.target == "obj-ai-model-hijack"
+        for e in graph.edges
+    )
+    assert any(
+        e.source == "prim-ai-hallucinated-package-implant" and e.target == "obj-root-system-shell"
+        for e in graph.edges
+    )
+
+
+def test_attack_graph_ransomware_cartel_correlation():
+    """Validates ransomware syndicate correlation, fleet encryption objective, and weaponized exploit weights."""
+    from netspecter.intel.models import RansomwareCampaign, ThreatIntelCorrelation
+
+    lockbit = RansomwareCampaign(
+        actor_id="ACTOR-LOCKBIT-3",
+        actor_name="LockBit 3.0",
+        aliases=["Bitwise Spider"],
+        origin_region="Eastern Europe",
+        target_sectors=["Finance", "Healthcare"],
+        primary_ttps=["T1190"],
+        weaponized_cves=["CVE-2024-6387"],
+        ransom_notes_indicators=["README.txt"],
+        extortion_tactics=["Triple Extortion"],
+        summary="Prolific ransomware group.",
+    )
+
+    report = NetSpecterReport(
+        target="enterprise.bank.com",
+        scan_type="ransomware_resilience_test",
+    )
+    report.threat_intel_correlation = ThreatIntelCorrelation(
+        target=report.target,
+        total_associated_threat_actors=1,
+        matched_ransomware_groups=[lockbit],
+        actively_targeted_cves=["CVE-2024-6387"],
+        cisa_kev_active_cves=["CVE-2024-6387"],
+        ransomware_exposure_score=9.5,
+        urgency_recommendation="Critical emergency patching required.",
+    )
+    report.all_findings = [
+        WebFinding(
+            id="f-cve-2024-6387",
+            title="OpenSSH RegreSSHion Remote Code Execution (CVE-2024-6387)",
+            severity=RiskSeverity.CRITICAL,
+            endpoint="10.0.0.1:22",
+            cve_id="CVE-2024-6387",
+            cvss_score=9.8,
+            is_cisa_kev=True,
+        )
+    ]
+
+    graph = AttackGraph.compile_from_report(report)
+
+    # 1. Verify Ransomware Extortion Objective exists
+    assert "obj-ransomware-extortion" in graph.nodes
+    ransom_obj = graph.nodes["obj-ransomware-extortion"]
+    assert ransom_obj.node_type == AttackNodeType.OBJECTIVE
+    assert "LockBit 3.0" in ransom_obj.metadata.get("threat_actors", [])
+
+    # 2. Verify Vulnerability Node is tagged with cartel
+    vuln_node = graph.nodes["vuln-f-cve-2024-6387"]
+    assert "LockBit 3.0" in vuln_node.metadata.get("ransomware_cartels", [])
+
+    # 3. Verify Edge Weight is reduced for weaponized cartel CVE (0.2)
+    entry_edge = next(
+        e for e in graph.edges if e.source == "node-external-internet" and e.target == vuln_node.id
+    )
+    assert entry_edge.weight == 0.2
+
+    # 4. Verify Ransomware direct exploit edge
+    assert any(
+        e.source == vuln_node.id and e.target == "obj-ransomware-extortion" for e in graph.edges
+    )

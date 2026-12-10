@@ -4,7 +4,6 @@ NetSpecter FastAPI Routes: IoT, OT & Industrial Control Systems (ICS/SCADA) Secu
 
 from __future__ import annotations
 
-from typing import Any, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -140,7 +139,9 @@ async def audit_coap(payload: CoapProbeRequest) -> IotSecurityReport:
 async def audit_s7(payload: S7ProbeRequest) -> IotSecurityReport:
     """Audit single Siemens S7 PLC."""
     auditor = S7commAuditor(timeout=3.5)
-    info, findings = await auditor.probe(payload.target, port=payload.port, rack=payload.rack, slot=payload.slot)
+    info, findings = await auditor.probe(
+        payload.target, port=payload.port, rack=payload.rack, slot=payload.slot
+    )
 
     report = IotSecurityReport(
         target=payload.target,

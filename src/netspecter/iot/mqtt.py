@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import ssl
-from typing import Tuple
 
 from netspecter.core.models import RiskSeverity
 from netspecter.iot.models import (
@@ -57,9 +56,7 @@ class MqttAuditor:
         return bytes([0x10, rem_len]) + var_header + payload
 
     @classmethod
-    def build_subscribe_packet(
-        cls, packet_id: int = 1, topics: list[str] | None = None
-    ) -> bytes:
+    def build_subscribe_packet(cls, packet_id: int = 1, topics: list[str] | None = None) -> bytes:
         """
         Build MQTT SUBSCRIBE packet to listen for topics (QoS 0).
         """
@@ -76,7 +73,7 @@ class MqttAuditor:
         return bytes([0x82, rem_len]) + var_header + bytes(payload)
 
     @classmethod
-    def parse_publish_packet(cls, data: bytes) -> Tuple[str | None, str | None]:
+    def parse_publish_packet(cls, data: bytes) -> tuple[str | None, str | None]:
         """Parse incoming MQTT PUBLISH packet (0x30..0x3F) to extract topic and payload."""
         if not data or (data[0] & 0xF0) != 0x30:
             return None, None
@@ -100,7 +97,7 @@ class MqttAuditor:
 
     async def probe(
         self, host: str, port: int = DEFAULT_PORT, use_tls: bool = False
-    ) -> Tuple[MqttBrokerInfo | None, list[IotFinding]]:
+    ) -> tuple[MqttBrokerInfo | None, list[IotFinding]]:
         """Connect to MQTT broker, test anonymous authentication, and probe topics."""
         broker_info: MqttBrokerInfo | None = None
         findings: list[IotFinding] = []
@@ -153,14 +150,16 @@ class MqttAuditor:
                                 broker_info.sample_payloads[topic] = sample
                             if topic.startswith("$SYS/"):
                                 broker_info.sys_topic_accessible = True
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         break
                     except Exception:
                         break
 
                 # Generate Security Findings
                 intercept_count = len(broker_info.intercepted_topics)
-                sample_preview = ", ".join(broker_info.intercepted_topics[:4]) or "none observed yet"
+                sample_preview = (
+                    ", ".join(broker_info.intercepted_topics[:4]) or "none observed yet"
+                )
 
                 findings.append(
                     IotFinding(
@@ -168,7 +167,9 @@ class MqttAuditor:
                         port=port,
                         protocol=IotProtocol.MQTT,
                         device_type=IotDeviceType.IOT_BROKER,
-                        severity=RiskSeverity.CRITICAL if intercept_count > 0 else RiskSeverity.HIGH,
+                        severity=RiskSeverity.CRITICAL
+                        if intercept_count > 0
+                        else RiskSeverity.HIGH,
                         title=f"Anonymous MQTT IoT Broker Permitting Open Read/Write Access ({'TLS' if use_tls else 'Cleartext'})",
                         description=(
                             f"The MQTT broker on {host}:{port} permits unauthenticated anonymous client connections (CONNACK 0x00). "
@@ -218,7 +219,12 @@ class MqttAuditor:
             elif return_code in (4, 5):
                 # Authentication is enforced (Good security posture)
                 broker_info.anonymous_access_allowed = False
-                logger.debug("MQTT broker on %s:%d enforces authentication (return_code=%d).", host, port, return_code)
+                logger.debug(
+                    "MQTT broker on %s:%d enforces authentication (return_code=%d).",
+                    host,
+                    port,
+                    return_code,
+                )
 
         except Exception as exc:
             logger.debug("Error probing MQTT broker on %s:%d: %s", host, port, exc)

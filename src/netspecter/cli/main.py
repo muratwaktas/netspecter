@@ -8,6 +8,7 @@ from __future__ import annotations
 import typer
 
 from netspecter.cli.commands.ad import ad_app
+from netspecter.cli.commands.ai import ai_app
 from netspecter.cli.commands.api import app as api_app
 from netspecter.cli.commands.audit import run_audit_command
 from netspecter.cli.commands.auto import run_auto_command
@@ -19,16 +20,18 @@ from netspecter.cli.commands.crawl import run_crawl_command
 from netspecter.cli.commands.crypto import app as crypto_app
 from netspecter.cli.commands.cve import app as cve_app
 from netspecter.cli.commands.dashboard import app as dashboard_app
+from netspecter.cli.commands.deception import app as deception_app
 from netspecter.cli.commands.discover import run_discover_command
 from netspecter.cli.commands.distributed import app as cluster_app
 from netspecter.cli.commands.dns import run_dns_command
+from netspecter.cli.commands.evasion import app as evasion_app
 from netspecter.cli.commands.exploit import app as exploit_app
-from netspecter.cli.commands.intel import intel_app
-from netspecter.cli.commands.iot import iot_app
-
 from netspecter.cli.commands.full import run_full_pipeline_command
 from netspecter.cli.commands.fuzz import run_fuzz_command
+from netspecter.cli.commands.intel import intel_app
 from netspecter.cli.commands.intruder import app as intruder_app
+from netspecter.cli.commands.iot import iot_app
+from netspecter.cli.commands.k8s import k8s_app
 from netspecter.cli.commands.network_audit import network_audit_app
 from netspecter.cli.commands.oob import oob_app
 from netspecter.cli.commands.payload import app as payload_app
@@ -38,9 +41,13 @@ from netspecter.cli.commands.report import app as report_app
 from netspecter.cli.commands.scan import run_scan_command
 from netspecter.cli.commands.secret import app as secret_app
 from netspecter.cli.commands.simulate import run_simulate_command
+from netspecter.cli.commands.soar import app as soar_app
+from netspecter.cli.commands.supplychain import supplychain_app
 from netspecter.cli.commands.surface import app as surface_app
 from netspecter.cli.commands.template import app as template_app
+from netspecter.cli.commands.traffic import traffic_app
 from netspecter.cli.commands.waf import run_waf_command
+from netspecter.cli.commands.zerotrust import app as zta_app
 from netspecter.cli.ui import console, print_banner
 
 app = typer.Typer(
@@ -264,6 +271,116 @@ app.add_typer(
     name="ot",
     help="IoT, OT & Industrial Control Systems (ICS/SCADA, Modbus, MQTT, BACnet, CoAP, S7comm) Security Suite (alias).",
 )
+app.add_typer(
+    ai_app,
+    name="ai",
+    help="AI & Large Language Model (LLM) Security Suite: Red-Teaming, Prompt Injection & Slopsquatting.",
+)
+app.add_typer(
+    ai_app,
+    name="llm",
+    help="AI & Large Language Model (LLM) Security Suite (alias).",
+)
+app.add_typer(
+    ai_app,
+    name="redteam",
+    help="AI & Large Language Model (LLM) Security Suite (alias).",
+)
+app.add_typer(
+    supplychain_app,
+    name="supplychain",
+    help="Software Supply Chain & CI/CD Security: PwnRequest, OIDC Cloud Overreach, and Dependency Confusion.",
+)
+app.add_typer(
+    supplychain_app,
+    name="cicd",
+    help="Software Supply Chain & CI/CD Security (alias).",
+)
+app.add_typer(
+    k8s_app,
+    name="k8s",
+    help="Kubernetes Security Posture Management (KSPM), RBAC Attack Graph & Breakout Defense.",
+)
+app.add_typer(
+    k8s_app,
+    name="kube",
+    help="Kubernetes Security Posture Management (KSPM) (alias).",
+)
+app.add_typer(
+    k8s_app,
+    name="kubernetes",
+    help="Kubernetes Security Posture Management (KSPM) (alias).",
+)
+app.add_typer(
+    evasion_app,
+    name="evasion",
+    help="EDR/AV Defense Evasion, Direct Syscalls, Unhooking, AMSI/ETW Blinding, and LOLBAS Suite.",
+)
+app.add_typer(
+    evasion_app,
+    name="edr",
+    help="EDR/AV Defense Evasion Suite (alias).",
+)
+app.add_typer(
+    evasion_app,
+    name="stealth",
+    help="EDR/AV Defense Evasion Suite (alias).",
+)
+app.add_typer(
+    soar_app,
+    name="soar",
+    help="Enterprise SIEM/SOAR & Purple Team automated incident containment suite.",
+)
+app.add_typer(
+    soar_app,
+    name="purple",
+    help="Enterprise SIEM/SOAR & Purple Team automated incident containment suite (alias).",
+)
+app.add_typer(
+    soar_app,
+    name="ir",
+    help="Enterprise SIEM/SOAR & Purple Team automated incident containment suite (alias).",
+)
+app.add_typer(
+    zta_app,
+    name="zta",
+    help="NIST SP 800-207 Zero Trust Architecture (ZTA) & Microsegmentation Suite.",
+)
+app.add_typer(
+    zta_app,
+    name="zerotrust",
+    help="NIST SP 800-207 Zero Trust Architecture (ZTA) & Microsegmentation Suite (alias).",
+)
+app.add_typer(
+    zta_app,
+    name="ztna",
+    help="NIST SP 800-207 Zero Trust Architecture (ZTA) & Microsegmentation Suite (alias).",
+)
+app.add_typer(
+    deception_app,
+    name="deception",
+    help="Active Cyber Deception Grid & Distributed Canary Defense Suite.",
+)
+app.add_typer(
+    deception_app,
+    name="canary",
+    help="Active Cyber Deception Grid & Distributed Canary Defense Suite (alias).",
+)
+app.add_typer(
+    deception_app,
+    name="honeypot",
+    help="Active Cyber Deception Grid & Distributed Canary Defense Suite (alias).",
+)
+app.add_typer(
+    traffic_app,
+    name="traffic",
+    help="Layer 7 Web & API Traffic Testing Suite (TTFB, Concurrency, Rate-Limit, HTTP/2).",
+)
+app.add_typer(
+    traffic_app,
+    name="benchmark",
+    help="Layer 7 Web & API Traffic Testing Suite (alias).",
+)
 
 app.command(
     name="remediate",
@@ -285,6 +402,34 @@ app.command(
     name="simulate",
     help="Adversary multi-hop attack simulation, choke point discovery, What-If patch impact, and turnkey remediations.",
 )(run_simulate_command)
+
+
+def set_lang_command(
+    language: str = typer.Argument("tr", help="Language code: 'tr' (Türkçe) or 'en' (English)"),
+) -> None:
+    """Set the default language for terminal UI, banners, tables, and reports."""
+    from netspecter.core.i18n import set_language
+
+    norm = "tr" if language.lower() in ("tr", "turkish", "turkce", "türkçe") else "en"
+    set_language(norm, persist=True)
+    if norm == "tr":
+        console.print(
+            "[bold green]✔ NetSpecter varsayılan dili Türkçe olarak ayarlandı.[/bold green]"
+        )
+        console.print(
+            "[dim]Bundan sonraki tüm taramalar, tablolar ve raporlar Türkçe görüntülenecektir.[/dim]"
+        )
+    else:
+        console.print("[bold green]✔ NetSpecter default language set to English.[/bold green]")
+        console.print(
+            "[dim]All subsequent scans, tables, and reports will be displayed in English.[/dim]"
+        )
+
+
+app.command(name="lang", help="Set default display language ('tr' or 'en').")(set_lang_command)
+app.command(name="dil", help="Varsayılan görüntüleme dilini ayarla ('tr' veya 'en').")(
+    set_lang_command
+)
 
 
 if __name__ == "__main__":

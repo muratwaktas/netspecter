@@ -26,6 +26,10 @@ class AssetType(StrEnum):
     WEB_APPLICATION = "web_application"
     CLOUD_BUCKET = "cloud_bucket"
     VULNERABILITY = "vulnerability"
+    OT_SCADA = "ot_scada"
+    AI_MODEL = "ai_model"
+    THREAT_ACTOR = "threat_actor"
+    LOOKALIKE_DOMAIN = "lookalike_domain"
 
 
 class TakeoverStatus(StrEnum):

@@ -52,6 +52,7 @@ async def audit_cmdi(
     for param_name, orig_val in target_params.items():
         token = uuid.uuid4().hex[:8]
         canary = f"nscm_{token}"
+        preexisting_1160 = False
 
         # 1. Echo Canary Probes across diverse command separators
         probes = [
@@ -62,10 +63,10 @@ async def audit_cmdi(
             f"`echo {canary}`",
             f"$(echo {canary})",
             f";echo${{IFS}}{canary}",
-            f"%0aecho {canary}",
+            f"\necho {canary}",
         ]
 
-        for probe in probes:
+        for idx, probe in enumerate(probes):
             test_params = dict(target_params)
             test_params[param_name] = f"{orig_val}{probe}"
             probe_url = urlunparse(parsed._replace(query=urlencode(test_params)))
@@ -73,9 +74,16 @@ async def audit_cmdi(
             try:
                 resp = await client.get(probe_url, timeout=4.0)
                 body = resp.text
+                if idx == 0 and "1160" in body:
+                    preexisting_1160 = True
 
-                # Check if canary executed and was outputted cleanly
-                if canary in body and f"echo {canary}" not in body:
+                # Check if canary executed and was outputted without preceding 'echo' reflection
+                reflected_echo = re.search(
+                    rf"echo(?:\s+|\$\{{IFS\}}|\+|%20|%09|%24%7BIFS%7D)+{re.escape(canary)}",
+                    body,
+                    re.IGNORECASE,
+                )
+                if canary in body and not reflected_echo:
                     findings.append(
                         WebFinding(
                             category="Command Injection",
@@ -132,7 +140,14 @@ async def audit_cmdi(
         url_arith = urlunparse(parsed._replace(query=urlencode(test_params)))
         try:
             resp_arith = await client.get(url_arith, timeout=4.0)
-            if "1160" in resp_arith.text and "$((731+429))" not in resp_arith.text:
+            arith_text = resp_arith.text
+            if (
+                not preexisting_1160
+                and "1160" in arith_text
+                and "$((731+429))" not in arith_text
+                and "731+429" not in arith_text
+                and "731%2b429" not in arith_text.lower()
+            ):
                 findings.append(
                     WebFinding(
                         category="Command Injection",

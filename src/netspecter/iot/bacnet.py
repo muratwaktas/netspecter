@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import socket
 import struct
-from typing import Tuple
 
 from netspecter.core.models import RiskSeverity
 from netspecter.iot.models import (
@@ -79,7 +77,7 @@ class BacnetAuditor:
                 return info
 
             # Skip NPDU: Check control byte
-            npdu_ver = data[offset]
+            _npdu_ver = data[offset]
             npdu_ctrl = data[offset + 1]
             offset += 2
 
@@ -94,13 +92,13 @@ class BacnetAuditor:
                 return info
 
             # APDU: Unconfirmed Request (0x10), Service Choice: 0x00 (I-Am)
-            apdu_type = data[offset]
+            _apdu_type = data[offset]
             service_choice = data[offset + 1] if offset + 1 < len(data) else None
             offset += 2
 
             if service_choice == 0x00 and offset < len(data):
                 # Tag 0: ObjectIdentifier (Device, Instance Number)
-                tag0 = data[offset]
+                _tag0 = data[offset]
                 offset += 1
                 if offset + 4 <= len(data):
                     obj_id = struct.unpack(">I", data[offset : offset + 4])[0]
@@ -119,7 +117,7 @@ class BacnetAuditor:
 
                 # Tag 3: Vendor Identifier (Unsigned Int)
                 if offset + 1 < len(data):
-                    tag3 = data[offset]
+                    _tag3 = data[offset]
                     offset += 1
                     # Extract vendor id bytes
                     if offset + 2 <= len(data):
@@ -133,7 +131,7 @@ class BacnetAuditor:
 
     async def probe(
         self, host: str, port: int = DEFAULT_PORT
-    ) -> Tuple[BacnetDeviceInfo | None, list[IotFinding]]:
+    ) -> tuple[BacnetDeviceInfo | None, list[IotFinding]]:
         """Probe BACnet/IP controller with Who-Is unicast packet over UDP."""
         findings: list[IotFinding] = []
         packet = self.build_whois_packet()
@@ -145,9 +143,10 @@ class BacnetAuditor:
                 self.received_data: bytes | None = None
                 self.transport: asyncio.DatagramTransport | None = None
 
-            def connection_made(self, transport: asyncio.DatagramTransport) -> None:
-                self.transport = transport
-                transport.sendto(packet)
+            def connection_made(self, transport: asyncio.BaseTransport) -> None:
+                if isinstance(transport, asyncio.DatagramTransport):
+                    self.transport = transport
+                    transport.sendto(packet)
 
             def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
                 self.received_data = data

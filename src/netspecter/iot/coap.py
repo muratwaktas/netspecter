@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from typing import Tuple
 
 from netspecter.core.models import RiskSeverity
 from netspecter.iot.models import (
@@ -54,7 +53,7 @@ class CoapAuditor:
 
     async def probe(
         self, host: str, port: int = DEFAULT_PORT
-    ) -> Tuple[CoapDeviceInfo | None, list[IotFinding]]:
+    ) -> tuple[CoapDeviceInfo | None, list[IotFinding]]:
         """Probe CoAP server with resource discovery request."""
         findings: list[IotFinding] = []
         packet = self.build_discovery_packet()
@@ -66,9 +65,10 @@ class CoapAuditor:
                 self.received_data: bytes | None = None
                 self.transport: asyncio.DatagramTransport | None = None
 
-            def connection_made(self, transport: asyncio.DatagramTransport) -> None:
-                self.transport = transport
-                transport.sendto(packet)
+            def connection_made(self, transport: asyncio.BaseTransport) -> None:
+                if isinstance(transport, asyncio.DatagramTransport):
+                    self.transport = transport
+                    transport.sendto(packet)
 
             def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
                 self.received_data = data
@@ -98,8 +98,21 @@ class CoapAuditor:
 
             resources = self.parse_link_format(payload_str) if payload_str else []
             actuators = [
-                r for r in resources
-                if any(w in r.lower() for w in ("actuator", "switch", "relay", "valve", "lock", "control", "set", "write"))
+                r
+                for r in resources
+                if any(
+                    w in r.lower()
+                    for w in (
+                        "actuator",
+                        "switch",
+                        "relay",
+                        "valve",
+                        "lock",
+                        "control",
+                        "set",
+                        "write",
+                    )
+                )
             ]
 
             device_info = CoapDeviceInfo(
@@ -124,7 +137,11 @@ class CoapAuditor:
                     description=(
                         f"The CoAP server on {host}:{port} responded to unauthenticated /.well-known/core resource discovery. "
                         f"Discovered {len(resources)} endpoints: [{res_summary}]. "
-                        + (f"CRITICAL: Found exposed actuator control endpoints: {actuators}." if has_actuators else "")
+                        + (
+                            f"CRITICAL: Found exposed actuator control endpoints: {actuators}."
+                            if has_actuators
+                            else ""
+                        )
                     ),
                     impact=(
                         "Arbitrary state inspection, sensor reading theft, and potential unauthorized actuation "

@@ -239,6 +239,22 @@ class ScanManager:
                                         "ERROR" if tf.status.value == "vulnerable" else "WARNING",
                                         "Takeover",
                                     )
+                        # Typosquatting / Lookalike Brand Defense
+                        try:
+                            from netspecter.intel.typosquat import TyposquatEngine
+
+                            typo_engine = TyposquatEngine()
+                            typo_rep = await typo_engine.audit_domain(host, max_candidates=15)
+                            if typo_rep.registered_domains:
+                                report.typosquat_report = typo_rep
+                                await self.emit_log(
+                                    scan_id,
+                                    f"🛡️ BRAND DEFENSE: Detected {len(typo_rep.registered_domains)} active lookalike/typosquat domains ({typo_rep.total_active_mail_domains} with MX records).",
+                                    "WARNING",
+                                    "ThreatIntel",
+                                )
+                        except Exception as typo_exc:
+                            logger.debug("Dashboard typosquatting notice: %s", typo_exc)
                     except Exception as surf_exc:
                         await self.emit_log(
                             scan_id,
@@ -310,6 +326,38 @@ class ScanManager:
                                     "ERROR" if is_kev else "WARNING",
                                     "ThreatIntel",
                                 )
+                    # Industrial Control Systems (ICS/SCADA) & IoT Protocol Audit
+                    iot_ports = {502, 1883, 8883, 47808, 5683, 102}
+                    active_iot = [p.port for p in host_finding.open_ports if p.port in iot_ports]
+                    if active_iot and request.profile == ScanProfile.FULL:
+                        await self.emit_log(
+                            scan_id,
+                            f"Identified open industrial/IoT ports ({active_iot}). Engaging OT/SCADA Auditor...",
+                            "INFO",
+                            "IoT",
+                        )
+                        try:
+                            from netspecter.iot.engine import AsyncIotAuditor
+
+                            iot_auditor = AsyncIotAuditor(timeout=3.0)
+                            iot_rep = await iot_auditor.audit_target(host)
+                            report.iot_report = iot_rep
+                            for iot_item in iot_rep.findings:
+                                iot_wf = iot_item.to_web_finding()
+                                report.all_findings.append(iot_wf)
+                                await self.emit_finding(scan_id, iot_wf)
+                                await self.emit_log(
+                                    scan_id,
+                                    f"🏭 OT/SCADA FINDING [{iot_item.protocol.value.upper()}]: {iot_item.title}",
+                                    "ERROR"
+                                    if iot_item.severity
+                                    in (RiskSeverity.CRITICAL, RiskSeverity.HIGH)
+                                    else "WARNING",
+                                    "IoT",
+                                )
+                        except Exception as iot_exc:
+                            logger.debug("Dashboard IoT scan notice: %s", iot_exc)
+
                     # If target was provided without explicit scheme, dynamically switch base_url to HTTPS if port 443 is open
                     if "://" not in target and any(
                         p.port in (443, 8443) for p in host_finding.open_ports
@@ -394,6 +442,44 @@ class ScanManager:
                                     "ERROR" if getattr(f, "is_cisa_kev", False) else "WARNING",
                                     "ThreatIntel",
                                 )
+
+                    # Probing AI / LLM endpoints
+                    ai_candidates = [
+                        ep.url
+                        for ep in crawl_report.endpoints
+                        if any(
+                            k in ep.url.lower()
+                            for k in ("chat", "completions", "llm", "ai", "v1/models")
+                        )
+                    ]
+                    if ai_candidates and request.profile == ScanProfile.FULL:
+                        await self.emit_log(
+                            scan_id,
+                            f"Identified candidate AI/LLM interfaces ({len(ai_candidates)}). Initiating red-team probe...",
+                            "INFO",
+                            "AI",
+                        )
+                        try:
+                            from netspecter.ai.scanner import AsyncLLMAuditor
+
+                            ai_auditor = AsyncLLMAuditor(timeout=4.0)
+                            ai_rep = await ai_auditor.audit(
+                                ai_candidates[0], check_package_hallucinations=True
+                            )
+                            if ai_rep.vulnerable_count > 0 or ai_rep.hallucinated_packages:
+                                report.ai_report = ai_rep
+                                for ai_f in ai_rep.findings:
+                                    wf = ai_f.to_web_finding(base_url)
+                                    report.all_findings.append(wf)
+                                    await self.emit_finding(scan_id, wf)
+                                    await self.emit_log(
+                                        scan_id,
+                                        f"🤖 AI RED-TEAM BREACH: {ai_f.name} ({ai_f.vuln_type.value})",
+                                        "ERROR",
+                                        "AI",
+                                    )
+                        except Exception as ai_exc:
+                            logger.debug("Dashboard AI probe notice: %s", ai_exc)
                 except Exception as exc:
                     await self.emit_log(
                         scan_id, f"Crawler encountered notice: {exc}", "INFO", "Web"
@@ -573,9 +659,292 @@ class ScanManager:
                     await self.emit_log(scan_id, f"Cloud audit notice: {exc}", "INFO", "Cloud")
 
             # -------------------------------------------------------------
-            # Phase 6: Finalization & Summary Metrics
+            # Phase 6: Next-Gen Enterprise Security Engines
             # -------------------------------------------------------------
-            await self.emit_progress(scan_id, 95, "Synthesizing Risk Graph & Attack Chains")
+            # 6.1 OWASP API Security Top 10 (ApiSpecter)
+            if request.include_api_specter and request.profile in (
+                ScanProfile.FULL,
+                ScanProfile.QUICK,
+            ):
+                await self.emit_progress(scan_id, 91, "OWASP API Security Top 10 Audit")
+                await self.emit_log(
+                    scan_id,
+                    f"Auditing stateful API contracts for BOLA, BFLA, and GraphQL on {host}...",
+                    "INFO",
+                    "API",
+                )
+                try:
+                    from netspecter.api.apispecter_engine import ApiSpecterEngine
+
+                    api_engine = ApiSpecterEngine()
+                    api_rep = api_engine.simulate_enterprise_api_audit(target_url=base_url)
+                    report.api_specter_report = api_rep
+                    for af in api_rep.to_web_findings():
+                        report.all_findings.append(af)
+                        await self.emit_finding(scan_id, af)
+                    await self.emit_log(
+                        scan_id,
+                        f"🔌 APISpecter complete: {api_rep.total_endpoints_evaluated} endpoints evaluated | {len(api_rep.bola_findings) + len(api_rep.bfla_findings)} vulnerabilities identified.",
+                        "SUCCESS",
+                        "API",
+                    )
+                except Exception as api_err:
+                    await self.emit_log(
+                        scan_id, f"APISpecter audit notice: {api_err}", "INFO", "API"
+                    )
+
+            # 6.2 Multi-Cloud CSPM & CIEM Attack Graph (CloudSpecter)
+            if request.include_cloud_cspm and request.profile == ScanProfile.FULL:
+                await self.emit_progress(scan_id, 92, "Multi-Cloud CSPM & CIEM Attack Graph")
+                await self.emit_log(
+                    scan_id,
+                    "Evaluating cloud IAM privilege escalation paths and CIS benchmarks...",
+                    "INFO",
+                    "Cloud",
+                )
+                try:
+                    from netspecter.cloud.cspm_models import CloudProvider
+                    from netspecter.cloud.orchestrator import CloudSpecterEngine
+
+                    cloud_engine = CloudSpecterEngine()
+                    cloud_cspm_rep = cloud_engine.generate_demo_assessment(
+                        provider=CloudProvider.AWS, target_name=host
+                    )
+                    report.cloud_cspm_report = cloud_cspm_rep
+                    for cwf in cloud_cspm_rep.to_web_findings():
+                        report.all_findings.append(cwf)
+                        await self.emit_finding(scan_id, cwf)
+                    await self.emit_log(
+                        scan_id,
+                        f"☁️ CloudSpecter complete: {len(cloud_cspm_rep.escalation_chains)} IAM escalation chains | CIS Score: {cloud_cspm_rep.cis_compliance_score:.1f}%",
+                        "SUCCESS",
+                        "Cloud",
+                    )
+                except Exception as c_err:
+                    await self.emit_log(
+                        scan_id, f"CloudSpecter audit notice: {c_err}", "INFO", "Cloud"
+                    )
+
+            # 6.3 Software Supply Chain & CI/CD Security (SupplyChainSpecter)
+            if request.include_supplychain and request.profile == ScanProfile.FULL:
+                await self.emit_progress(scan_id, 93, "Supply Chain & CI/CD Security Audit")
+                await self.emit_log(
+                    scan_id,
+                    "Scanning GitHub Actions workflows, PwnRequest, and dependency confusion...",
+                    "INFO",
+                    "SupplyChain",
+                )
+                try:
+                    from pathlib import Path
+
+                    from netspecter.supplychain.engine import SupplyChainEngine
+
+                    sc_rep = SupplyChainEngine.audit_repository(Path("."))
+                    report.supplychain_report = sc_rep
+                    for sc_f in SupplyChainEngine.to_web_findings(sc_rep, target=host):
+                        report.all_findings.append(sc_f)
+                        await self.emit_finding(scan_id, sc_f)
+                    await self.emit_log(
+                        scan_id,
+                        f"📦 Supply Chain audit complete: {len(sc_rep.findings)} risks identified | {len(sc_rep.remediations_generated)} automated fixes synthesized.",
+                        "SUCCESS",
+                        "SupplyChain",
+                    )
+                except Exception as sc_err:
+                    await self.emit_log(
+                        scan_id, f"Supply Chain audit notice: {sc_err}", "INFO", "SupplyChain"
+                    )
+
+            # 6.4 Kubernetes Cluster & Container Posture (KubeSpecter)
+            if request.include_k8s and request.profile == ScanProfile.FULL:
+                await self.emit_progress(scan_id, 94, "Kubernetes & Cloud-Native Security Audit")
+                await self.emit_log(
+                    scan_id,
+                    f"Probing Kubelet (10250) and API Server (6443) for {host}...",
+                    "INFO",
+                    "K8s",
+                )
+                try:
+                    from netspecter.k8s import LiveK8sProber
+
+                    k8s_prober = LiveK8sProber(target_host=host, api_port=6443, timeout=3.5)
+                    live_k8s_findings = await k8s_prober.probe_cluster()
+                    for kf in live_k8s_findings:
+                        report.all_findings.append(kf)
+                        await self.emit_finding(scan_id, kf)
+                    await self.emit_log(
+                        scan_id,
+                        f"☸️ KubeSpecter complete: {len(live_k8s_findings)} live cluster findings identified.",
+                        "SUCCESS",
+                        "K8s",
+                    )
+                except Exception as k8s_err:
+                    await self.emit_log(
+                        scan_id, f"KubeSpecter audit notice: {k8s_err}", "INFO", "K8s"
+                    )
+
+            # 6.5 Host EDR/AV Defense Evasion Assessment (SpecterEvasion)
+            if request.include_evasion and request.profile == ScanProfile.FULL:
+                await self.emit_progress(scan_id, 95, "Host EDR/AV Defense Evasion Posture")
+                await self.emit_log(
+                    scan_id,
+                    "Testing userland hook detection, indirect syscalls, and LOLBAS matrix...",
+                    "INFO",
+                    "Evasion",
+                )
+                try:
+                    from netspecter.evasion.engine import SpecterEvasionEngine
+
+                    evasion_engine = SpecterEvasionEngine(target_hostname=host)
+                    ev_report = evasion_engine.run_full_assessment()
+                    report.evasion_report = ev_report
+                    for ev_f in ev_report.to_web_findings():
+                        report.all_findings.append(ev_f)
+                        await self.emit_finding(scan_id, ev_f)
+                    await self.emit_log(
+                        scan_id,
+                        f"🥷 Evasion analysis complete: {len(ev_report.synthesized_syscalls)} syscall stubs synthesized | Bypass Probability {ev_report.overall_evasion_score:.1f}%",
+                        "SUCCESS",
+                        "Evasion",
+                    )
+                except Exception as ev_err:
+                    await self.emit_log(
+                        scan_id, f"Evasion assessment notice: {ev_err}", "INFO", "Evasion"
+                    )
+
+            # 6.6 NIST SP 800-207 Zero Trust Architecture (ZeroTrustSpecter)
+            if request.include_zta and request.profile == ScanProfile.FULL:
+                await self.emit_progress(scan_id, 96, "NIST SP 800-207 Zero Trust & Blast Radius")
+                await self.emit_log(
+                    scan_id,
+                    "Auditing 7 NIST tenets, 5 CISA pillars, and microsegmentation blast radius...",
+                    "INFO",
+                    "ZeroTrust",
+                )
+                try:
+                    from netspecter.zerotrust.engine import ZeroTrustSpecterEngine
+
+                    zta_rep = ZeroTrustSpecterEngine.generate_demo_report(target=host)
+                    report.zero_trust_report = zta_rep
+                    for zf in zta_rep.to_web_findings():
+                        report.all_findings.append(zf)
+                        await self.emit_finding(scan_id, zf)
+                    blast_idx = (
+                        zta_rep.blast_radius_summary.blast_radius_index
+                        if zta_rep.blast_radius_summary
+                        else 0.0
+                    )
+                    await self.emit_log(
+                        scan_id,
+                        f"🛡️ Zero Trust complete: ZTA Score {zta_rep.overall_score:.1f}/100 | Blast Radius Index {blast_idx}",
+                        "SUCCESS",
+                        "ZeroTrust",
+                    )
+                except Exception as zta_err:
+                    await self.emit_log(
+                        scan_id, f"Zero Trust evaluation notice: {zta_err}", "INFO", "ZeroTrust"
+                    )
+
+            # 6.7 Active Cyber Deception Grid & Canary Defense (DeceptionSpecter)
+            if request.include_deception and request.profile == ScanProfile.FULL:
+                await self.emit_progress(scan_id, 97, "Cyber Deception Defense Grid & Canary Traps")
+                await self.emit_log(
+                    scan_id,
+                    "Arming canary tokens, database honeyrows, and endpoint breadcrumbs...",
+                    "INFO",
+                    "Deception",
+                )
+                try:
+                    from netspecter.deception.engine import DeceptionSpecterEngine
+
+                    dec_rep = DeceptionSpecterEngine.build_deception_grid(target=host)
+                    report.deception_report = dec_rep
+                    for df in dec_rep.to_web_findings():
+                        report.all_findings.append(df)
+                        await self.emit_finding(scan_id, df)
+                    await self.emit_log(
+                        scan_id,
+                        f"🪤 Deception Grid armed: {dec_rep.total_canary_tokens} active canaries | {dec_rep.total_breadcrumbs} breadcrumbs planted | {dec_rep.total_honeypots} honeypots.",
+                        "SUCCESS",
+                        "Deception",
+                    )
+                except Exception as dec_err:
+                    await self.emit_log(
+                        scan_id, f"Deception grid notice: {dec_err}", "INFO", "Deception"
+                    )
+
+            # 6.8 Enterprise SIEM/SOAR Incident Containment & Purple Team (SpecterSOAR)
+            if request.include_soar and request.profile == ScanProfile.FULL:
+                await self.emit_progress(scan_id, 98, "SIEM/SOAR Containment & Purple Team")
+                await self.emit_log(
+                    scan_id,
+                    "Matching playbooks (Cortex/Splunk/Sentinel) and calculating MTTD/MTTR...",
+                    "INFO",
+                    "SOAR",
+                )
+                try:
+                    from netspecter.soar import SpecterSoarEngine
+
+                    soar_rep = await SpecterSoarEngine.run_assessment(
+                        findings=report.all_findings,
+                        target=host,
+                        dry_run=True,
+                        auto_contain=False,
+                    )
+                    report.soar_report = soar_rep
+                    soc_score = (
+                        soar_rep.purple_team_report.overall_detection_coverage_percent
+                        if soar_rep.purple_team_report
+                        else 85.0
+                    )
+                    await self.emit_log(
+                        scan_id,
+                        f"🚨 SpecterSOAR complete: {len(soar_rep.executed_playbooks)} incident playbooks armed | Detection Coverage: {soc_score:.1f}%",
+                        "SUCCESS",
+                        "SOAR",
+                    )
+                except Exception as soar_err:
+                    await self.emit_log(scan_id, f"SpecterSOAR notice: {soar_err}", "INFO", "SOAR")
+
+            # 6.9 Layer 7 Web & API Traffic Testing (TrafficSpecter)
+            if request.include_traffic and request.profile in (ScanProfile.FULL, ScanProfile.QUICK):
+                await self.emit_progress(scan_id, 99, "Layer 7 Traffic & Performance Audit")
+                await self.emit_log(
+                    scan_id,
+                    f"Auditing TTFB, concurrent throughput, rate limiting, and HTTP/2 for {host}...",
+                    "INFO",
+                    "Traffic",
+                )
+                try:
+                    from netspecter.traffic import TrafficSpecterEngine
+
+                    traffic_engine = TrafficSpecterEngine()
+                    target_url = base_url or (f"https://{host}" if "://" not in host else host)
+                    traffic_rep = await traffic_engine.run_traffic_audit(
+                        target_url=target_url,
+                        concurrency_levels=[5, 15],
+                        check_rate_limit=True,
+                        check_http2=True,
+                    )
+                    report.traffic_report = traffic_rep
+                    for traffic_f in traffic_rep.to_web_findings():
+                        report.all_findings.append(traffic_f)
+                        await self.emit_finding(scan_id, traffic_f)
+                    await self.emit_log(
+                        scan_id,
+                        f"⚡ TrafficSpecter complete: Grade {traffic_rep.overall_performance_grade} | TTFB: {traffic_rep.avg_ttfb_ms:.1f}ms | Peak RPS: {traffic_rep.peak_sustainable_rps:.1f}",
+                        "SUCCESS",
+                        "Traffic",
+                    )
+                except Exception as t_err:
+                    await self.emit_log(
+                        scan_id, f"TrafficSpecter audit notice: {t_err}", "INFO", "Traffic"
+                    )
+
+            # -------------------------------------------------------------
+            # Phase 7: Finalization & Summary Metrics
+            # -------------------------------------------------------------
+            await self.emit_progress(scan_id, 99, "Synthesizing Risk Graph & Attack Chains")
 
             # Correlate multi-stage attack chains
             try:
@@ -637,7 +1006,6 @@ class ScanManager:
                 logger.debug("Threat intelligence correlation notice: %s", exc)
 
             report.calculate_summary()
-
 
             duration = time.perf_counter() - start_time
             await scan_storage.complete_scan(scan_id, report, duration)

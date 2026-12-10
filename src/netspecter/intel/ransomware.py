@@ -5,9 +5,7 @@ Maps identified target vulnerabilities directly to active cybercrime syndicates 
 
 from __future__ import annotations
 
-from typing import Any
 from netspecter.intel.models import RansomwareCampaign, ThreatIntelCorrelation
-
 
 # Curated Intelligence Database of Global Ransomware Cartels
 RANSOMWARE_CAMPAIGNS: list[RansomwareCampaign] = [
@@ -43,7 +41,13 @@ RANSOMWARE_CAMPAIGNS: list[RansomwareCampaign] = [
         actor_name="Akira Ransomware",
         aliases=["Punk Spider"],
         origin_region="Transnational",
-        target_sectors=["Education", "Finance", "Legal", "Manufacturing", "Critical Infrastructure"],
+        target_sectors=[
+            "Education",
+            "Finance",
+            "Legal",
+            "Manufacturing",
+            "Critical Infrastructure",
+        ],
         primary_ttps=[
             "T1133: External Remote Services",
             "T1078: Valid Accounts (Compromised VPN credentials)",
@@ -52,12 +56,14 @@ RANSOMWARE_CAMPAIGNS: list[RansomwareCampaign] = [
         ],
         weaponized_cves=[
             "CVE-2023-20269",  # Cisco ASA/FTD Zero-Day
-            "CVE-2020-5753",   # SonicWall SonicOS
+            "CVE-2020-5753",  # SonicWall SonicOS
             "CVE-2023-27532",  # Veeam Backup
-            "CVE-2024-4577",   # PHP CGI Argument Injection
+            "CVE-2024-4577",  # PHP CGI Argument Injection
         ],
         ransom_notes_indicators=["akira_readme.txt", "akira.onion"],
-        extortion_tactics=["Double Extortion (Exfiltration before encryption with custom C++ / Rust locker)"],
+        extortion_tactics=[
+            "Double Extortion (Exfiltration before encryption with custom C++ / Rust locker)"
+        ],
         summary=(
             "Aggressive ransomware syndicate specializing in attacking edge firewalls, VPN concentrators, "
             "and hypervisor (ESXi) infrastructures."
@@ -77,7 +83,7 @@ RANSOMWARE_CAMPAIGNS: list[RansomwareCampaign] = [
         weaponized_cves=[
             "CVE-2023-34362",  # MOVEit Transfer SQLi / RCE
             "CVE-2021-27101",  # Accellion FTA
-            "CVE-2023-0669",   # Fortra GoAnywhere MFT
+            "CVE-2023-0669",  # Fortra GoAnywhere MFT
             "CVE-2020-14882",  # Oracle WebLogic Auth Bypass
         ],
         ransom_notes_indicators=["ClopReadMe.txt", "santaclaus.onion"],
@@ -106,7 +112,9 @@ RANSOMWARE_CAMPAIGNS: list[RansomwareCampaign] = [
             "CVE-2021-41773",  # Apache HTTP Server Path Traversal
         ],
         ransom_notes_indicators=["RECOVER-YOUR-FILES.txt", "alphv.onion"],
-        extortion_tactics=["Searchable public data leak repository indexing stolen employee & customer PII"],
+        extortion_tactics=[
+            "Searchable public data leak repository indexing stolen employee & customer PII"
+        ],
         summary=(
             "Sophisticated Rust-based ransomware group with extensive affiliates, targeting enterprise domain controllers "
             "and mission-critical healthcare backbones."
@@ -127,11 +135,13 @@ RANSOMWARE_CAMPAIGNS: list[RansomwareCampaign] = [
         weaponized_cves=[
             "CVE-2024-3400",  # Palo Alto Networks PAN-OS Command Injection
             "CVE-2024-1709",  # ConnectWise ScreenConnect Auth Bypass
-            "CVE-2024-23897", # Jenkins CLI Arbitrary File Read
+            "CVE-2024-23897",  # Jenkins CLI Arbitrary File Read
             "CVE-2023-4966",  # Citrix Bleed
         ],
         ransom_notes_indicators=["HowToDecrypt.txt", "ransomhub.onion"],
-        extortion_tactics=["High-pressure auctioning of stolen corporate source code and credentials"],
+        extortion_tactics=[
+            "High-pressure auctioning of stolen corporate source code and credentials"
+        ],
         summary=(
             "Emergent high-velocity ransomware collective absorbing former BlackCat and LockBit affiliates, "
             "prioritizing zero-day perimeter gateway exploits."
@@ -173,8 +183,8 @@ class RansomwareThreatEngine:
                 matched_actors.append(campaign)
                 actively_targeted_cves.update(overlap)
 
-        active_cves_list = sorted(list(actively_targeted_cves))
-        active_kev_list = sorted(list(cve_set.intersection(kev_set)))
+        active_cves_list = sorted(actively_targeted_cves)
+        active_kev_list = sorted(cve_set.intersection(kev_set))
 
         # Exposure Scoring Logic (0.0 to 10.0 scale)
         score = 0.0
@@ -198,7 +208,7 @@ class RansomwareThreatEngine:
             )
         elif score >= 5.0:
             recommendation = (
-                f"HIGH EXPOSURE: Identified CVEs match known threat actor weaponization playbooks. "
+                "HIGH EXPOSURE: Identified CVEs match known threat actor weaponization playbooks. "
                 "Prioritize emergency patching windows within 24-48 hours."
             )
         elif detected_cve_ids:
@@ -207,9 +217,7 @@ class RansomwareThreatEngine:
                 "but standard patch management SLAs should be strictly maintained."
             )
         else:
-            recommendation = (
-                "CLEAN: Zero vulnerabilities matching active ransomware cartels were detected on the monitored target."
-            )
+            recommendation = "CLEAN: Zero vulnerabilities matching active ransomware cartels were detected on the monitored target."
 
         return ThreatIntelCorrelation(
             target=target,

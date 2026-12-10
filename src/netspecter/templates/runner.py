@@ -334,10 +334,8 @@ class TemplateEngine:
                     if part == MatcherPart.INTERACTSH_PROTOCOL:
                         return finding.interaction.protocol
                     return finding.interaction.http_raw_request or finding.interaction.protocol
-
-            # Fallback to response headers & text
-            header_str = "\r\n".join(f"{k}: {v}" for k, v in response.headers.items())
-            return f"{header_str}\r\n\r\n{response.text}"
+            # Never fall back to normal HTTP body/headers when OOB callback did not occur
+            return ""
         return response.text
 
     async def _evaluate_matcher(

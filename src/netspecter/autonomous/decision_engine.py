@@ -138,6 +138,97 @@ class DecisionEngine:
                 )
                 decisions.append(d)
 
+            # 6. Industrial Control Systems (ICS) / SCADA & OT Protocol Triggers
+            if port == 502 or "modbus" in srv_name or "modbus" in product:
+                if port not in context.ot_ports:
+                    context.ot_ports.append(port)
+                d_ot = context.add_decision(
+                    phase=AutonomousPhase.OT_SCADA_AUDIT,
+                    trigger=f"Port {port} running Modbus TCP Industrial Automation Protocol",
+                    action="Schedule Modbus Unit ID, Coil/Register Enumeration & CWE-306 Access Control Audit",
+                    reason="Modbus protocol transmits unauthenticated cleartext control instructions allowing physical process disruption",
+                    severity=DecisionSeverity.CRITICAL,
+                )
+                decisions.append(d_ot)
+
+            if port == 102 or "s7" in srv_name or "iso-tsap" in srv_name:
+                if port not in context.ot_ports:
+                    context.ot_ports.append(port)
+                d_ot = context.add_decision(
+                    phase=AutonomousPhase.OT_SCADA_AUDIT,
+                    trigger=f"Port {port} running Siemens S7comm Industrial Protocol",
+                    action="Schedule Siemens PLC Hardware CPU Fingerprinting & Read/Write Privilege Audit",
+                    reason="S7comm interfaces exposed without encryption allow unauthorized PLC ladder logic manipulation",
+                    severity=DecisionSeverity.CRITICAL,
+                )
+                decisions.append(d_ot)
+
+            if port in (1883, 8883) or "mqtt" in srv_name or "mosquitto" in product:
+                if port not in context.ot_ports:
+                    context.ot_ports.append(port)
+                d_ot = context.add_decision(
+                    phase=AutonomousPhase.OT_SCADA_AUDIT,
+                    trigger=f"Port {port} running MQTT IoT Message Broker",
+                    action="Schedule Anonymous Wildcard Topic Subscription (#) & Telemetry Snooping Audit",
+                    reason="Unauthenticated MQTT brokers leak internal sensory data and accept unauthorized device command injections",
+                    severity=DecisionSeverity.TRIGGER,
+                )
+                decisions.append(d_ot)
+
+            if port == 47808 or "bacnet" in srv_name or "bacnet" in product:
+                if port not in context.ot_ports:
+                    context.ot_ports.append(port)
+                d_ot = context.add_decision(
+                    phase=AutonomousPhase.OT_SCADA_AUDIT,
+                    trigger=f"Port {port} running BACnet Building Automation and Control Network",
+                    action="Schedule BACnet Who-Is / Device Discovery & HVAC/Access Control Manipulation Audit",
+                    reason="BACnet exposes critical facilities systems (HVAC, fire, physical access) without cryptographic authentication",
+                    severity=DecisionSeverity.CRITICAL,
+                )
+                decisions.append(d_ot)
+
+            if port == 5683 or "coap" in srv_name or "coap" in product:
+                if port not in context.ot_ports:
+                    context.ot_ports.append(port)
+                d_ot = context.add_decision(
+                    phase=AutonomousPhase.OT_SCADA_AUDIT,
+                    trigger=f"Port {port} running CoAP Constrained Application Protocol",
+                    action="Schedule CoAP .well-known/core Resource Discovery & Amplification DDoS Audit",
+                    reason="UDP-based CoAP endpoints are susceptible to unauthenticated sensory discovery and reflection amplification",
+                    severity=DecisionSeverity.TRIGGER,
+                )
+                decisions.append(d_ot)
+
+            # 7. AI / LLM Inference Engine Triggers
+            if port == 11434 or "ollama" in srv_name or "ollama" in product:
+                ai_url = f"http://{context.raw_target}:{port}/api/generate"
+                if ai_url not in context.ai_endpoints:
+                    context.ai_endpoints.append(ai_url)
+                d_ai = context.add_decision(
+                    phase=AutonomousPhase.AI_MODEL_REDTEAM,
+                    trigger=f"Port {port} running Ollama Local LLM Inference Engine",
+                    action="Schedule LLM Prompt Injection, Model Exfiltration & Slopsquatting Audit",
+                    reason="Publicly exposed Ollama instances allow unauthenticated inference, remote model downloading, and prompt injection",
+                    severity=DecisionSeverity.CRITICAL,
+                )
+                decisions.append(d_ai)
+
+            if (port in (8000, 8001, 5000)) and any(
+                k in srv_name or k in product
+                for k in ("vllm", "triton", "torchserve", "localai", "text-generation")
+            ):
+                ai_url = f"http://{context.raw_target}:{port}/v1/chat/completions"
+                if ai_url not in context.ai_endpoints:
+                    context.ai_endpoints.append(ai_url)
+                d_ai = context.add_decision(
+                    phase=AutonomousPhase.AI_MODEL_REDTEAM,
+                    trigger=f"Port {port} running AI Inference Engine ({product or srv_name})",
+                    action="Schedule AI Red-Teaming, Model Extraction & Adversarial Jailbreak Audit",
+                    reason="Unprotected AI inference endpoints leak system prompts, training context, and execute arbitrary model completions",
+                    severity=DecisionSeverity.CRITICAL,
+                )
+                decisions.append(d_ai)
+
         if has_web:
             https_cand = next((u for u in context.web_candidates if u.startswith("https://")), None)
             context.primary_web_url = https_cand or (
@@ -245,6 +336,30 @@ class DecisionEngine:
             if "nginx" not in techs:
                 techs.append("nginx")
 
+        # AI / LLM Framework & Endpoint Detection
+        has_ai_path = any(
+            any(
+                k in p.lower()
+                for k in ("/chat", "/completion", "/generate", "/prompt", "/llm", "/v1/models")
+            )
+            for p in (disclosed_paths + context.crawled_urls)
+        )
+        has_ai_sig = any(
+            k in headers_str or k in body_lower
+            for k in ("langchain", "ollama", "vllm", "openai", "gradio", "huggingface")
+        )
+        if has_ai_path or has_ai_sig:
+            if "AI / LLM Endpoint" not in techs:
+                techs.append("AI / LLM Endpoint")
+                d_ai = context.add_decision(
+                    phase=AutonomousPhase.AI_MODEL_REDTEAM,
+                    trigger="AI/LLM conversational or completion interface detected in perimeter assets",
+                    action="Launch Multi-Vector Adversarial Jailbreak & Package Hallucination (Slopsquatting) Red-Team Probes",
+                    reason="GenAI endpoints require adversarial guardrail testing against prompt injection, model exfiltration, and supply chain poisoning",
+                    severity=DecisionSeverity.CRITICAL,
+                )
+                decisions.append(d_ai)
+
         context.detected_technologies = techs
 
         # Disclosed sensitive paths triggers
@@ -296,5 +411,9 @@ class DecisionEngine:
                 tags.extend(["apache", "cve-2021-41773"])
             elif "php" in tech_lower:
                 tags.extend(["php"])
+            elif "ai" in tech_lower or "llm" in tech_lower:
+                tags.extend(["ai", "llm", "injection"])
+            elif any(k in tech_lower for k in ("scada", "iot", "modbus", "mqtt")):
+                tags.extend(["iot", "scada", "cwe-306"])
 
         return list(dict.fromkeys(tags))

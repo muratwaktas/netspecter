@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
-from typing import Any
+
 import httpx
 
 from netspecter.intel.models import (
@@ -17,20 +17,19 @@ from netspecter.intel.models import (
     TyposquatType,
 )
 
-
 # Visually confusable Unicode / ASCII Homoglyphs
 HOMOGLYPH_MAP: dict[str, list[str]] = {
-    "a": ["\u0430", "4", "@"],      # Cyrillic small letter a
-    "c": ["\u0441"],                # Cyrillic small letter es
-    "e": ["\u0435", "3"],           # Cyrillic small letter ie
-    "i": ["1", "l", "\u0456"],      # Cyrillic small letter Byelorussian-Ukrainian i
-    "j": ["\u0458"],                # Cyrillic small letter je
+    "a": ["\u0430", "4", "@"],  # Cyrillic small letter a
+    "c": ["\u0441"],  # Cyrillic small letter es
+    "e": ["\u0435", "3"],  # Cyrillic small letter ie
+    "i": ["1", "l", "\u0456"],  # Cyrillic small letter Byelorussian-Ukrainian i
+    "j": ["\u0458"],  # Cyrillic small letter je
     "l": ["1", "i"],
-    "o": ["0", "\u043e"],           # Cyrillic small letter o
-    "p": ["\u0440"],                # Cyrillic small letter er
+    "o": ["0", "\u043e"],  # Cyrillic small letter o
+    "p": ["\u0440"],  # Cyrillic small letter er
     "s": ["5", "$"],
-    "x": ["\u0445"],                # Cyrillic small letter ha
-    "y": ["\u0443"],                # Cyrillic small letter u
+    "x": ["\u0445"],  # Cyrillic small letter ha
+    "y": ["\u0443"],  # Cyrillic small letter u
 }
 
 # Standard QWERTY Adjacent Keyboard Keys
@@ -118,7 +117,9 @@ class TyposquatEngine:
             return name, tld
         return clean, "com"
 
-    def generate_permutations(self, target_domain: str, max_candidates: int = 150) -> list[PermutedDomain]:
+    def generate_permutations(
+        self, target_domain: str, max_candidates: int = 150
+    ) -> list[PermutedDomain]:
         """Synthesizes high-fidelity permutations across 8 distinct adversarial categories."""
         stem, tld = self.split_domain(target_domain)
         candidates: dict[str, PermutedDomain] = {}
@@ -165,7 +166,7 @@ class TyposquatEngine:
         for i in range(len(stem) - 1):
             if stem[i] != stem[i + 1]:
                 fuzzed = stem[:i] + stem[i + 1] + stem[i] + stem[i + 2 :]
-                _add(fuzzed, tld, TyposquatType.TRANSPOSITION, f"swap-{stem[i]},{stem[i+1]}")
+                _add(fuzzed, tld, TyposquatType.TRANSPOSITION, f"swap-{stem[i]},{stem[i + 1]}")
 
         # 6. Replacement (Adjacent Keyboard Keys)
         for i, char in enumerate(stem):
@@ -198,7 +199,7 @@ class TyposquatEngine:
             )
             ips = list({str(ai[4][0]) for ai in addr_info if ai[4]})
             return bool(ips), ips
-        except (socket.gaierror, asyncio.TimeoutError, OSError):
+        except (TimeoutError, socket.gaierror, OSError):
             return False, []
 
     async def probe_http_surface(self, domain: str) -> tuple[int | None, str | None]:
@@ -244,7 +245,9 @@ class TyposquatEngine:
 
         if perm.has_active_mail:
             score += 25
-            threat_factors.append("Has configured MX records (Capable of Business Email Compromise / spoofing)")
+            threat_factors.append(
+                "Has configured MX records (Capable of Business Email Compromise / spoofing)"
+            )
 
         if perm.has_active_web:
             score += 20

@@ -102,6 +102,53 @@ async def reload_mock_domain() -> dict[str, Any]:
     }
 
 
+@ad_router.get("/adcs")
+async def get_ad_adcs_posture() -> dict[str, Any]:
+    """Returns Active Directory Certificate Services (AD CS) vulnerabilities and Certipy commands."""
+    auditor = ActiveDirectoryAuditor(current_ad_graph)
+    report = auditor.audit_graph()
+    return {
+        "domain_name": report.domain_name,
+        "adcs_findings_count": len(report.adcs_findings),
+        "adcs_findings": [
+            f.model_dump(mode="json") if hasattr(f, "model_dump") else f
+            for f in report.adcs_findings
+        ],
+    }
+
+
+@ad_router.get("/kerberos")
+async def get_ad_kerberos_posture() -> dict[str, Any]:
+    """Returns Kerberoasting, AS-REP roasting, delegation risks, and Hashcat commands."""
+    auditor = ActiveDirectoryAuditor(current_ad_graph)
+    report = auditor.audit_graph()
+    return {
+        "domain_name": report.domain_name,
+        "kerberoastable_accounts": report.kerberoastable_accounts,
+        "asrep_roastable_accounts": report.asrep_roastable_accounts,
+        "unconstrained_delegations": report.unconstrained_delegations,
+        "kerberos_findings": [
+            f.model_dump(mode="json") if hasattr(f, "model_dump") else f
+            for f in report.kerberos_findings
+        ],
+    }
+
+
+@ad_router.get("/hybrid")
+async def get_ad_hybrid_posture() -> dict[str, Any]:
+    """Returns Entra ID (Azure AD) Connect sync accounts and Seamless SSO security risks."""
+    auditor = ActiveDirectoryAuditor(current_ad_graph)
+    report = auditor.audit_graph()
+    return {
+        "domain_name": report.domain_name,
+        "hybrid_findings_count": len(report.hybrid_findings),
+        "hybrid_findings": [
+            f.model_dump(mode="json") if hasattr(f, "model_dump") else f
+            for f in report.hybrid_findings
+        ],
+    }
+
+
 @ad_router.get("/export/bloodhound")
 async def export_bloodhound_zip() -> Response:
     """Streams an in-memory BloodHound v4 compatible ZIP bundle for instant download."""

@@ -34,8 +34,11 @@ jobs:
 
       - name: Run Ruff Linter & Formatter Check
         run: |
-          uv run ruff check .
-          uv run ruff format --check .
+          uv run ruff check src tests
+          uv run ruff format --check src tests
+
+      - name: Run Mypy Static Type Check
+        run: uv run mypy src/netspecter
 
       - name: Run Pytest Test Suite
         run: uv run pytest -v --tb=short

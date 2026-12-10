@@ -33,12 +33,12 @@ RE_KEY_EXCHANGE = [
 
 RE_ENCRYPTION = [
     (re.compile(r"CHACHA20", re.IGNORECASE), "CHACHA20-POLY1305", 256),
-    (re.compile(r"AES_?256_?GCM", re.IGNORECASE), "AES-256-GCM", 256),
-    (re.compile(r"AES_?128_?GCM", re.IGNORECASE), "AES-128-GCM", 128),
-    (re.compile(r"AES_?256_?CCM", re.IGNORECASE), "AES-256-CCM", 256),
-    (re.compile(r"AES_?128_?CCM", re.IGNORECASE), "AES-128-CCM", 128),
-    (re.compile(r"AES_?256_?CBC|AES256", re.IGNORECASE), "AES-256-CBC", 256),
-    (re.compile(r"AES_?128_?CBC|AES128", re.IGNORECASE), "AES-128-CBC", 128),
+    (re.compile(r"AES[-_]?256[-_]?GCM", re.IGNORECASE), "AES-256-GCM", 256),
+    (re.compile(r"AES[-_]?128[-_]?GCM", re.IGNORECASE), "AES-128-GCM", 128),
+    (re.compile(r"AES[-_]?256[-_]?CCM", re.IGNORECASE), "AES-256-CCM", 256),
+    (re.compile(r"AES[-_]?128[-_]?CCM", re.IGNORECASE), "AES-128-CCM", 128),
+    (re.compile(r"AES[-_]?256[-_]?CBC|AES[-_]?256", re.IGNORECASE), "AES-256-CBC", 256),
+    (re.compile(r"AES[-_]?128[-_]?CBC|AES[-_]?128", re.IGNORECASE), "AES-128-CBC", 128),
     (re.compile(r"3DES|DES-CBC3", re.IGNORECASE), "3DES-EDE-CBC", 112),
     (re.compile(r"DES-CBC|DES40", re.IGNORECASE), "DES", 56),
     (re.compile(r"RC4", re.IGNORECASE), "RC4", 128),

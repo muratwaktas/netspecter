@@ -150,7 +150,7 @@ async def test_local_oob_listener_and_engine() -> None:
 
         # Trigger HTTP callback to the local listener
         callback_url = engine.get_callback_url(token)
-        async with httpx.AsyncClient(timeout=2.0) as client:
+        async with httpx.AsyncClient(timeout=2.0, trust_env=False) as client:
             resp = await client.get(callback_url)
             assert resp.status_code == 200
 

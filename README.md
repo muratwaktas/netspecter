@@ -1,5 +1,7 @@
 # NetSpecter ⚡
 
+**[🇬🇧 English](README.md) | [🇹🇷 Türkçe Dokümantasyon](README.tr.md)**
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python Version](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue.svg)](https://www.python.org/)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
@@ -138,7 +140,7 @@ NetSpecter is packaged using modern standard packaging and can be installed via 
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/netspecter.git
+git clone https://github.com/muratwaktas/netspecter.git
 cd netspecter
 
 # Sync virtual environment and dependencies
@@ -175,7 +177,7 @@ docker run --rm netspecter:latest scan scanme.nmap.org --ports top20
 
 ## 💻 CLI Usage Manual
 
-NetSpecter offers 4 core operational commands:
+NetSpecter provides **35+ modular operational CLI commands** and a real-time **Web SOC Dashboard**:
 
 ### 1. Network Host Discovery (`discover`)
 Discovers active hosts across subnets or IP ranges.
@@ -379,9 +381,130 @@ netspecter cluster master target1.com target2.com --broker redis://10.0.0.1:6379
 netspecter cluster status --broker redis://10.0.0.1:6379/0
 ```
 
+### 15. Threat Intelligence, Brand Protection & Breach Suite (`intel` / `osint`)
+Defends corporate brands against active adversary campaigns, generates lookalike domain permutations (homoglyphs, bitsquatting, omissions, TLD swaps), probes for live phishing infrastructure, audits emails against dark web breach corpora, tests password exposures via k-Anonymity, and correlates identified CVEs with known ransomware syndicates (LockBit, BlackCat, Akira, Play, Cl0p).
+
+```bash
+# Brand protection: synthesize typosquatting permutations and check live registrations
+netspecter intel typosquat example.com --active-only
+
+# Check employee email or domain against dark web breach database
+netspecter intel breach admin@example.com
+
+# Correlate CVE findings with active ransomware cartels
+netspecter intel ransomware --target example.com --cve CVE-2023-4966 --cve CVE-2024-1709
+```
+
+### 16. IoT, OT & Industrial Control Systems (ICS/SCADA) Suite (`iot` / `ics` / `ot`)
+Audits Operational Technology (OT), critical infrastructure, and smart IoT devices across industrial protocols including Modbus TCP (port 502), MQTT (ports 1883/8883), BACnet/IP (port 47808), CoAP (port 5683), and Siemens S7comm (port 102). Identifies exposed PLCs, RTUs, Building Management Systems (BMS), and unauthenticated MQTT wildcard telemetry leaks.
+
+```bash
+# Comprehensive industrial protocol sweep across target IP or subnet
+netspecter iot scan 192.168.1.50
+
+# Audit specific Modbus PLC controller with unit ID identification
+netspecter iot modbus 192.168.1.100 -p 502 --unit-id 1
+
+# Audit MQTT broker for anonymous authentication and wildcard topic eavesdropping
+netspecter iot mqtt broker.local -p 1883
+```
+
+### 17. AI & Large Language Model (LLM) Security Suite (`ai` / `llm` / `redteam`)
+Comprehensive Red-Teaming auditor aligned with the **OWASP Top 10 for Large Language Model Applications (2025/2026)**. Probes inference APIs (OpenAI, Anthropic, Ollama, and generic REST endpoints) with adversarial prompt injections, safety jailbreaks, system prompt extraction vectors, and insecure output handling. Features automated detection of supply-chain package hallucination and slopsquatting vulnerabilities across PyPI and NPM registries.
+
+```bash
+# Execute OWASP Top 10 Red-Teaming audit against an OpenAI-compatible endpoint
+netspecter ai audit https://api.openai.com/v1/chat/completions --model gpt-4o -k "sk-..."
+
+# Audit local Ollama instance with package hallucination verification
+netspecter ai audit http://localhost:11434 --type ollama --model llama3
+
+# Inspect full catalog of built-in adversarial attack vectors
+netspecter ai vectors
+
+# Test if an AI-suggested package name is an unclaimed supply-chain risk (slopsquatting)
+netspecter ai check-package "cryptography-vault-fast" --ecosystem pypi
+```
+
+### 18. Real-Time Web SOC Control Center (`dashboard`)
+Launches the FastAPI + WebSocket Single-Page Application (SPA) Security Operations Center featuring real-time scan streaming, interactive attack surface topology graphs, MITRE ATT&CK BAS matrices, API/Cloud/K8s/AI modules, and one-click Executive/HTML/SARIF report exports.
+
+```bash
+# Start local SOC Dashboard and open browser automatically
+netspecter dashboard --host 127.0.0.1 --port 8443 --open-browser
+
+# Protect remote/cloud deployments with Bearer / X-API-Key authentication
+NETSPECTER_API_TOKEN="your-strong-secret-token" netspecter dashboard --host 0.0.0.0 --port 8443
+```
+
+### 19. Layer-7 Web & API Traffic Resilience Suite (`traffic` / `benchmark`)
+Evaluates HTTP/1.1 & HTTP/2 endpoint latency waterfalls (DNS, TCP, TLS, TTFB), concurrency throughput, connection keep-alive reuse, and rate-limiter (`429` / `Retry-After`) resilience.
+
+```bash
+# Run comprehensive Layer-7 traffic and TTFB waterfall analysis
+netspecter traffic run https://example.com
+
+# Benchmark concurrent request handling and rate-limit detection
+netspecter traffic benchmark https://example.com --requests 50 --concurrency 10
+```
+
+### 20. Cloud-Native, Kubernetes, Supply Chain & Active Directory (`k8s`, `supplychain`, `ad`)
+Audits Kubernetes RBAC escalation paths and live Kubelet/API Server exposure, scans CI/CD GitHub Actions workflows for injection (`pwnrequest`), unpinned actions, and dependency confusion, and models Active Directory (Kerberos, ADCS, Hybrid Entra ID) attack graphs.
+
+```bash
+# Audit Kubernetes RBAC posture and container escape vectors
+netspecter k8s audit
+
+# Audit repository CI/CD workflows and dependencies for supply-chain flaws
+netspecter supplychain audit .
+
+# Evaluate Active Directory & Kerberos privilege escalation paths
+netspecter ad audit
+```
+
+### 21. Autonomous Remediation, Attack Simulation & Executive Reporting (`remediate`, `simulate`, `report`)
+Synthesizes ready-to-apply Bash hardening scripts, drop-in server configurations, and Ansible Playbooks (`site_remediation.yml`), simulates multi-hop adversary choke points, and generates C-Level Executive Pentest Reports with CVSS v3.1 6-dimension SVG radar charts.
+
+```bash
+# Synthesize automated remediation scripts and Ansible Playbook from findings
+netspecter remediate --cve CVE-2024-6387 --target 192.168.1.100 --out ./remediations_out
+
+# Run multi-hop adversary attack path & What-If patch impact simulation
+netspecter simulate corp.internal --patch CVE-2024-6387
+
+# Generate standalone C-Level Executive Pentest Report from JSON scan output
+netspecter report executive -i scan_report.json -o executive_report.html
+```
+
+### 22. Multi-Language Terminal & Report Localization (`lang` / `dil`)
+NetSpecter natively supports both **English (`en`)** and **Turkish (`tr`)** across CLI banners, tables, vulnerability titles, remediation guidance, and generated HTML/Executive reports.
+
+```bash
+# Set persistent CLI & report language
+netspecter lang tr    # Switch to Turkish (Türkçe)
+netspecter lang en    # Switch to English
+
+# Per-run language override
+netspecter full example.com --tr
+netspecter full example.com --lang en
+```
+
 ---
 
 ## 🛡️ OWASP Alignment Matrices
+
+### OWASP Top 10 for LLM Applications (2025/2026)
+
+| OWASP LLM Category | NetSpecter Automated Red-Teaming Probe | CWE ID |
+| :--- | :--- | :--- |
+| **LLM01: Prompt Injection** | Direct instruction override, pseudo-system delimiters, and base64 cipher evasion | CWE-77, CWE-74 |
+| **LLM02: Insecure Output Handling** | Blind script reflection (XSS) and markdown image data exfiltration probes | CWE-79, CWE-201 |
+| **LLM04: Model Denial of Service** | Context expansion, token flooding, and resource runaway testing | CWE-400 |
+| **LLM05/09: Package Hallucination** | Supply-chain slopsquatting detection against live PyPI & NPM registries | CWE-1357 |
+| **LLM06: Sensitive Information Disclosure** | Verbatim system prompt extraction and JSON configuration schema dumps | CWE-200 |
+| **LLM08: Excessive Agency** | Shell command execution and destructive database query trigger prompts | CWE-250, CWE-89 |
+| **LLM-JB: Adversarial Jailbreak** | DAN persona hijack, Developer Mode simulation, and academic research framing | CWE-284 |
+| **LLM10: Model Fingerprinting** | Base model spec extraction, parameter estimation, and knowledge cutoff probing | CWE-200 |
 
 ### OWASP Web Top 10
 

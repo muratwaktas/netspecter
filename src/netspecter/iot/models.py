@@ -5,7 +5,7 @@ NetSpecter IoT, OT & Industrial Control Systems (ICS/SCADA) Data Models.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 from uuid import uuid4
 
@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from netspecter.core.models import RiskSeverity, WebFinding
 
 
-class IotProtocol(str, Enum):
+class IotProtocol(StrEnum):
     """Supported IoT, OT, and Industrial Control protocols."""
 
     MODBUS_TCP = "modbus"
@@ -26,7 +26,7 @@ class IotProtocol(str, Enum):
     UNKNOWN = "unknown"
 
 
-class IotDeviceType(str, Enum):
+class IotDeviceType(StrEnum):
     """Operational Technology / IoT asset classification."""
 
     PLC = "Programmable Logic Controller (PLC)"
@@ -139,7 +139,7 @@ class IotFinding(BaseModel):
             id=self.id,
             url=f"{self.protocol.value}://{self.target}:{self.port}",
             endpoint=f":{self.port}/{self.protocol.value}",
-            severity=self.severity.value,
+            severity=self.severity,
             title=f"[{self.protocol.value.upper()}] {self.title}",
             description=self.description,
             impact=self.impact,

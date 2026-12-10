@@ -5,8 +5,8 @@ Tests models, Modbus TCP, MQTT, BACnet/IP, CoAP, Siemens S7comm auditors, async 
 
 from __future__ import annotations
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from typer.testing import CliRunner
@@ -19,8 +19,6 @@ from netspecter.iot.coap import CoapAuditor
 from netspecter.iot.engine import AsyncIotAuditor
 from netspecter.iot.modbus import ModbusAuditor
 from netspecter.iot.models import (
-    BacnetDeviceInfo,
-    CoapDeviceInfo,
     IotDeviceType,
     IotFinding,
     IotProtocol,
@@ -32,10 +30,10 @@ from netspecter.iot.models import (
 from netspecter.iot.mqtt import MqttAuditor
 from netspecter.iot.s7comm import S7commAuditor
 
-
 # =============================================================================
 # 1. Models & Metrics Tests
 # =============================================================================
+
 
 def test_iot_models_and_metrics():
     """Verify metrics calculation and finding aggregation."""
@@ -98,6 +96,7 @@ def test_iot_models_and_metrics():
 # 2. Modbus Auditor Tests
 # =============================================================================
 
+
 @pytest.mark.asyncio
 async def test_modbus_auditor_mock():
     """Test Modbus probe with simulated socket reader and writer."""
@@ -106,9 +105,7 @@ async def test_modbus_auditor_mock():
     mock_reader = AsyncMock()
     # Fake response for Read Device Identification (FC 43 / MEI 14)
     # Header: TxID(2), ProtoID(2), Len(2), Unit(1), FC(43), MEI(14), ReadDevID(1), Conf(0x81), More(0), Next(0), NumObj(1), ObjID(0), ObjLen(7), Value("Siemens")
-    mock_fc43_resp = (
-        b"\x00\x01\x00\x00\x00\x0f\x01\x2b\x0e\x01\x81\x00\x00\x01\x00\x07Siemens"
-    )
+    mock_fc43_resp = b"\x00\x01\x00\x00\x00\x0f\x01\x2b\x0e\x01\x81\x00\x00\x01\x00\x07Siemens"
     # Fake response for FC 03 (Holding Registers): TxID(2), Proto(2), Len(2), Unit(1), FC(3), ByteCount(2), Val(0x1234)
     mock_fc03_resp = b"\x00\x02\x00\x00\x00\x05\x01\x03\x02\x12\x34"
     # Fake response for FC 01 (Read Coils)
@@ -133,6 +130,7 @@ async def test_modbus_auditor_mock():
 # =============================================================================
 # 3. MQTT Auditor Tests
 # =============================================================================
+
 
 @pytest.mark.asyncio
 async def test_mqtt_auditor_mock():
@@ -164,6 +162,7 @@ async def test_mqtt_auditor_mock():
 # 4. BACnet Auditor Tests
 # =============================================================================
 
+
 def test_bacnet_parse_iam_response():
     """Test parsing BACnet I-Am datagram."""
     auditor = BacnetAuditor(timeout=1.0)
@@ -175,9 +174,9 @@ def test_bacnet_parse_iam_response():
     fake_iam = (
         b"\x81\x0a\x00\x13\x01\x00\x10\x00"
         b"\xc4\x02\x00\x00\x64"  # Device ID 100 (5 bytes)
-        b"\x21\x04"              # Max APDU (2 bytes)
-        b"\x91"                  # Segmentation (1 byte)
-        b"\x21\x00\x07"          # Vendor tag (1 byte) + Vendor ID 7 (2 bytes)
+        b"\x21\x04"  # Max APDU (2 bytes)
+        b"\x91"  # Segmentation (1 byte)
+        b"\x21\x00\x07"  # Vendor tag (1 byte) + Vendor ID 7 (2 bytes)
     )
     info = auditor.parse_iam_response(fake_iam)
     assert info.device_instance_id == 100
@@ -188,6 +187,7 @@ def test_bacnet_parse_iam_response():
 # =============================================================================
 # 5. CoAP Auditor Tests
 # =============================================================================
+
 
 def test_coap_parse_link_format():
     """Test parsing CoAP /.well-known/core payload."""
@@ -201,6 +201,7 @@ def test_coap_parse_link_format():
 # 6. Siemens S7comm Auditor Tests
 # =============================================================================
 
+
 @pytest.mark.asyncio
 async def test_s7comm_auditor_mock():
     """Test S7comm probe with simulated COTP and S7 PDU responses."""
@@ -208,7 +209,9 @@ async def test_s7comm_auditor_mock():
 
     mock_reader = AsyncMock()
     # COTP Connection Confirm (0xD0)
-    cotp_cc = b"\x03\x00\x00\x16\x11\xd0\x00\x01\x00\x02\x00\xc0\x01\x09\xc1\x02\x01\x00\xc2\x02\x01\x02"
+    cotp_cc = (
+        b"\x03\x00\x00\x16\x11\xd0\x00\x01\x00\x02\x00\xc0\x01\x09\xc1\x02\x01\x00\xc2\x02\x01\x02"
+    )
     # S7 Setup Communication Ack
     s7_ack = (
         b"\x03\x00\x00\x25\x02\xf0\x80\x32\x03\x00\x00\x00\x01\x00\x08\x00\x00\x00\x00\xf0\x00\x00\x01\x00\x01\x01\xe0"
@@ -226,6 +229,7 @@ async def test_s7comm_auditor_mock():
 
         assert profile is not None
         assert profile.allows_unauthenticated_s7comm is True
+        assert profile.module_type is not None
         assert "6ES7" in profile.module_type
         assert len(findings) > 0
 
@@ -233,6 +237,7 @@ async def test_s7comm_auditor_mock():
 # =============================================================================
 # 7. Async Engine Tests
 # =============================================================================
+
 
 @pytest.mark.asyncio
 async def test_async_iot_engine():
@@ -274,6 +279,7 @@ async def test_async_iot_engine():
 # 8. REST API Routes Tests
 # =============================================================================
 
+
 @pytest.fixture
 def app():
     return create_app()
@@ -312,7 +318,9 @@ async def test_iot_api_modbus(client):
     """Test POST /api/iot/modbus endpoint."""
     fake_modbus = ModbusDeviceInfo(unit_id=1, vendor_name="Schneider Electric")
     with patch.object(ModbusAuditor, "probe", return_value=(fake_modbus, [])):
-        resp = await client.post("/api/iot/modbus", json={"target": "192.168.1.5", "port": 502, "unit_id": 1})
+        resp = await client.post(
+            "/api/iot/modbus", json={"target": "192.168.1.5", "port": 502, "unit_id": 1}
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert data["target"] == "192.168.1.5"
@@ -322,6 +330,7 @@ async def test_iot_api_modbus(client):
 # =============================================================================
 # 9. CLI Command Tests
 # =============================================================================
+
 
 def test_cli_iot_help():
     """Verify `netspecter iot --help` output."""

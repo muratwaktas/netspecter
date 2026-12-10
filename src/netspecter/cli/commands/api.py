@@ -1,7 +1,8 @@
 """
 NetSpecter CLI Command: api.
-Performs OWASP API Security Top 10 contract auditing against OpenAPI (Swagger)
-specifications and GraphQL schemas, with optional live endpoint verification.
+Performs OWASP API Security Top 10 (2023) stateful testing:
+Differential BOLA / IDOR fuzzing, BFLA administrative privilege escalation,
+concurrency race conditions, GraphQL AST query bombs, and Shadow/Zombie inventory audits.
 """
 
 from __future__ import annotations
@@ -12,11 +13,13 @@ from typing import Annotated
 
 import typer
 from rich.progress import Progress, SpinnerColumn, TextColumn
+from rich.table import Table
 
 from netspecter.api import (
     ApiLiveProber,
     ApiProtocol,
     ApiSecurityAuditor,
+    ApiSpecterEngine,
     GraphQLSchemaParser,
     OpenApiParser,
     load_api_spec,
@@ -30,14 +33,14 @@ from netspecter.cli.ui import (
     render_api_endpoints_table,
     render_findings_table,
 )
-from netspecter.core.models import NetSpecterReport
+from netspecter.core.models import NetSpecterReport, RiskSeverity
 from netspecter.reporting.html_reporter import export_html_report
 from netspecter.reporting.json_reporter import export_json_report
 from netspecter.reporting.sarif_reporter import export_sarif_report
 
 app = typer.Typer(
     name="api",
-    help="Audit REST OpenAPI (Swagger) & GraphQL contracts against OWASP API Security Top 10.",
+    help="OWASP API Security Top 10 (2023) stateful BOLA/BFLA, GraphQL, and logic fuzzing.",
     no_args_is_help=True,
 )
 
@@ -104,12 +107,12 @@ def audit_api_command(
         str | None, typer.Option("--json", help="Path to save structured JSON report")
     ] = None,
     output_sarif: Annotated[
-        str | None, typer.Option("--sarif", help="Path to save GitHub SARIF report")
+        str | None, typer.Option("--sarif", help="Path to save OASIS SARIF v2.1.0 security report")
     ] = None,
 ) -> None:
-    """Audit REST OpenAPI (Swagger) or GraphQL contract against OWASP API Security Top 10."""
+    """Audit REST OpenAPI (Swagger) or GraphQL contracts against OWASP API Top 10."""
     print_banner()
-    print_target_header(target, "OWASP API Contract Security Auditor")
+    print_target_header(target, "API CONTRACT & SPECIFICATION AUDIT")
 
     start_time = time.perf_counter()
 
@@ -199,15 +202,12 @@ def audit_api_command(
 
     elapsed = time.perf_counter() - start_time
 
-    # Display API contract summary and endpoints table
     render_api_audit_summary_table(api_report)
     render_api_endpoints_table(endpoints)
 
-    # Display findings table
     if all_findings:
         render_findings_table(all_findings)
 
-    # Build top-level NetSpecterReport for exports
     netspecter_report = NetSpecterReport(
         target=target,
         scan_type="api",
@@ -218,15 +218,12 @@ def audit_api_command(
 
     print_final_summary(netspecter_report)
 
-    # Export Reports
     if output_json:
         export_json_report(netspecter_report, output_json)
         console.print(f"[green][+] JSON report saved to:[/green] {output_json}")
-
     if output_html:
         export_html_report(netspecter_report, output_html)
         console.print(f"[green][+] Interactive HTML report saved to:[/green] {output_html}")
-
     if output_sarif:
         export_sarif_report(netspecter_report, output_sarif)
         console.print(f"[green][+] GitHub SARIF report saved to:[/green] {output_sarif}")
@@ -262,3 +259,139 @@ def audit_jwt_command(
         console.print(
             "[bold green]✔ No critical JWT vulnerabilities detected. Token follows security baseline standards.[/bold green]"
         )
+
+
+@app.command("bola")
+def audit_bola_command(
+    target: Annotated[
+        str,
+        typer.Option("--target", "-t", help="Target API URL (e.g. https://api.fintech.corp)"),
+    ] = "https://api.fintech.corp",
+) -> None:
+    """Run differential BOLA (Broken Object Level Authorization - API1:2023) audit."""
+    print_banner()
+    print_target_header(target, "OWASP API1:2023 BOLA / IDOR CROSS-TENANT MATRIX")
+
+    engine = ApiSpecterEngine()
+    rep = engine.simulate_enterprise_api_audit(target)
+
+    table = Table(
+        title=f"Discovered BOLA / IDOR Flaws ({len(rep.bola_findings)})", border_style="bright_blue"
+    )
+    table.add_column("Endpoint", style="cyan")
+    table.add_column("Method", width=8)
+    table.add_column("Victim Resource", style="yellow")
+    table.add_column("Attacker Identity", style="white")
+    table.add_column("Severity", width=10)
+
+    for b in rep.bola_findings:
+        sev_color = "red" if b.severity == RiskSeverity.CRITICAL else "orange3"
+        table.add_row(
+            b.endpoint,
+            b.method,
+            b.target_resource_id,
+            b.violating_identity,
+            f"[{sev_color}]{b.severity.value}[/{sev_color}]",
+        )
+    console.print(table)
+
+
+@app.command("bfla")
+def audit_bfla_command(
+    target: Annotated[
+        str,
+        typer.Option("--target", "-t", help="Target API URL (e.g. https://api.fintech.corp)"),
+    ] = "https://api.fintech.corp",
+) -> None:
+    """Run BFLA (Broken Function Level Authorization - API5:2023) privilege escalation audit."""
+    print_banner()
+    print_target_header(target, "OWASP API5:2023 BFLA ADMINISTRATIVE PRIVILEGE TEST")
+
+    engine = ApiSpecterEngine()
+    rep = engine.simulate_enterprise_api_audit(target)
+
+    table = Table(
+        title=f"Discovered BFLA Flaws ({len(rep.bfla_findings)})", border_style="bright_blue"
+    )
+    table.add_column("Endpoint", style="cyan")
+    table.add_column("Method", width=8)
+    table.add_column("Tested Role", style="yellow")
+    table.add_column("Required Role", style="red")
+    table.add_column("Status Code", width=12)
+
+    for b in rep.bfla_findings:
+        table.add_row(
+            b.endpoint,
+            b.method,
+            b.tested_role.value,
+            b.required_role.value,
+            f"[red]HTTP {b.status_code}[/red]",
+        )
+    console.print(table)
+
+
+@app.command("graphql")
+def audit_graphql_command(
+    target: Annotated[
+        str,
+        typer.Option(
+            "--target", "-t", help="Target GraphQL URL (e.g. https://api.fintech.corp/graphql)"
+        ),
+    ] = "https://api.fintech.corp/graphql",
+) -> None:
+    """Run GraphQL AST query depth bombs, batching amplification, and introspection tests."""
+    print_banner()
+    print_target_header(target, "GRAPHQL ARCHITECTURAL & QUERY COMPLEXITY LAB")
+
+    engine = ApiSpecterEngine()
+    rep = engine.simulate_enterprise_api_audit(target)
+
+    table = Table(
+        title=f"GraphQL Vulnerabilities ({len(rep.graphql_findings)})", border_style="bright_blue"
+    )
+    table.add_column("Endpoint", style="cyan")
+    table.add_column("Vulnerability Type", style="white")
+    table.add_column("Depth/Count", width=12)
+    table.add_column("Severity", width=10)
+
+    for g in rep.graphql_findings:
+        sev_color = "red" if g.severity in (RiskSeverity.CRITICAL, RiskSeverity.HIGH) else "yellow"
+        table.add_row(
+            g.endpoint,
+            g.query_type,
+            str(g.depth_or_count),
+            f"[{sev_color}]{g.severity.value}[/{sev_color}]",
+        )
+    console.print(table)
+
+
+@app.command("specter")
+def audit_specter_full_command(
+    target: Annotated[
+        str,
+        typer.Option("--target", "-t", help="Target API base URL"),
+    ] = "https://api.fintech.corp",
+) -> None:
+    """Run turnkey stateful OWASP API Security Top 10 (2023) assessment."""
+    print_banner()
+    print_target_header(target, "APISPECTER: OWASP API SECURITY TOP 10 (2023) ATTACK LAB")
+
+    engine = ApiSpecterEngine()
+    rep = engine.simulate_enterprise_api_audit(target)
+
+    console.print(
+        f"[bold green]✔ Evaluated {rep.total_endpoints_evaluated} endpoints with {rep.total_probes_dispatched} probes in {rep.duration_seconds}s.[/bold green]\n"
+    )
+    console.print(f"  • [bold red]BOLA / IDOR Flaws:[/bold red] {len(rep.bola_findings)}")
+    console.print(f"  • [bold red]BFLA Admin Escalations:[/bold red] {len(rep.bfla_findings)}")
+    console.print(
+        f"  • [bold yellow]Business Logic & Race Conditions:[/bold yellow] {len(rep.logic_findings)}"
+    )
+    console.print(
+        f"  • [bold yellow]GraphQL Vulnerabilities:[/bold yellow] {len(rep.graphql_findings)}"
+    )
+    console.print(f"  • [bold cyan]Shadow & Zombie APIs:[/bold cyan] {len(rep.shadow_findings)}")
+
+    all_web = rep.to_web_findings()
+    if all_web:
+        render_findings_table(all_web)

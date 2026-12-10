@@ -240,3 +240,107 @@ def calculate_cvss(
     )
 
     console.print(table)
+
+
+@app.command(
+    name="diagnose",
+    help="Display 5-dimension deep diagnostic RCA, attack simulation, and code patches in terminal.",
+)
+def diagnose_findings(
+    input_file: Annotated[
+        Path,
+        typer.Option(
+            "--input",
+            "-i",
+            help="Path to the completed NetSpecter scan report JSON file.",
+            exists=True,
+            readable=True,
+        ),
+    ],
+    finding_id: Annotated[
+        str | None,
+        typer.Option(
+            "--id",
+            help="Filter and display deep diagnostics for a specific finding ID or title snippet.",
+        ),
+    ] = None,
+) -> None:
+    """Displays 5-dimension deep diagnostic breakdown and code patches for report findings."""
+    print_banner()
+    report = _load_report(input_file)
+    findings = report.all_findings
+
+    if finding_id:
+        target_f = [
+            f for f in findings if f.id == finding_id or (finding_id.lower() in f.title.lower())
+        ]
+        if not target_f:
+            console.print(
+                f"[bold red]Error:[/bold red] Finding '{finding_id}' not found in report."
+            )
+            raise typer.Exit(code=1)
+        findings = target_f
+
+    if not findings:
+        console.print("[yellow]No security findings registered in report.[/yellow]")
+        return
+
+    console.print(
+        f"[bold cyan]🔍 NetSpecter 5-Dimension Deep Security Diagnostics ({len(findings)} Findings)[/bold cyan]\n"
+    )
+
+    for idx, f in enumerate(findings, 1):
+        diag = f.get_deep_analysis()
+        comp = diag.affected_component
+        rc = diag.root_cause
+        att = diag.attack_simulation
+        rem = diag.remediation_playbook
+
+        sev_str = f.severity.value
+        sev_color = (
+            "red"
+            if sev_str in ["CRITICAL", "HIGH"]
+            else ("yellow" if sev_str == "MEDIUM" else "green")
+        )
+
+        content = []
+        content.append(
+            f"[bold {sev_color}]● Severity:[/] [{sev_color}]{sev_str}[/{sev_color}] | [bold white]Category:[/] {f.category or 'General'}"
+        )
+        content.append(
+            f"[bold cyan]📍 Architecture Location:[/] [white]{comp.location_display}[/] ([yellow]{comp.layer.value}[/])"
+        )
+        content.append(f"[bold cyan]🎯 Parameter Role:[/] [dim]{comp.parameter_role}[/]\n")
+
+        content.append("[bold yellow]🔬 Root Cause Analysis (RCA):[/]")
+        content.append(f"  [bold]{rc.flaw_title}[/]")
+        content.append(f"  {rc.flaw_summary}")
+        content.append(f"  [dim]Mechanism: {rc.underlying_mechanism}[/]\n")
+
+        if rc.vulnerable_code_snippet:
+            content.append("[bold red]⚠️ Vulnerable Code Pattern:[/] [dim](Why defenses failed)[/]")
+            content.append(f"[red]{rc.vulnerable_code_snippet}[/]\n")
+
+        content.append("[bold magenta]⚡ Reproducible Attack Simulation (cURL):[/]")
+        content.append(f"[cyan]{att.reproducible_curl}[/]\n")
+
+        if rem.code_patches:
+            first_patch = next(iter(rem.code_patches.values()))
+            content.append(
+                f"[bold green]🛠️ Certified Safe Code Patch ({first_patch.framework_title}):[/]"
+            )
+            content.append(f"[green]{first_patch.secure_code}[/]\n")
+
+        if rem.verification_checklist:
+            content.append("[bold white]✅ Verification Checklist:[/]")
+            for check in rem.verification_checklist:
+                content.append(f"  [green]✓[/green] {check}")
+
+        panel = Panel(
+            "\n".join(content),
+            title=f"[bold {sev_color}]#{idx} - {f.title}[/]",
+            border_style=sev_color,
+            expand=False,
+        )
+        console.print(panel)
+        console.print()

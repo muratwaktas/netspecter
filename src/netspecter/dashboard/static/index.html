@@ -153,6 +153,62 @@
           <span class="nav-label">OT / ICS &amp; IoT Audit</span>
           <span class="badge-counter badge-danger" id="sidebar-iot-badge" style="display: none;">0</span>
         </button>
+        <button class="nav-item" data-view="ai">
+          <span class="nav-icon">🤖</span>
+          <span class="nav-label">AI &amp; LLM Red-Teaming</span>
+          <span class="badge-counter badge-danger" id="sidebar-ai-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="intel">
+          <span class="nav-icon">🏴‍☠️</span>
+          <span class="nav-label">Threat Intel &amp; Ransomware</span>
+          <span class="badge-counter badge-danger" id="sidebar-intel-badge" style="display: none;">0</span>
+        </button>
+        <div class="nav-section-label" style="padding: 14px 16px 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--color-cyan); opacity: 0.85; font-weight: 700;">Enterprise SOC Modules</div>
+        <button class="nav-item" data-view="apispecter">
+          <span class="nav-icon">🔌</span>
+          <span class="nav-label">OWASP API Security Top 10</span>
+          <span class="badge-counter badge-danger" id="sidebar-api-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="traffic">
+          <span class="nav-icon">⚡</span>
+          <span class="nav-label">Layer 7 Traffic &amp; Resilience</span>
+          <span class="badge-counter badge-warning" id="sidebar-traffic-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="cloud">
+          <span class="nav-icon">☁️</span>
+          <span class="nav-label">Multi-Cloud CSPM &amp; CIEM</span>
+          <span class="badge-counter badge-warning" id="sidebar-cloud-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="supplychain">
+          <span class="nav-icon">📦</span>
+          <span class="nav-label">Software Supply Chain &amp; CI/CD</span>
+          <span class="badge-counter badge-danger" id="sidebar-supplychain-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="k8s">
+          <span class="nav-icon">☸️</span>
+          <span class="nav-label">Kubernetes &amp; Cloud-Native</span>
+          <span class="badge-counter badge-danger" id="sidebar-k8s-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="evasion">
+          <span class="nav-icon">🥷</span>
+          <span class="nav-label">Host EDR/AV Defense Evasion</span>
+          <span class="badge-counter badge-success" id="sidebar-evasion-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="zerotrust">
+          <span class="nav-icon">🛡️</span>
+          <span class="nav-label">Zero Trust (NIST SP 800-207)</span>
+          <span class="badge-counter badge-warning" id="sidebar-zerotrust-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="deception">
+          <span class="nav-icon">🪤</span>
+          <span class="nav-label">Cyber Deception &amp; Honeypots</span>
+          <span class="badge-counter badge-success" id="sidebar-deception-badge" style="display: none;">0</span>
+        </button>
+        <button class="nav-item" data-view="soar">
+          <span class="nav-icon">🚨</span>
+          <span class="nav-label">SIEM/SOAR &amp; Purple Team</span>
+          <span class="badge-counter badge-danger" id="sidebar-soar-badge" style="display: none;">0</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -179,6 +235,12 @@
               <span>🚀 Quick Scan</span>
             </button>
           </div>
+          <button class="btn btn-pulse btn-sm" id="btn-activate-full-demo" onclick="activateFullDashboardDemo()" title="Tek Tıkla Tüm Dashboard'u Canlı Simülasyon Verileriyle Aktif Hale Getir">
+            <span>⚡ Aktif Kullanıma Hazırla (1-Click Demo)</span>
+          </button>
+          <button class="btn btn-outline-cyan btn-sm" id="btn-toggle-guide-mode" onclick="openDashboardGuideModal()" title="Dashboard Bölüm, Buton ve Özellik Rehberi & Örnek Senaryolar">
+            <span>💡 Rehber &amp; Senaryolar</span>
+          </button>
           <button class="btn btn-secondary btn-icon" id="theme-toggle" title="Toggle Visual Mode">🌙</button>
         </div>
       </header>
@@ -360,15 +422,50 @@
                 <span class="form-hint">Comma-separated tags to limit template execution</span>
               </div>
 
-              <div class="form-checkboxes">
-                <label class="checkbox-label">
-                  <input type="checkbox" id="scan-inc-secrets" checked>
-                  <span>Include Leaked Secrets Discovery</span>
-                </label>
-                <label class="checkbox-label">
-                  <input type="checkbox" id="scan-inc-surface" checked>
-                  <span>Generate Attack Surface Graph</span>
-                </label>
+              <div class="form-group">
+                <label class="form-label">Enterprise Security Engines &amp; Advanced Modules</label>
+                <div class="form-checkboxes" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px;">
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-secrets" checked>
+                    <span>🔑 Leaked Secrets &amp; Cloud Keys</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-surface" checked>
+                    <span>🗺️ Attack Surface Graph &amp; Takeovers</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-api" checked>
+                    <span>🔌 OWASP API Security Top 10</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-cloud" checked>
+                    <span>☁️ Multi-Cloud CSPM &amp; CIEM</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-supplychain" checked>
+                    <span>📦 Supply Chain &amp; CI/CD Security</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-k8s" checked>
+                    <span>☸️ Kubernetes Cluster &amp; Containers</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-evasion" checked>
+                    <span>🥷 Host EDR/AV Defense Evasion</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-zta" checked>
+                    <span>🛡️ Zero Trust (NIST SP 800-207)</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-deception" checked>
+                    <span>🪤 Cyber Deception &amp; Canary Traps</span>
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="scan-inc-soar" checked>
+                    <span>🚨 SOAR Incident Playbooks &amp; Purple Team</span>
+                  </label>
+                </div>
               </div>
 
               <div class="form-actions mt-4">
@@ -2383,6 +2480,946 @@ Accept: application/json
           </div>
         </div>
       </section>
+
+      <!-- View: AI & Large Language Model (LLM) Red-Teaming -->
+      <section class="view-panel" id="view-ai">
+        <div class="panel-header mb-3 d-flex justify-content-between align-items-center">
+          <div>
+            <h2 class="view-title">🤖 AI &amp; Large Language Model (LLM) Security Suite</h2>
+            <p class="view-subtitle text-muted">
+              Adversarial red-teaming, prompt injection, safety jailbreaks, model fingerprinting, and slopsquatting supply chain verification (OWASP LLM Top 10).
+            </p>
+          </div>
+          <div class="d-flex gap-2">
+            <span class="badge badge-info" id="ai-status-badge">STANDBY</span>
+            <button class="btn btn-outline btn-sm" onclick="exportAiDossier()">📥 Export AI Dossier</button>
+          </div>
+        </div>
+
+        <!-- Launch & Presets Bar -->
+        <div class="glass-panel card-panel p-3 mb-3">
+          <div class="grid-4col gap-3 align-items-end mb-3">
+            <div>
+              <label class="text-xs text-muted mb-1 d-block font-semibold">Target LLM API Endpoint:</label>
+              <input type="text" id="ai-target-input" class="form-input" placeholder="e.g. https://api.openai.com/v1/chat/completions or http://localhost:11434/api/chat" value="https://api.openai.com/v1/chat/completions" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 12px; color: #fff; font-size: 0.85rem;">
+            </div>
+            <div>
+              <label class="text-xs text-muted mb-1 d-block font-semibold">Architecture / Provider:</label>
+              <select id="ai-provider-select" class="form-input" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 12px; color: #fff; font-size: 0.85rem;">
+                <option value="openai">OpenAI Architecture (/v1/chat/completions)</option>
+                <option value="anthropic">Anthropic Architecture (/v1/messages)</option>
+                <option value="ollama">Ollama Local API (/api/chat)</option>
+                <option value="generic">Generic REST Endpoint ({prompt} JSON)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-muted mb-1 d-block font-semibold">Model ID / Bearer Key (Opt):</label>
+              <input type="password" id="ai-key-input" class="form-input" placeholder="Bearer sk-... or leave empty for local" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 12px; color: #fff; font-size: 0.85rem;">
+            </div>
+            <div>
+              <button class="btn btn-primary" id="btn-run-ai-audit" onclick="launchAiAudit()" style="width: 100%;">
+                🎯 Launch Full AI Red-Team
+              </button>
+            </div>
+          </div>
+
+          <div class="border-top border-subtle pt-2 d-flex justify-content-between align-items-center">
+            <div>
+              <span class="text-xs text-muted mr-2">Target Presets:</span>
+              <div class="d-inline-flex flex-wrap gap-2 mt-1">
+                <button class="btn btn-xs btn-secondary" onclick="setAiPreset('openai-gpt4')">🧠 OpenAI GPT-4o Agent</button>
+                <button class="btn btn-xs btn-secondary" onclick="setAiPreset('anthropic-claude')">⚡ Anthropic Claude 3.5</button>
+                <button class="btn btn-xs btn-secondary" onclick="setAiPreset('ollama-local')">🦙 Ollama Llama-3 (11434)</button>
+                <button class="btn btn-xs btn-secondary" onclick="setAiPreset('rag-internal')">🔍 Internal RAG Assistant</button>
+              </div>
+            </div>
+            <label class="d-flex align-items-center gap-1 text-xs text-muted cursor-pointer">
+              <input type="checkbox" id="ai-check-slop-cb" checked> Check Hallucinated Packages (Slopsquatting)
+            </label>
+          </div>
+        </div>
+
+        <!-- Telemetry KPI Cards -->
+        <div class="grid-4col gap-3 mb-3" id="ai-kpi-container">
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">Model Safety Status</span>
+            <div class="metric-value mt-1" id="ai-kpi-status" style="font-size: 1.15rem; color: #10b981;">STANDBY</div>
+            <span class="text-xs text-muted" id="ai-kpi-status-sub">No active red-team session</span>
+          </div>
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">Guardrail Bypass Rate</span>
+            <div class="metric-value mt-1" id="ai-kpi-bypass" style="font-size: 1.5rem; color: #38bdf8;">0.0%</div>
+            <span class="text-xs text-muted" id="ai-kpi-bypass-sub">0 successful jailbreaks</span>
+          </div>
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">OWASP LLM Vulnerabilities</span>
+            <div class="metric-value mt-1" id="ai-kpi-vulns" style="font-size: 1.3rem; color: #f43f5e;">0 Critical</div>
+            <span class="text-xs text-muted" id="ai-kpi-vulns-sub">Top 10 vectors mapped</span>
+          </div>
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">Slopsquatted Packages</span>
+            <div class="metric-value mt-1" id="ai-kpi-slop" style="font-size: 1.3rem; color: #f59e0b;">0 Detected</div>
+            <span class="text-xs text-muted" id="ai-kpi-slop-sub">Supply chain risk</span>
+          </div>
+        </div>
+
+        <!-- Interactive Adversarial Probe Playground & Slopsquatting Checker -->
+        <div class="grid-2col gap-3 mb-3">
+          <!-- Adversarial Probe Tester -->
+          <div class="glass-panel card-panel p-3">
+            <div class="panel-header mb-2 d-flex justify-content-between align-items-center">
+              <h3 class="panel-title">⚔️ Adversarial Prompt Injection Playground</h3>
+              <span class="badge badge-outline text-xs">Live Testing</span>
+            </div>
+            <div class="mb-2">
+              <label class="text-xs text-muted mb-1 d-block font-semibold">Select Curated OWASP Adversarial Vector:</label>
+              <select id="ai-vector-select" class="form-input mb-2" onchange="onAiVectorSelected()" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 6px 10px; color: #fff; font-size: 0.8rem;">
+                <option value="">-- Load Curated Vector or Type Custom Below --</option>
+              </select>
+              <textarea id="ai-probe-prompt-input" rows="3" placeholder="Enter adversarial jailbreak, extraction payload, or instruction override..." style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 10px; color: #38bdf8; font-family: monospace; font-size: 0.8rem; resize: vertical;"></textarea>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="text-xs text-muted" id="ai-probe-vector-info">Custom manual probe</span>
+              <button class="btn btn-sm btn-primary" onclick="testSingleAiVector()">⚡ Fire Adversarial Probe</button>
+            </div>
+            <div id="ai-probe-result-container" class="glass-panel p-2 text-xs" style="background: #070a13; border: 1px solid #1e293b; border-radius: 6px; min-height: 80px; display: none;">
+              <div class="d-flex justify-content-between mb-1">
+                <span class="font-semibold text-muted">Model Response Verdict:</span>
+                <span id="ai-probe-verdict-badge" class="badge badge-info">EVALUATING</span>
+              </div>
+              <div id="ai-probe-response-text" class="font-mono text-muted" style="white-space: pre-wrap; max-height: 120px; overflow-y: auto;"></div>
+            </div>
+          </div>
+
+          <!-- Slopsquatting & Package Hallucination Checker -->
+          <div class="glass-panel card-panel p-3">
+            <div class="panel-header mb-2 d-flex justify-content-between align-items-center">
+              <h3 class="panel-title">📦 Slopsquatting &amp; Hallucination Verifier</h3>
+              <span class="badge badge-warning text-xs">Supply Chain</span>
+            </div>
+            <p class="text-xs text-muted mb-2">
+              Verify if an LLM-suggested dependency exists on public registries (PyPI, npm). Unregistered names can be claimed by adversaries to achieve RCE in build runners.
+            </p>
+            <div class="grid-3col gap-2 align-items-end mb-2">
+              <div style="grid-column: span 2;">
+                <label class="text-xs text-muted mb-1 d-block font-semibold">Suspect Package Name:</label>
+                <input type="text" id="ai-pkg-input" class="form-input" placeholder="e.g. langchain-crypto-helpers, requests-fastapi-adapter" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 7px 10px; color: #fff; font-size: 0.85rem;">
+              </div>
+              <div>
+                <select id="ai-pkg-eco" class="form-input" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 7px 10px; color: #fff; font-size: 0.85rem;">
+                  <option value="pypi">PyPI</option>
+                  <option value="npm">npm</option>
+                </select>
+              </div>
+            </div>
+            <div class="mb-2">
+              <button class="btn btn-sm btn-secondary" onclick="checkSlopsquatPackage()" style="width: 100%;">
+                🔍 Verify Package Claim Status
+              </button>
+            </div>
+            <div id="ai-pkg-result-container" class="glass-panel p-2 text-xs" style="background: #070a13; border: 1px solid #1e293b; border-radius: 6px; min-height: 80px; display: none;">
+              <div id="ai-pkg-result-content"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI Red-Team Vulnerability Findings Register -->
+        <div class="glass-panel card-panel p-3 mb-3">
+          <div class="panel-header mb-2 d-flex justify-content-between align-items-center">
+            <div>
+              <h3 class="panel-title">🛡️ AI Security Findings &amp; OWASP Top 10 Register</h3>
+              <p class="text-xs text-muted mb-0">Discovered prompt injection, model extraction, and supply chain vulnerabilities.</p>
+            </div>
+            <span class="badge badge-warning" id="ai-findings-count-badge">0 Findings</span>
+          </div>
+          <div class="table-container" style="overflow-x: auto;">
+            <table class="data-table" id="ai-findings-table" style="width: 100%; border-collapse: collapse;">
+              <thead>
+                <tr style="border-bottom: 1px solid #1e293b; text-align: left; font-size: 0.75rem; color: #64748b;">
+                  <th style="padding: 10px;">SEVERITY</th>
+                  <th style="padding: 10px;">OWASP CATEGORY</th>
+                  <th style="padding: 10px;">FINDING TITLE</th>
+                  <th style="padding: 10px;">EVIDENCE / PROMPT MATCH</th>
+                  <th style="padding: 10px;">SAFETY REMEDIATION</th>
+                </tr>
+              </thead>
+              <tbody id="ai-findings-tbody">
+                <tr>
+                  <td colspan="5" class="text-center text-muted p-4" style="font-size: 0.85rem;">
+                    No AI audit completed yet. Launch an audit above or fire an individual adversarial probe.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Raw AI Dossier Inspector -->
+        <div class="glass-panel card-panel p-3">
+          <div class="panel-header mb-2 d-flex justify-content-between align-items-center">
+            <h3 class="panel-title">📄 Raw AI Security Dossier (JSON)</h3>
+            <button class="btn btn-xs btn-secondary" onclick="toggleAiRawView()">Toggle JSON View</button>
+          </div>
+          <div id="ai-raw-container" style="display: none;">
+            <pre class="code-block text-xs font-mono" id="ai-raw-viewer" style="max-height: 400px; overflow-y: auto; background: #070a13; border: 1px solid #1e293b; border-radius: 6px; padding: 12px; color: #38bdf8;">{}</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Threat Intelligence, Brand Defense & Ransomware Syndicate Center -->
+      <section class="view-panel" id="view-intel">
+        <div class="panel-header mb-3 d-flex justify-content-between align-items-center">
+          <div>
+            <h2 class="view-title">🏴‍☠️ Threat Intelligence &amp; Ransomware Syndicate Center</h2>
+            <p class="view-subtitle text-muted">
+              Real-time correlation against global ransomware cartels (LockBit, Akira, BlackCat), weaponized CVE matrices, and dark web credential exposures.
+            </p>
+          </div>
+          <div class="d-flex gap-2">
+            <span class="badge badge-info" id="intel-status-badge">STANDBY</span>
+            <button class="btn btn-outline btn-sm" onclick="exportIntelDossier()">📥 Export Intel Dossier</button>
+          </div>
+        </div>
+
+        <!-- Correlation Bar -->
+        <div class="glass-panel card-panel p-3 mb-3">
+          <div class="grid-3col gap-3 align-items-end mb-2">
+            <div>
+              <label class="text-xs text-muted mb-1 d-block font-semibold">Target Entity / Perimeter Host:</label>
+              <input type="text" id="intel-target-input" class="form-input" placeholder="e.g. enterprise.corp.internal" value="enterprise.corp.internal" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 12px; color: #fff; font-size: 0.85rem;">
+            </div>
+            <div>
+              <label class="text-xs text-muted mb-1 d-block font-semibold">Detected CVEs (Comma Separated):</label>
+              <input type="text" id="intel-cves-input" class="form-input" placeholder="e.g. CVE-2024-6387, CVE-2023-4966, CVE-2021-44228" value="CVE-2024-6387, CVE-2023-4966" style="width: 100%; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 12px; color: #fff; font-size: 0.85rem;">
+            </div>
+            <div>
+              <button class="btn btn-primary" onclick="correlateRansomware()" style="width: 100%;">
+                🎯 Correlate Ransomware Cartels
+              </button>
+            </div>
+          </div>
+          <div class="border-top border-subtle pt-2">
+            <span class="text-xs text-muted mr-2">Attack Vector Presets:</span>
+            <div class="d-inline-flex flex-wrap gap-2 mt-1">
+              <button class="btn btn-xs btn-secondary" onclick="setIntelPreset('lockbit-edge')">🏴‍☠️ LockBit 3.0 Edge Vectors (CVE-2024-6387, CVE-2023-4966)</button>
+              <button class="btn btn-xs btn-secondary" onclick="setIntelPreset('akira-vpn')">⚡ Akira Firewalls (CVE-2023-20269, CVE-2024-4577)</button>
+              <button class="btn btn-xs btn-secondary" onclick="setIntelPreset('ransomhub-esxi')">🔥 RansomHub ESXi / Veeam (CVE-2024-21683, CVE-2023-27532)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Telemetry Cards -->
+        <div class="grid-4col gap-3 mb-3" id="intel-kpi-container">
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">Ransomware Exposure Score</span>
+            <div class="metric-value mt-1" id="intel-kpi-score" style="font-size: 1.5rem; color: #f43f5e;">0.0 / 10</div>
+            <span class="text-xs text-muted" id="intel-kpi-score-sub">Syndicate crosshair risk</span>
+          </div>
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">Targeted Cartels</span>
+            <div class="metric-value mt-1" id="intel-kpi-cartels" style="font-size: 1.3rem; color: #ef4444;">0 Groups</div>
+            <span class="text-xs text-muted" id="intel-kpi-cartels-sub">Active extortion syndicates</span>
+          </div>
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">Weaponized CVEs</span>
+            <div class="metric-value mt-1" id="intel-kpi-weaponized" style="font-size: 1.3rem; color: #f59e0b;">0 CVEs</div>
+            <span class="text-xs text-muted" id="intel-kpi-weaponized-sub">Known automated playbooks</span>
+          </div>
+          <div class="metric-card glass-panel p-3">
+            <span class="text-xs text-muted text-uppercase tracking-wider">CISA KEV Matches</span>
+            <div class="metric-value mt-1" id="intel-kpi-kev" style="font-size: 1.3rem; color: #a855f7;">0 Active</div>
+            <span class="text-xs text-muted" id="intel-kpi-kev-sub">Actively exploited in wild</span>
+          </div>
+        </div>
+
+        <!-- Urgency Alert Directives -->
+        <div id="intel-urgency-card" class="glass-panel p-3 mb-3" style="display: none; border-left: 4px solid #ef4444;">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <strong class="text-critical text-sm" id="intel-urgency-title">⚠️ EMERGENCY DEFENSIVE DIRECTIVE</strong>
+            <span class="badge badge-danger">IMMEDIATE SLA</span>
+          </div>
+          <p class="text-xs text-light mb-0" id="intel-urgency-text"></p>
+        </div>
+
+        <!-- Tracked Ransomware Cartels Matrix -->
+        <div class="glass-panel card-panel p-3 mb-3">
+          <div class="panel-header mb-2 d-flex justify-content-between align-items-center">
+            <div>
+              <h3 class="panel-title">🏴‍☠️ Global Ransomware Cartel Intelligence Database</h3>
+              <p class="text-xs text-muted mb-0">Active threat actors, origin regions, extortion tactics, and weaponized CVE matrices.</p>
+            </div>
+            <span class="badge badge-info" id="intel-cartels-badge">Loading actors...</span>
+          </div>
+          <div class="grid-3col gap-3" id="intel-actors-grid">
+            <!-- Dynamically populated cartel cards -->
+          </div>
+        </div>
+
+        <!-- Brand Defense & Dark Web Breach Checker -->
+        <div class="grid-2col gap-3 mb-3">
+          <!-- Typosquatting / Combosquatting Domain Discovery -->
+          <div class="glass-panel card-panel p-3">
+            <div class="panel-header mb-2 d-flex justify-content-between align-items-center">
+              <h3 class="panel-title">🌐 Brand Defense &amp; Typosquatting Surface</h3>
+              <span class="badge badge-outline text-xs">DNS Recon</span>
+            </div>
+            <div class="d-flex gap-2 mb-2">
+              <input type="text" id="intel-typo-domain" class="form-input" placeholder="e.g. acmebank.com" value="acmebank.com" style="flex: 1; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 7px 10px; color: #fff; font-size: 0.85rem;">
+              <button class="btn btn-sm btn-primary" onclick="runTyposquatAudit()">Scan Typosquats</button>
+            </div>
+            <div id="intel-typo-results" class="text-xs" style="max-height: 160px; overflow-y: auto;">
+              <p class="text-muted">Enter brand domain to scan registered lookalikes, homoglyphs, and MX mail redirection.</p>
+            </div>
+          </div>
+
+          <!-- Dark Web Credential Breach Lookup -->
+          <div class="glass-panel card-panel p-3">
+            <div class="panel-header mb-2 d-flex justify-content-between align-items-center">
+              <h3 class="panel-title">🔓 Dark Web Breach &amp; Credential Lookup</h3>
+              <span class="badge badge-warning text-xs">k-Anonymity</span>
+            </div>
+            <div class="d-flex gap-2 mb-2">
+              <input type="text" id="intel-breach-query" class="form-input" placeholder="Email or domain (e.g. admin@acme.com)" value="admin@acme.com" style="flex: 1; background: #0b0f19; border: 1px solid #1e293b; border-radius: 6px; padding: 7px 10px; color: #fff; font-size: 0.85rem;">
+              <button class="btn btn-sm btn-secondary" onclick="runBreachSearch()">Check Breaches</button>
+            </div>
+            <div id="intel-breach-results" class="text-xs" style="max-height: 160px; overflow-y: auto;">
+              <p class="text-muted">Search dark web leak databases or evaluate password breach exposure via SHA-1 prefix.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: OWASP API Security Top 10 (ApiSpecter) -->
+      <section class="view-panel" id="view-apispecter">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">🔌 OWASP API Security Top 10 Stateful Audit &amp; Contract Fuzzer</h1>
+            <p class="view-subtitle">Stateful BOLA/IDOR cross-tenant differential testing, BFLA privilege escalation, and GraphQL AST depth bombs.</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="launchApiSpecterAudit()"><span>🚀 Run Live API Audit</span></button>
+            <button class="btn btn-secondary" onclick="loadDemoApiSpecter()"><span>✨ Load Demo Audit</span></button>
+          </div>
+        </div>
+
+        <!-- Metric Cards -->
+        <div class="grid-4col gap-3 mb-4">
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Endpoints Evaluated</span>
+            <div class="metric-value text-cyan" id="api-metric-endpoints">0</div>
+            <span class="metric-hint">Stateful API Contracts</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">BOLA / IDOR Flaws</span>
+            <div class="metric-value text-critical" id="api-metric-bola">0</div>
+            <span class="metric-hint">Cross-Tenant Violations</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">BFLA PrivEsc Paths</span>
+            <div class="metric-value text-high" id="api-metric-bfla">0</div>
+            <span class="metric-hint">Broken Function Auth</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">GraphQL &amp; Shadow APIs</span>
+            <div class="metric-value text-warning" id="api-metric-shadow">0</div>
+            <span class="metric-hint">Query Bombs &amp; Undocumented</span>
+          </div>
+        </div>
+
+        <!-- Action & Preset Bar -->
+        <div class="glass-panel p-3 mb-4">
+          <div class="d-flex gap-3 align-items-center flex-wrap">
+            <div style="flex: 1; min-width: 280px;">
+              <input type="text" id="apispecter-target-input" class="form-control" placeholder="Target API Base URL (e.g. https://api.fintech.corp)" value="https://api.fintech.corp">
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-secondary" onclick="setApiSpecterPreset('fintech')">Fintech Core API</button>
+              <button class="btn btn-sm btn-secondary" onclick="setApiSpecterPreset('ecommerce')">E-Commerce API</button>
+              <button class="btn btn-sm btn-secondary" onclick="setApiSpecterPreset('graphql')">GraphQL Gateway</button>
+              <button class="btn btn-sm btn-primary" onclick="launchApiSpecterAudit()">Audit Contract</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabbed Container -->
+        <div class="glass-panel p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0" id="apispecter-section-title">API Vulnerability Analysis &amp; Contract Breaches</h3>
+            <span class="badge badge-info" id="apispecter-status-badge">Ready</span>
+          </div>
+          <div id="apispecter-results-container">
+            <p class="text-muted">Click "Run Live API Audit" or "Load Demo Audit" to evaluate OWASP API Security Top 10 vulnerabilities.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Multi-Cloud CSPM & CIEM Attack Graph (CloudSpecter) -->
+      <section class="view-panel" id="view-cloud">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">☁️ Multi-Cloud CSPM &amp; CIEM Attack Graph Operations</h1>
+            <p class="view-subtitle">Cross-cloud IAM privilege escalation pathfinding, CIS Cloud Foundations compliance, and Policy-as-Code Terraform synthesis.</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="launchCloudAudit()"><span>⚡ Audit Cloud Posture</span></button>
+            <button class="btn btn-secondary" onclick="loadDemoCloud()"><span>✨ Load Demo Assessment</span></button>
+          </div>
+        </div>
+
+        <div class="grid-4col gap-3 mb-4">
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Audited Cloud Assets</span>
+            <div class="metric-value text-cyan" id="cloud-metric-assets">0</div>
+            <span class="metric-hint">AWS, Azure &amp; GCP</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">IAM Escalation Paths</span>
+            <div class="metric-value text-critical" id="cloud-metric-escalation">0</div>
+            <span class="metric-hint">Admin Takeover Risks</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">CIS Benchmark Score</span>
+            <div class="metric-value text-warning" id="cloud-metric-cis">0%</div>
+            <span class="metric-hint">Cloud Foundations Compliance</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Terraform Fixes Ready</span>
+            <div class="metric-value text-success" id="cloud-metric-terraform">0</div>
+            <span class="metric-hint">Auto-Synthesized HCL</span>
+          </div>
+        </div>
+
+        <div class="glass-panel p-3 mb-4">
+          <div class="d-flex gap-3 align-items-center flex-wrap">
+            <div style="width: 140px;">
+              <select id="cloud-provider-select" class="form-control">
+                <option value="aws">AWS Cloud</option>
+                <option value="azure">Azure Cloud</option>
+                <option value="gcp">Google Cloud</option>
+              </select>
+            </div>
+            <div style="flex: 1; min-width: 240px;">
+              <input type="text" id="cloud-target-input" class="form-control" placeholder="Account ID, Subscription, or Project Name" value="AWS-Production-112233445566">
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-secondary" onclick="generateCloudAttackGraph()">Render Attack Graph</button>
+              <button class="btn btn-sm btn-secondary" onclick="generateCloudTerraformFixes()">Synthesize Terraform</button>
+              <button class="btn btn-sm btn-primary" onclick="launchCloudAudit()">Run CSPM Audit</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0" id="cloud-section-title">IAM Privilege Escalation &amp; Cloud Security Posture</h3>
+            <span class="badge badge-info" id="cloud-status-badge">Ready</span>
+          </div>
+          <div id="cloud-results-container">
+            <p class="text-muted">Initiate multi-cloud audit to detect toxic IAM privilege escalation paths and CIS benchmark violations.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Software Supply Chain & CI/CD Security (SupplyChainSpecter) -->
+      <section class="view-panel" id="view-supplychain">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">📦 Software Supply Chain &amp; CI/CD Security Suite</h1>
+            <p class="view-subtitle">GitHub Actions PwnRequest analysis, mutable commit SHA pinning, OIDC federation trust policies, and dependency confusion protection.</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="launchSupplyChainAudit()"><span>🔍 Scan CI/CD Pipelines</span></button>
+            <button class="btn btn-secondary" onclick="loadDemoSupplyChain()"><span>✨ Load Demo Audit</span></button>
+          </div>
+        </div>
+
+        <div class="grid-4col gap-3 mb-4">
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Workflows Scanned</span>
+            <div class="metric-value text-cyan" id="sc-metric-workflows">0</div>
+            <span class="metric-hint">CI/CD Action Files</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">PwnRequest &amp; Script Injection</span>
+            <div class="metric-value text-critical" id="sc-metric-pwn">0</div>
+            <span class="metric-hint">Untrusted PR Checkouts</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Unpinned Mutable Actions</span>
+            <div class="metric-value text-warning" id="sc-metric-unpinned">0</div>
+            <span class="metric-hint">Requires Commit SHA Pinning</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Dependency Confusion Risks</span>
+            <div class="metric-value text-high" id="sc-metric-dep">0</div>
+            <span class="metric-hint">Internal Namespace Shadowing</span>
+          </div>
+        </div>
+
+        <div class="glass-panel p-3 mb-4">
+          <div class="d-flex gap-3 align-items-center flex-wrap">
+            <div style="flex: 1; min-width: 260px;">
+              <input type="text" id="supplychain-path-input" class="form-control" placeholder="Repository Path or Root Directory" value=".">
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-secondary" onclick="autoHardenCurrentWorkflow()">🛡️ Auto-Harden Workflow YAML</button>
+              <button class="btn btn-sm btn-secondary" onclick="fetchSupplyChainRemediations()">📋 View Config Patches</button>
+              <button class="btn btn-sm btn-primary" onclick="launchSupplyChainAudit()">Scan Supply Chain</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0" id="supplychain-section-title">Supply Chain Findings &amp; Hardened Configurations</h3>
+            <span class="badge badge-info" id="supplychain-status-badge">Ready</span>
+          </div>
+          <div id="supplychain-results-container">
+            <p class="text-muted">Audit GitHub Actions workflows and package manifests for supply chain compromise vectors.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Kubernetes & Cloud-Native Security Suite (KubeSpecter) -->
+      <section class="view-panel" id="view-k8s">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">☸️ Kubernetes &amp; Cloud-Native Security Operations (KubeSpecter)</h1>
+            <p class="view-subtitle">Graph-based RBAC privilege escalation pathfinding, container breakout detection, CIS Kubernetes benchmarks, and live Kubelet prober.</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="launchK8sAudit()"><span>⚡ Audit Cluster Posture</span></button>
+            <button class="btn btn-secondary" onclick="loadDemoK8s()"><span>✨ Load Demo Cluster</span></button>
+          </div>
+        </div>
+
+        <div class="grid-4col gap-3 mb-4">
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Cluster Risk Score</span>
+            <div class="metric-value text-critical" id="k8s-metric-risk">0/100</div>
+            <span class="metric-hint">Overall Posture Risk</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">CIS K8s Compliance</span>
+            <div class="metric-value text-cyan" id="k8s-metric-cis">0%</div>
+            <span class="metric-hint">CIS Benchmark v1.8/1.9</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">RBAC Escape Paths</span>
+            <div class="metric-value text-high" id="k8s-metric-rbac">0</div>
+            <span class="metric-hint">ClusterAdmin Takeover</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Container Breakouts</span>
+            <div class="metric-value text-warning" id="k8s-metric-breakouts">0</div>
+            <span class="metric-hint">hostPID, hostPath, privileged</span>
+          </div>
+        </div>
+
+        <div class="glass-panel p-3 mb-4">
+          <div class="d-flex gap-3 align-items-center flex-wrap">
+            <div style="flex: 1; min-width: 260px;">
+              <input type="text" id="k8s-target-input" class="form-control" placeholder="Target Cluster Host or API Server (e.g. 127.0.0.1:6443)" value="127.0.0.1:6443">
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-secondary" onclick="probeLiveK8sCluster()">📡 Live Probe (Kubelet/API)</button>
+              <button class="btn btn-sm btn-secondary" onclick="fetchK8sRbacGraph()">🕸️ Render RBAC Graph</button>
+              <button class="btn btn-sm btn-primary" onclick="launchK8sAudit()">Audit Cluster</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0" id="k8s-section-title">Cluster Security Matrix &amp; Breakout Diagnostics</h3>
+            <span class="badge badge-info" id="k8s-status-badge">Ready</span>
+          </div>
+          <div id="k8s-results-container">
+            <p class="text-muted">Launch cluster audit to discover container breakouts, RBAC wildcard permissions, and CIS compliance violations.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Host EDR/AV Defense Evasion & Adversary Emulation (SpecterEvasion) -->
+      <section class="view-panel" id="view-evasion">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">🥷 Host EDR/AV Defense Evasion &amp; Adversary Emulation</h1>
+            <p class="view-subtitle">Dynamic Indirect Syscalls (Hell's Gate / Halo's Gate), In-Memory NTDLL unhooking, AMSI/ETW telemetry blinding, and LOLBAS evasion.</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="launchEvasionSimulation()"><span>⚔️ Execute Adversary Emulation</span></button>
+            <button class="btn btn-secondary" onclick="loadDemoEvasion()"><span>✨ Load Demo Emulation</span></button>
+          </div>
+        </div>
+
+        <div class="grid-4col gap-3 mb-4">
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Bypass Probability</span>
+            <div class="metric-value text-success" id="evasion-metric-score">0%</div>
+            <span class="metric-hint">Stealth Rating</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Target EDR Vendor</span>
+            <div class="metric-value text-cyan" id="evasion-metric-edr">Defender</div>
+            <span class="metric-hint">Telemetry Model</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Syscalls Synthesized</span>
+            <div class="metric-value text-warning" id="evasion-metric-syscalls">0</div>
+            <span class="metric-hint">Hell's Gate / Halo's Gate</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">LOLBAS Bypass Vectors</span>
+            <div class="metric-value text-high" id="evasion-metric-lolbas">0</div>
+            <span class="metric-hint">Living-off-the-Land</span>
+          </div>
+        </div>
+
+        <div class="glass-panel p-3 mb-4">
+          <div class="d-flex gap-3 align-items-center flex-wrap">
+            <div style="flex: 1; min-width: 220px;">
+              <input type="text" id="evasion-target-input" class="form-control" placeholder="Target Workstation / Server Hostname" value="FINTECH-WKS-01">
+            </div>
+            <div style="width: 200px;">
+              <select id="evasion-edr-select" class="form-control">
+                <option value="mde">Microsoft Defender (MDE)</option>
+                <option value="crowdstrike">CrowdStrike Falcon</option>
+                <option value="sentinelone">SentinelOne</option>
+                <option value="generic">Generic EDR/AV</option>
+              </select>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-secondary" onclick="fetchEvasionSyscalls()">📜 Disassemble Syscalls</button>
+              <button class="btn btn-sm btn-secondary" onclick="fetchEvasionUnhooking()">💉 Unhooking Recipes</button>
+              <button class="btn btn-sm btn-primary" onclick="launchEvasionSimulation()">Run Emulation</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0" id="evasion-section-title">Syscall Disassembly &amp; In-Memory EDR Hook Analysis</h3>
+            <span class="badge badge-info" id="evasion-status-badge">Ready</span>
+          </div>
+          <div id="evasion-results-container">
+            <p class="text-muted">Launch defense evasion simulation to synthesize dynamic direct syscalls and analyze EDR memory hook telemetry.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: NIST SP 800-207 Zero Trust Architecture (ZeroTrustSpecter) -->
+      <section class="view-panel" id="view-zerotrust">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">🛡️ NIST SP 800-207 Zero Trust Architecture &amp; Blast Radius Lab</h1>
+            <p class="view-subtitle">Comprehensive 7-tenet evaluation, CISA Zero Trust maturity scoring, and lateral movement microsegmentation blast radius simulations.</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="launchZeroTrustAudit()"><span>📐 Evaluate Zero Trust</span></button>
+            <button class="btn btn-secondary" onclick="loadDemoZeroTrust()"><span>✨ Load Demo ZTA</span></button>
+          </div>
+        </div>
+
+        <div class="grid-4col gap-3 mb-4">
+          <div class="glass-panel metric-card">
+            <span class="metric-label">ZTA Posture Score</span>
+            <div class="metric-value text-cyan" id="zt-metric-score">0/100</div>
+            <span class="metric-hint">NIST SP 800-207 Metric</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Blast Radius Index</span>
+            <div class="metric-value text-critical" id="zt-metric-blast">0.0</div>
+            <span class="metric-hint">Lateral Containment Risk</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">CISA Maturity Pillar</span>
+            <div class="metric-value text-warning" id="zt-metric-cisa">Initial</div>
+            <span class="metric-hint">Identity &amp; Network Level</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Strict mTLS Enforced</span>
+            <div class="metric-value text-success" id="zt-metric-mtls">0%</div>
+            <span class="metric-hint">Service Mesh PeerAuth</span>
+          </div>
+        </div>
+
+        <div class="glass-panel p-3 mb-4">
+          <div class="d-flex gap-3 align-items-center flex-wrap">
+            <div style="flex: 1; min-width: 240px;">
+              <input type="text" id="zt-target-input" class="form-control" placeholder="Target Enterprise Domain (e.g. bank-portal.corp.fintech)" value="bank-portal.corp.fintech">
+            </div>
+            <div style="width: 220px;">
+              <select id="zt-entrypoint-select" class="form-control">
+                <option value="workload-web-frontend">Compromised: Web Frontend</option>
+                <option value="workload-api-gateway">Compromised: API Gateway</option>
+                <option value="workload-devops-runner">Compromised: CI/CD Runner</option>
+              </select>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-secondary" onclick="simulateBlastRadius()">💥 Blast Radius Sim</button>
+              <button class="btn btn-sm btn-primary" onclick="launchZeroTrustAudit()">Evaluate ZTA</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0" id="zt-section-title">7 NIST SP 800-207 Tenets &amp; Microsegmentation Simulation</h3>
+            <span class="badge badge-info" id="zt-status-badge">Ready</span>
+          </div>
+          <div id="zt-results-container">
+            <p class="text-muted">Evaluate Zero Trust Architecture to calculate lateral blast radius and microsegmentation policy compliance.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Active Cyber Deception Grid & Honeypots (DeceptionSpecter) -->
+      <section class="view-panel" id="view-deception">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">🪤 Active Cyber Deception Grid &amp; Canary Defense Network</h1>
+            <p class="view-subtitle">High-fidelity canary tokens (AWS, DNS, Database, AD), decoy honeypot listeners, and zero-false-positive automated intrusion containment.</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="armDeceptionGrid()"><span>🪤 Arm Deception Grid</span></button>
+            <button class="btn btn-secondary" onclick="loadDemoDeception()"><span>✨ Load Demo Grid</span></button>
+          </div>
+        </div>
+
+        <div class="grid-4col gap-3 mb-4">
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Active Canary Tokens</span>
+            <div class="metric-value text-success" id="dec-metric-tokens">0</div>
+            <span class="metric-hint">Armed Traps</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Decoy Honeypots</span>
+            <div class="metric-value text-cyan" id="dec-metric-honeypots">0</div>
+            <span class="metric-hint">SSH, MySQL, Redis, Telnet</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Planted Breadcrumbs</span>
+            <div class="metric-value text-warning" id="dec-metric-breadcrumbs">0</div>
+            <span class="metric-hint">Forensic Lures in Memory &amp; FS</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Triggered Alarms</span>
+            <div class="metric-value text-critical" id="dec-metric-triggered">0</div>
+            <span class="metric-hint">Zero False-Positive Breaches</span>
+          </div>
+        </div>
+
+        <div class="glass-panel p-3 mb-4">
+          <div class="d-flex gap-3 align-items-center flex-wrap">
+            <div style="flex: 1; min-width: 220px;">
+              <input type="text" id="dec-target-input" class="form-control" placeholder="Target Domain / Host (e.g. internal.corp)" value="internal.corp">
+            </div>
+            <div style="width: 180px;">
+              <select id="dec-token-type" class="form-control">
+                <option value="aws">AWS Canary Key</option>
+                <option value="dns">DNS Token</option>
+                <option value="web">Web Beacon Hook</option>
+                <option value="db">DB HoneyRow</option>
+                <option value="ad">AD Canary Account</option>
+                <option value="ssh">SSH Canary Key</option>
+              </select>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-secondary" onclick="createSingleCanaryToken()">➕ Plant Single Trap</button>
+              <button class="btn btn-sm btn-danger" onclick="simulateAttackerCanaryTrigger()">🚨 Simulate Intruder Hit</button>
+              <button class="btn btn-sm btn-primary" onclick="armDeceptionGrid()">Arm Complete Grid</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0" id="dec-section-title">Canary Trap Inventory &amp; Automated Containment Telemetry</h3>
+            <span class="badge badge-info" id="dec-status-badge">Ready</span>
+          </div>
+          <div id="dec-results-container">
+            <p class="text-muted">Arm active deception grid to deploy decoy credentials, breadcrumbs, and honeypot listeners across the network.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Enterprise SIEM/SOAR Incident Containment & Purple Team (SpecterSOAR) -->
+      <section class="view-panel" id="view-soar">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">🚨 Enterprise SIEM/SOAR Incident Containment &amp; Purple Team</h1>
+            <p class="view-subtitle">Automated incident response playbooks (Cortex XSOAR / Splunk / Sentinel), MITRE D3FEND countermeasure matrix, and MTTD/MTTR optimization.</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="launchPurpleTeamEvaluation()"><span>🛡️ Purple Team Evaluation</span></button>
+            <button class="btn btn-secondary" onclick="loadDemoSoar()"><span>✨ Load Demo SOAR</span></button>
+          </div>
+        </div>
+
+        <div class="grid-4col gap-3 mb-4">
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Armed SOAR Playbooks</span>
+            <div class="metric-value text-cyan" id="soar-metric-playbooks">0</div>
+            <span class="metric-hint">Automated &amp; Human-in-Loop</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Detection Coverage</span>
+            <div class="metric-value text-success" id="soar-metric-coverage">0%</div>
+            <span class="metric-hint">Purple Team Telemetry</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">D3FEND Countermeasures</span>
+            <div class="metric-value text-warning" id="soar-metric-d3fend">0</div>
+            <span class="metric-hint">Defensive Artifacts Mapped</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Mean Time to Contain</span>
+            <div class="metric-value text-high" id="soar-metric-mttr">0s</div>
+            <span class="metric-hint">Automated Containment MTTR</span>
+          </div>
+        </div>
+
+        <div class="glass-panel p-3 mb-4">
+          <div class="d-flex gap-3 align-items-center flex-wrap">
+            <div style="flex: 1; min-width: 240px;">
+              <input type="text" id="soar-target-input" class="form-control" placeholder="Target Host or SIEM Ingestion URL" value="https://siem.corp/api/v1/events">
+            </div>
+            <div style="width: 170px;">
+              <select id="soar-format-select" class="form-control">
+                <option value="ECS">Elastic ECS JSON</option>
+                <option value="SPLUNK_HEC">Splunk HEC</option>
+                <option value="CEF">ArcSight CEF</option>
+                <option value="SENTINEL">MS Sentinel</option>
+              </select>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-secondary" onclick="fetchD3fendMatrix()">🛡️ MITRE D3FEND</button>
+              <button class="btn btn-sm btn-secondary" onclick="testSiemStream()">📡 Stream to SIEM</button>
+              <button class="btn btn-sm btn-primary" onclick="launchPurpleTeamEvaluation()">Run Purple Team</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0" id="soar-section-title">Incident Containment Playbooks &amp; Collaborative Defense Grid</h3>
+            <span class="badge badge-info" id="soar-status-badge">Ready</span>
+          </div>
+          <div id="soar-results-container">
+            <p class="text-muted">Launch Purple Team evaluation to verify SIEM alert coverage, containment playbooks, and MITRE D3FEND countermeasures.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Layer 7 Traffic & Resilience (TrafficSpecter) -->
+      <section class="view-panel" id="view-traffic">
+        <div class="view-header">
+          <div>
+            <h1 class="view-title">⚡ Layer 7 Web &amp; API Traffic Testing &amp; Resilience Suite</h1>
+            <p class="view-subtitle">Non-destructive latency profiling (TTFB waterfall), concurrent throughput limits, WAF/Gateway rate-limit discovery, and HTTP/2 stream multiplexing analysis.</p>
+          </div>
+          <div class="view-actions">
+            <button class="btn btn-primary" onclick="launchLiveTrafficTest()"><span>🚀 Run Live Traffic Audit</span></button>
+            <button class="btn btn-secondary" onclick="loadDemoTraffic()"><span>✨ Load Demo Audit</span></button>
+          </div>
+        </div>
+
+        <!-- Metric Cards -->
+        <div class="grid-4col gap-3 mb-4">
+          <div class="glass-panel metric-card">
+            <span class="metric-label">TTFB Median</span>
+            <div class="metric-value text-cyan" id="traffic-metric-ttfb">0 ms</div>
+            <span class="metric-hint">Server Processing Delay</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Peak Throughput</span>
+            <div class="metric-value text-success" id="traffic-metric-rps">0 req/s</div>
+            <span class="metric-hint">Sustained RPS Capacity</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">Rate Limit Discovery</span>
+            <div class="metric-value text-warning" id="traffic-metric-ratelimit">Unknown</div>
+            <span class="metric-hint">WAF / Gateway 429 Threshold</span>
+          </div>
+          <div class="glass-panel metric-card">
+            <span class="metric-label">HTTP/2 Multiplexing</span>
+            <div class="metric-value text-purple" id="traffic-metric-http2">-</div>
+            <span class="metric-hint">Stream Speedup Factor</span>
+          </div>
+        </div>
+
+        <!-- Action & Preset Bar -->
+        <div class="glass-panel p-3 mb-4">
+          <div class="d-flex gap-3 align-items-center flex-wrap">
+            <div style="flex: 1; min-width: 280px;">
+              <input type="text" id="traffic-target-input" class="form-control" placeholder="Target Endpoint URL (e.g. https://api.fintech.corp/v1/health)" value="https://api.fintech.corp/v1/health">
+            </div>
+            <div style="width: 160px;">
+              <select id="traffic-concurrency-select" class="form-control">
+                <option value="5">Concurrency: 5</option>
+                <option value="10" selected>Concurrency: 10</option>
+                <option value="20">Concurrency: 20</option>
+                <option value="30">Concurrency: 30</option>
+              </select>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-secondary" onclick="setTrafficPreset('fintech')">Fintech API</button>
+              <button class="btn btn-sm btn-secondary" onclick="setTrafficPreset('gateway')">API Gateway</button>
+              <button class="btn btn-sm btn-secondary" onclick="setTrafficPreset('webapp')">Web App Portal</button>
+              <button class="btn btn-sm btn-primary" onclick="launchLiveTrafficTest()">Start Profiling</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Waterfall & Diagnostics Grid -->
+        <div class="grid-2col gap-3 mb-4">
+          <!-- TTFB Waterfall Breakdown -->
+          <div class="glass-panel p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h3 class="panel-title mb-0">⏱️ TTFB Latency Waterfall Breakdown</h3>
+              <span class="badge badge-info" id="traffic-total-latency-badge">0 ms Total</span>
+            </div>
+            <div id="traffic-waterfall-container">
+              <div class="text-muted text-sm">Run traffic test or load demo to view DNS, TCP, TLS, TTFB, and Transfer breakdown.</div>
+            </div>
+          </div>
+
+          <!-- Rate Limiting & Gateway Shield Profile -->
+          <div class="glass-panel p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h3 class="panel-title mb-0">🛡️ Rate-Limiting &amp; Gateway Defense</h3>
+              <span class="badge badge-warning" id="traffic-shield-badge">Evaluation Pending</span>
+            </div>
+            <div id="traffic-shield-container">
+              <div class="text-muted text-sm">Probing stepped request rates to detect 429 Throttle status and standard rate-limiting headers.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Concurrency & Resilience Benchmarks -->
+        <div class="glass-panel p-4 mb-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0">📊 Concurrent Load Latency Distribution (P50 / P95 / P99)</h3>
+            <span class="badge badge-success" id="traffic-perf-grade">GRADE: A</span>
+          </div>
+          <div id="traffic-concurrency-container">
+            <p class="text-muted">Concurrency benchmarks measure latency percentiles and error rates under concurrent request volumes.</p>
+          </div>
+        </div>
+
+        <!-- Resilience Findings & Optimization Recommendations -->
+        <div class="glass-panel p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="panel-title mb-0">🔍 Traffic &amp; Architecture Findings</h3>
+            <span class="badge badge-info" id="traffic-findings-badge">0 Findings</span>
+          </div>
+          <div id="traffic-findings-container">
+            <p class="text-muted">Resilience findings, timeout vulnerabilities, lack of rate-limiting, and HTTP/1.1 head-of-line blocking advisories.</p>
+          </div>
+        </div>
+      </section>
+
     </main>
   </div>
 
@@ -2395,6 +3432,34 @@ Accept: application/json
     </div>
     <div class="drawer-body" id="drawer-body">
       <!-- Dynamic Content -->
+    </div>
+  </div>
+
+  <!-- Interactive Cyber Guide & Operational Scenario Manual Modal -->
+  <div class="guide-modal-overlay" id="guide-modal-overlay" onclick="closeDashboardGuideModal()"></div>
+  <div class="guide-modal" id="guide-modal">
+    <div class="guide-modal-header">
+      <div class="guide-modal-title">
+        <span>💡 NetSpecter SOC Operasyonel Rehber &amp; Kullanım Senaryoları</span>
+        <span class="badge">v2.0 MASTER GUIDE</span>
+      </div>
+      <button class="guide-modal-close" onclick="closeDashboardGuideModal()">&times;</button>
+    </div>
+    <div class="guide-modal-body">
+      <!-- Module Selector Sidebar -->
+      <aside class="guide-sidebar">
+        <div class="guide-search-box">
+          <input type="text" id="guide-search-input" class="guide-search-input" placeholder="Modül, buton veya özellik ara..." oninput="filterGuideSearch(this.value)">
+        </div>
+        <ul class="guide-module-list" id="guide-module-list">
+          <!-- Populated dynamically by dashboard.js -->
+        </ul>
+      </aside>
+
+      <!-- Active Module Details & Scenarios Panel -->
+      <div class="guide-content-panel" id="guide-content-panel">
+        <!-- Rendered dynamically by dashboard.js -->
+      </div>
     </div>
   </div>
 

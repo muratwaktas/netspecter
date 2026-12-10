@@ -11,7 +11,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from netspecter.core.models import HostFinding, RiskSeverity, WebFinding
 
@@ -64,6 +64,35 @@ class ScanRequest(BaseModel):
     include_surface: bool = Field(
         default=True, description="Enable subdomain and attack surface reconnaissance"
     )
+    include_api_specter: bool = Field(
+        default=False, description="Enable simulated OWASP API Security Top 10 stateful lab audit"
+    )
+    include_cloud_cspm: bool = Field(
+        default=False,
+        description="Enable simulated Multi-Cloud CSPM & CIEM attack graph assessment",
+    )
+    include_supplychain: bool = Field(
+        default=False, description="Enable local Software Supply Chain and CI/CD security audit"
+    )
+    include_k8s: bool = Field(
+        default=True, description="Enable Kubernetes cluster and container live security audit"
+    )
+    include_evasion: bool = Field(
+        default=False, description="Enable simulated EDR/AV defense evasion posture assessment"
+    )
+    include_zta: bool = Field(
+        default=False, description="Enable simulated NIST SP 800-207 Zero Trust evaluation"
+    )
+    include_deception: bool = Field(
+        default=False, description="Synthesize active cyber deception grid and canary tokens"
+    )
+    include_soar: bool = Field(
+        default=True, description="Enable enterprise SIEM/SOAR incident containment and purple team"
+    )
+    include_traffic: bool = Field(
+        default=True,
+        description="Enable Layer 7 web & API traffic testing (TTFB, concurrency, rate-limit, HTTP/2)",
+    )
     subdomains: list[str] = Field(
         default_factory=list, description="Optional seed subdomains for surface analysis"
     )
@@ -82,20 +111,27 @@ class LogMessage(BaseModel):
 class GraphNode(BaseModel):
     """Attack surface graph visual node."""
 
+    model_config = ConfigDict(extra="allow")
+
     id: str
     label: str
     type: str  # domain, subdomain, ip, port, service, vuln
     severity: RiskSeverity | None = None
+    status: str | None = None
+    risk_weight: float | None = None
     data: dict[str, Any] = Field(default_factory=dict)
 
 
 class GraphEdge(BaseModel):
     """Attack surface graph visual connection edge."""
 
+    model_config = ConfigDict(extra="allow")
+
     source: str
     target: str
     relationship: str = "connects_to"
     label: str | None = None
+    risk_level: str | None = None
 
     @model_validator(mode="before")
     @classmethod

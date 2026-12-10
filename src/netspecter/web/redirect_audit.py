@@ -157,8 +157,10 @@ async def audit_open_redirect(
                 # Do not follow redirects automatically so we can inspect Location header
                 resp = await client.get(test_url, follow_redirects=False, timeout=3.0)
                 if resp.status_code in (301, 302, 303, 307, 308):
-                    location = resp.headers.get("location", "")
-                    if CANARY_HOST in location:
+                    location = resp.headers.get("location", "").strip()
+                    norm_loc = location.replace("\\", "/")
+                    loc_host = (urlparse(norm_loc).hostname or "").lower()
+                    if loc_host == CANARY_HOST or loc_host.endswith(f".{CANARY_HOST}"):
                         findings.append(
                             WebFinding(
                                 category="Open Redirect",

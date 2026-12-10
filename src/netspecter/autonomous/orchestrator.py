@@ -203,9 +203,12 @@ class AutonomousOrchestrator:
         for d in port_decisions:
             self._notify_decision(d)
 
+        # Open port numbers set
+        open_port_set = {p.port for p in context.open_ports}
+
         # Deep Enterprise Network & Active Directory Audit (SMB, LDAP, Kerberos, RDP, SNMP)
         enterprise_ports = {445, 139, 389, 636, 88, 3389, 161}
-        if any(p in context.open_ports for p in enterprise_ports):
+        if enterprise_ports.intersection(open_port_set):
             self._notify_phase(
                 AutonomousPhase.PORT_SERVICE_ENUM,
                 f"Engaging Deep Enterprise Network & Active Directory Auditor against {clean_target}...",
@@ -220,6 +223,36 @@ class AutonomousOrchestrator:
                     self._notify_finding(f)
             except Exception as e:
                 logger.debug("Network audit error: %s", e)
+
+        # Industrial Control Systems (ICS) / SCADA & IoT Protocol Audit (Modbus, MQTT, BACnet, CoAP, S7)
+        iot_ports = {502, 1883, 8883, 47808, 5683, 102}
+        if iot_ports.intersection(open_port_set) or bool(context.ot_ports):
+            self._notify_phase(
+                AutonomousPhase.OT_SCADA_AUDIT,
+                f"Detected industrial/IoT protocol ports. Engaging OT SCADA Auditor against {clean_target}...",
+            )
+            try:
+                from netspecter.iot.engine import AsyncIotAuditor
+
+                iot_engine = AsyncIotAuditor(timeout=timeout)
+                iot_rep = await iot_engine.audit_target(clean_target)
+                report.iot_report = iot_rep
+                for item in iot_rep.findings:
+                    iot_wf = item.to_web_finding()
+                    context.all_findings.append(iot_wf)
+                    self._notify_finding(iot_wf)
+                d_iot = context.add_decision(
+                    phase=AutonomousPhase.OT_SCADA_AUDIT,
+                    trigger=f"Identified active OT/SCADA protocols: {', '.join(p.value for p in iot_rep.detected_protocols) or 'SCADA'}",
+                    action=f"Conducted multi-protocol SCADA audit; Risk Score: {iot_rep.risk_score:.1f}/10.0 ({len(iot_rep.findings)} findings)",
+                    reason="Unsegmented OT controllers and telemetry brokers are vulnerable to unauthenticated manipulation",
+                    severity=DecisionSeverity.CRITICAL
+                    if iot_rep.risk_score >= 7.0
+                    else DecisionSeverity.TRIGGER,
+                )
+                self._notify_decision(d_iot)
+            except Exception as e:
+                logger.debug("IoT/OT audit error on %s: %s", clean_target, e)
 
         # -------------------------------------------------------------
         # Phase 3: Perimeter WAF, TLS & SAN Harvesting
@@ -392,6 +425,69 @@ class AutonomousOrchestrator:
                 logger.debug(
                     "Autonomous CVE evaluation error on %s: %s", context.primary_web_url, e
                 )
+
+            # Autonomous AI / LLM Red-Teaming & Supply Chain Evaluation
+            all_ai_candidates = list(context.ai_endpoints) + [
+                u
+                for u in getattr(context, "crawled_urls", [])
+                if any(
+                    k in u.lower()
+                    for k in (
+                        "/chat",
+                        "/completion",
+                        "/generate",
+                        "/prompt",
+                        "/llm",
+                        "/predict",
+                        "/ask",
+                        "/v1/models",
+                    )
+                )
+            ]
+            has_ai_tech = any(
+                k in t.lower()
+                for t in context.detected_technologies
+                for k in ("ai", "langchain", "ollama", "vllm", "openai", "gradio")
+            )
+            if all_ai_candidates or has_ai_tech:
+                target_ai_url = (
+                    all_ai_candidates[0]
+                    if all_ai_candidates
+                    else (
+                        f"{context.primary_web_url.rstrip('/')}/v1/chat/completions"
+                        if context.primary_web_url
+                        else f"http://{clean_target}:11434/api/generate"
+                    )
+                )
+                self._notify_phase(
+                    AutonomousPhase.AI_MODEL_REDTEAM,
+                    f"Engaging Autonomous AI Red-Team & LLM Jailbreak Assessment against {target_ai_url}...",
+                )
+                try:
+                    from netspecter.ai.scanner import AsyncLLMAuditor
+
+                    ai_auditor = AsyncLLMAuditor(timeout=timeout)
+                    ai_rep = await ai_auditor.audit(
+                        target_ai_url, check_package_hallucinations=True
+                    )
+                    if ai_rep.vulnerable_count > 0 or ai_rep.hallucinated_packages:
+                        report.ai_report = ai_rep
+                        for ai_finding in ai_rep.findings:
+                            wf = ai_finding.to_web_finding(context.primary_web_url or target_ai_url)
+                            context.all_findings.append(wf)
+                            self._notify_finding(wf)
+                        d_ai = context.add_decision(
+                            phase=AutonomousPhase.AI_MODEL_REDTEAM,
+                            trigger=f"AI/LLM Interface identified at {target_ai_url}",
+                            action=f"Completed AI Red-Team Audit: {ai_rep.vulnerable_count} vector(s) breached, {len(ai_rep.hallucinated_packages)} slopsquatting package(s)",
+                            reason="AI endpoints require adversarial guardrail testing to prevent system prompt extraction and supply chain takeover",
+                            severity=DecisionSeverity.CRITICAL
+                            if ai_rep.vulnerable_count > 0
+                            else DecisionSeverity.TRIGGER,
+                        )
+                        self._notify_decision(d_ai)
+                except Exception as e:
+                    logger.debug("Autonomous AI red-teaming error: %s", e)
 
         # -------------------------------------------------------------
         # Phase 5: Context-Aware Targeted Vulnerability Probing (Nuclei Templates)
@@ -570,6 +666,63 @@ class AutonomousOrchestrator:
                 severity=DecisionSeverity.CRITICAL,
             )
             self._notify_decision(d_threat)
+
+        # Correlate Discovered CVEs with Global Ransomware Syndicates (LockBit, Akira, BlackCat, etc.)
+        all_discovered_cves: list[str] = []
+        for f in context.all_findings:
+            cve_str = getattr(f, "cve_id", None) or getattr(f, "cve", None)
+            if (
+                cve_str
+                and str(cve_str).upper().startswith("CVE-")
+                and str(cve_str).upper() not in all_discovered_cves
+            ):
+                all_discovered_cves.append(str(cve_str).upper())
+
+        if all_discovered_cves:
+            try:
+                from netspecter.intel.ransomware import RansomwareThreatEngine
+
+                correlation = RansomwareThreatEngine().correlate_target_cves(
+                    target=clean_target,
+                    detected_cve_ids=all_discovered_cves,
+                )
+                report.threat_intel_correlation = correlation
+                if correlation.matched_ransomware_groups:
+                    d_ransom = context.add_decision(
+                        phase=AutonomousPhase.CONSOLIDATION,
+                        trigger=(
+                            f"Ransomware Syndicate Correlation: {len(correlation.matched_ransomware_groups)} cartel(s) "
+                            f"weaponize active target CVEs: {', '.join(correlation.actively_targeted_cves)}"
+                        ),
+                        action=f"Urgent Advisory: {correlation.urgency_recommendation}",
+                        reason="Active ransomware campaigns represent immediate risk of complete enterprise encryption and extortion",
+                        severity=DecisionSeverity.CRITICAL,
+                    )
+                    self._notify_decision(d_ransom)
+            except Exception as e:
+                logger.debug("Autonomous threat intel correlation error: %s", e)
+
+        # Brand Protection & Typosquatting Reconnaissance
+        if "." in clean_target and not clean_target.replace(".", "").isdigit():
+            try:
+                from netspecter.intel.typosquat import TyposquatEngine
+
+                typo_engine = TyposquatEngine(concurrency=6, timeout=min(timeout, 2.0))
+                typo_rep = await typo_engine.audit_domain(clean_target, max_candidates=15)
+                report.typosquat_report = typo_rep
+                if typo_rep.registered_domains:
+                    d_typo = context.add_decision(
+                        phase=AutonomousPhase.CONSOLIDATION,
+                        trigger=f"Brand Protection Alert: Discovered {len(typo_rep.registered_domains)} actively registered lookalike domain(s)",
+                        action=f"Flag {typo_rep.total_active_mail_domains} active mail exchanger(s) for brand defense triage",
+                        reason="Adversaries register homoglyph lookalikes for spear-phishing and Business Email Compromise",
+                        severity=DecisionSeverity.CRITICAL
+                        if typo_rep.total_active_mail_domains > 0
+                        else DecisionSeverity.TRIGGER,
+                    )
+                    self._notify_decision(d_typo)
+            except Exception as e:
+                logger.debug("Autonomous typosquatting error: %s", e)
 
         # Autonomous Remediation & Turnkey Patch Synthesis
         try:

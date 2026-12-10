@@ -275,6 +275,7 @@ class WebFinding(BaseModel):
     endpoint: str = "/"
     parameter: str | None = None
     description: str = ""
+    impact: str | None = None
     evidence: str | None = None
     remediation: str = "Review and remediate finding."
     owasp_tag: str | None = None
@@ -294,6 +295,27 @@ class WebFinding(BaseModel):
     poc_url: str | None = None
     poc_available: bool = False
     fixed_version: str | None = None
+    deep_analysis: Any | None = Field(
+        default=None,
+        description="Detailed component location, RCA, attack scenario, and multi-language remediation playbook",
+    )
+
+    def get_deep_analysis(self) -> Any:
+        """Lazily evaluates and caches the deep diagnostic artifact."""
+        if self.deep_analysis is None:
+            from netspecter.audit.deep_analyzer import DeepFindingAnalyzer
+
+            self.deep_analysis = DeepFindingAnalyzer.analyze(self)
+        elif isinstance(self.deep_analysis, dict):
+            from netspecter.audit.deep_models import DeepFindingDiagnostic
+
+            try:
+                self.deep_analysis = DeepFindingDiagnostic.model_validate(self.deep_analysis)
+            except Exception:
+                from netspecter.audit.deep_analyzer import DeepFindingAnalyzer
+
+                self.deep_analysis = DeepFindingAnalyzer.analyze(self)
+        return self.deep_analysis
 
     @model_validator(mode="before")
     @classmethod
@@ -423,6 +445,10 @@ class DnsAuditReport(BaseModel):
     subdomains: list[Any] = Field(default_factory=list)
     spf_record: str | None = None
     dmarc_record: str | None = None
+    mx_records: list[str] = Field(default_factory=list)
+    txt_records: list[str] = Field(default_factory=list)
+    spf_valid: bool = False
+    dmarc_valid: bool = False
 
     @property
     def discovered_subdomains(self) -> list[str]:
@@ -488,9 +514,14 @@ class WafMatch(BaseModel):
 class WafAuditReport(BaseModel):
     """Comprehensive WAF and CDN detection results."""
 
+    model_config = ConfigDict(extra="allow")
+
     target_url: str
     detected: bool = False
     primary_waf: str | None = None
+    waf_name: str | None = None
+    confidence: float = 0.0
+    matched_signatures: list[str] = Field(default_factory=list)
     all_matches: list[WafMatch] = Field(default_factory=list)
     supports_challenge: bool = False
     evidence_summary: list[str] = Field(default_factory=list)
@@ -601,6 +632,18 @@ class NetSpecterReport(BaseModel):
     takeover_findings: list[Any] = Field(default_factory=list)
     threat_intel_correlation: Any | None = None
     typosquat_report: Any | None = None
+    iot_report: Any | None = None
+    ai_report: Any | None = None
+    supplychain_report: Any | None = None
+    k8s_report: Any | None = None
+    evasion_report: Any | None = None
+    cloud_security_report: Any | None = None
+    cloud_cspm_report: Any | None = None
+    api_specter_report: Any | None = None
+    soar_report: Any | None = None
+    zero_trust_report: Any | None = None
+    deception_report: Any | None = None
+    traffic_report: Any | None = None
     web_audit: Any | None = Field(default=None, exclude=True)
 
     crawl_report: Any | None = Field(default=None, exclude=True)
@@ -671,28 +714,275 @@ class NetSpecterReport(BaseModel):
         self.summary.open_ports_count = sum(len(h.open_ports) for h in self.hosts)
 
         # Aggregate findings
-        all_f = list(self.all_findings)
+        all_f: list[WebFinding] = list(self.all_findings)
         for web in self.web_audits:
             wf = getattr(web, "findings", None)
             if wf is None and isinstance(web, dict):
                 wf = web.get("findings", [])
-            for f in wf or []:
-                if isinstance(f, dict):
+            for item in wf or []:
+                parsed_finding: WebFinding | None = None
+                if isinstance(item, WebFinding):
+                    parsed_finding = item
+                elif isinstance(item, dict):
                     try:
-                        f = WebFinding.model_validate(f)
+                        parsed_finding = WebFinding.model_validate(item)
                     except Exception:
                         continue
-                if f not in all_f:
-                    all_f.append(f)
+                if parsed_finding is not None and parsed_finding not in all_f:
+                    all_f.append(parsed_finding)
         if self.crawl_audit:
-            for f in self.crawl_audit.findings:
-                if isinstance(f, dict):
+            for item in self.crawl_audit.findings:
+                parsed_cf: WebFinding | None = None
+                if isinstance(item, WebFinding):
+                    parsed_cf = item
+                elif isinstance(item, dict):
                     try:
-                        f = WebFinding.model_validate(f)
+                        parsed_cf = WebFinding.model_validate(item)
                     except Exception:
                         continue
-                if f not in all_f:
-                    all_f.append(f)
+                if parsed_cf is not None and parsed_cf not in all_f:
+                    all_f.append(parsed_cf)
+
+        # Ingest IoT & Industrial Control System findings
+        if self.iot_report:
+            iot_findings = getattr(self.iot_report, "findings", []) or []
+            for item in iot_findings:
+                iot_wf: WebFinding | None = None
+                if hasattr(item, "to_web_finding"):
+                    iot_wf = item.to_web_finding()
+                elif isinstance(item, dict):
+                    try:
+                        iot_wf = WebFinding.model_validate(item)
+                    except Exception:
+                        pass
+                elif isinstance(item, WebFinding):
+                    iot_wf = item
+                if iot_wf is not None and iot_wf not in all_f:
+                    all_f.append(iot_wf)
+
+        # Ingest AI & Large Language Model Red-Teaming findings
+        if self.ai_report:
+            target_str = self.target or getattr(self.ai_report, "target_url", "")
+            ai_findings = getattr(self.ai_report, "findings", []) or []
+            for item in ai_findings:
+                ai_wf: WebFinding | None = None
+                if hasattr(item, "to_web_finding"):
+                    ai_wf = item.to_web_finding(target_str)
+                elif isinstance(item, dict):
+                    try:
+                        ai_wf = WebFinding.model_validate(item)
+                    except Exception:
+                        pass
+                elif isinstance(item, WebFinding):
+                    ai_wf = item
+                if ai_wf is not None and ai_wf not in all_f:
+                    all_f.append(ai_wf)
+
+            # Ingest identified package hallucination / slopsquatting risks
+            for pkg in getattr(self.ai_report, "hallucinated_packages", []) or []:
+                pkg_name = getattr(pkg, "package_name", "unknown")
+                pkg_eco = getattr(pkg, "ecosystem", "pypi")
+                rec_act = getattr(pkg, "recommended_action", "Register placeholder package")
+                pkg_f = WebFinding(
+                    id=f"AI-SLOP-{pkg_name[:8].upper()}",
+                    url=target_str,
+                    endpoint=f"/ai-packages/{pkg_name}",
+                    severity=RiskSeverity.HIGH,
+                    title=f"[AI SUPPLY CHAIN] Package Hallucination: {pkg_name} ({pkg_eco})",
+                    description=(
+                        f"Model generated references to non-existent package '{pkg_name}' on {pkg_eco}. "
+                        "Threat actors can exploit slopsquatting to execute arbitrary code."
+                    ),
+                    impact="Supply chain compromise via dependency hallucination / slopsquatting package takeover.",
+                    remediation=rec_act,
+                    owasp_tag="LLM05: Supply Chain Vulnerabilities",
+                )
+                if pkg_f not in all_f:
+                    all_f.append(pkg_f)
+
+        # Ingest Brand Defense & Typosquatting findings
+        if self.typosquat_report:
+            target_domain = (
+                getattr(self.typosquat_report, "target_domain", "") or self.target or "target.corp"
+            )
+            for reg in getattr(self.typosquat_report, "registered_domains", []) or []:
+                domain_name = getattr(reg, "domain", "unknown")
+                p_type = getattr(reg, "permutation_type", "lookalike")
+                p_type_val = getattr(p_type, "value", str(p_type))
+                ips = getattr(reg, "ip_addresses", []) or []
+                has_mail = getattr(reg, "has_active_mail", False)
+                risk_lvl = getattr(reg, "risk_level", "HIGH")
+                risk_lvl_val = getattr(risk_lvl, "value", str(risk_lvl)).upper()
+                sev = (
+                    RiskSeverity.CRITICAL
+                    if (has_mail and risk_lvl_val in ("CRITICAL", "HIGH"))
+                    else RiskSeverity.HIGH
+                )
+                clean_d = "".join(c for c in domain_name if c.isalnum())[:8].upper()
+                typo_f = WebFinding(
+                    id=f"INTEL-TYPO-{clean_d}",
+                    url=f"https://{domain_name}",
+                    endpoint=domain_name,
+                    severity=sev,
+                    title=f"[BRAND DEFENSE] Active Phishing/Lookalike Domain: {domain_name}",
+                    description=(
+                        f"Permuted domain '{domain_name}' ({p_type_val}) targeting '{target_domain}' is actively registered "
+                        f"and resolves to {', '.join(ips) if ips else 'live DNS'}. Active Mail (MX): {has_mail}."
+                    ),
+                    impact=(
+                        "Adversaries can launch high-credibility spear-phishing campaigns, Business Email Compromise (BEC), "
+                        "and user credential harvesting impersonating corporate identity."
+                    ),
+                    remediation="Configure domain registrar brand monitoring, deploy strict DMARC enforcement, and initiate ICANN UDRP dispute procedures.",
+                    owasp_tag="A01: Phishing & Brand Impersonation",
+                )
+                if typo_f not in all_f:
+                    all_f.append(typo_f)
+
+        # Ingest Threat Intelligence & Ransomware Syndicate Correlation findings
+        if self.threat_intel_correlation:
+            matched_groups = (
+                getattr(self.threat_intel_correlation, "matched_ransomware_groups", []) or []
+            )
+            active_cves = getattr(self.threat_intel_correlation, "actively_targeted_cves", []) or []
+            if matched_groups and active_cves:
+                for group in matched_groups:
+                    group_name = getattr(group, "actor_name", "Unknown Cartel")
+                    weaponized = getattr(group, "weaponized_cves", []) or []
+                    overlap = [c for c in weaponized if c in active_cves]
+                    if not overlap:
+                        overlap = weaponized[:3]
+                    tactics = getattr(group, "extortion_tactics", []) or ["Double Extortion"]
+                    actor_id = getattr(group, "actor_id", "CARTEL")
+                    clean_id = "".join(c for c in actor_id.replace("ACTOR-", "") if c.isalnum())[
+                        :8
+                    ].upper()
+                    threat_f = WebFinding(
+                        id=f"INTEL-RANSOM-{clean_id}",
+                        url=self.target or "https://target.corp",
+                        endpoint=self.target or "Target Perimeter",
+                        severity=RiskSeverity.CRITICAL,
+                        title=f"[THREAT INTEL] Active Ransomware Syndicate Exploitation: {group_name}",
+                        description=(
+                            f"Syndicate '{group_name}' actively weaponizes CVEs ({', '.join(overlap)}) currently present on "
+                            f"target perimeter. Tactics: {', '.join(tactics)}. Summary: {getattr(group, 'summary', '')}"
+                        ),
+                        impact=(
+                            "Critical risk of unauthenticated extortion attack, network-wide file encryption, TOR leak site exposure, "
+                            "and prolonged operational downtime."
+                        ),
+                        remediation="Emergency 24-48h patching SLA for weaponized CVEs, implement strict network segmentation, and enforce offline immutable backups.",
+                        cve_id=overlap[0] if overlap else None,
+                        owasp_tag="A06: Vulnerable and Outdated Components",
+                    )
+                    if threat_f not in all_f:
+                        all_f.append(threat_f)
+
+        # Ingest Software Supply Chain & CI/CD Pipeline findings
+        if self.supplychain_report:
+            target_str = self.target or getattr(
+                self.supplychain_report, "target_path", "software-supply-chain"
+            )
+            sc_findings = getattr(self.supplychain_report, "findings", []) or []
+            for item in sc_findings:
+                sc_wf: WebFinding | None = None
+                if hasattr(item, "to_web_finding"):
+                    sc_wf = item.to_web_finding(target_str)
+                elif isinstance(item, dict):
+                    try:
+                        sc_wf = WebFinding.model_validate(item)
+                    except Exception:
+                        pass
+                elif isinstance(item, WebFinding):
+                    sc_wf = item
+                if sc_wf is not None and sc_wf not in all_f:
+                    all_f.append(sc_wf)
+
+        # Ingest Kubernetes & Cloud-Native Security Suite (KubeSpecter) findings
+        if self.k8s_report:
+            k8s_findings = getattr(self.k8s_report, "core_findings", []) or []
+            for item in k8s_findings:
+                k8s_wf: WebFinding | None = None
+                if hasattr(item, "to_web_finding"):
+                    k8s_wf = item.to_web_finding()
+                elif isinstance(item, dict):
+                    try:
+                        k8s_wf = WebFinding.model_validate(item)
+                    except Exception:
+                        pass
+                elif isinstance(item, WebFinding):
+                    k8s_wf = item
+                if k8s_wf is not None and k8s_wf not in all_f:
+                    all_f.append(k8s_wf)
+
+        # Ingest EDR/AV Defense Evasion & Adversary Emulation findings
+        if self.evasion_report:
+            ev_findings = getattr(self.evasion_report, "core_findings", []) or []
+            if not ev_findings and hasattr(self.evasion_report, "to_web_findings"):
+                ev_findings = self.evasion_report.to_web_findings()
+            for item in ev_findings:
+                ev_wf: WebFinding | None = None
+                if hasattr(item, "to_web_finding"):
+                    ev_wf = item.to_web_finding()
+                elif isinstance(item, dict):
+                    try:
+                        ev_wf = WebFinding.model_validate(item)
+                    except Exception:
+                        pass
+                elif isinstance(item, WebFinding):
+                    ev_wf = item
+                if ev_wf is not None and ev_wf not in all_f:
+                    all_f.append(ev_wf)
+
+        # Ingest Multi-Cloud CSPM & CIEM (CloudSpecter) findings
+        if self.cloud_security_report:
+            cloud_findings = getattr(self.cloud_security_report, "cspm_findings", []) or []
+            ciem_findings = getattr(self.cloud_security_report, "ciem_escalations", []) or []
+            if hasattr(self.cloud_security_report, "to_web_findings"):
+                combined_cloud = self.cloud_security_report.to_web_findings()
+                for cwf in combined_cloud:
+                    if cwf not in all_f:
+                        all_f.append(cwf)
+            else:
+                for item in cloud_findings:
+                    if hasattr(item, "to_web_finding"):
+                        cwf = item.to_web_finding()
+                        if cwf not in all_f:
+                            all_f.append(cwf)
+                for item in ciem_findings:
+                    if hasattr(item, "to_cloud_finding"):
+                        cwf = item.to_cloud_finding().to_web_finding()
+                        if cwf not in all_f:
+                            all_f.append(cwf)
+
+        # Ingest OWASP API Top 10 Stateful (APISpecter) findings
+        if self.api_specter_report:
+            if hasattr(self.api_specter_report, "to_web_findings"):
+                for awf in self.api_specter_report.to_web_findings():
+                    if awf not in all_f:
+                        all_f.append(awf)
+
+        # Ingest SOAR & Purple Team defensive gap findings
+        if self.soar_report:
+            if hasattr(self.soar_report, "to_web_findings"):
+                for swf in self.soar_report.to_web_findings():
+                    if swf not in all_f:
+                        all_f.append(swf)
+
+        # Ingest Zero Trust Architecture & Microsegmentation findings
+        if self.zero_trust_report:
+            if hasattr(self.zero_trust_report, "to_web_findings"):
+                for zwf in self.zero_trust_report.to_web_findings():
+                    if zwf not in all_f:
+                        all_f.append(zwf)
+
+        # Ingest Active Cyber Deception Grid findings
+        if self.deception_report:
+            if hasattr(self.deception_report, "to_web_findings"):
+                for dwf in self.deception_report.to_web_findings():
+                    if dwf not in all_f:
+                        all_f.append(dwf)
+
         self.all_findings = all_f
 
         self.summary.critical_findings = sum(

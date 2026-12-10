@@ -65,6 +65,7 @@ async def get_scan_attack_graph(
                     "cve_id": n.metadata.get("cve_id"),
                     "is_cisa_kev": n.metadata.get("is_cisa_kev", False),
                     "epss_score": n.metadata.get("epss_score"),
+                    "ransomware_cartels": n.metadata.get("ransomware_cartels", []),
                     "port": n.metadata.get("port"),
                     "service": n.metadata.get("service"),
                 },

@@ -5,11 +5,12 @@ Defines schemas for domain typosquatting, credential leaks, and ransomware carte
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class TyposquatType(str, Enum):
+class TyposquatType(StrEnum):
     """Categorization of domain permutation techniques."""
 
     HOMOGLYPH = "homoglyph"
@@ -19,10 +20,11 @@ class TyposquatType(str, Enum):
     TRANSPOSITION = "transposition"
     REPLACEMENT = "replacement"
     SUBDOMAIN_HYPHEN = "subdomain_hyphen"
+    HYPHENATION = "hyphenation"
     TLD_SWAP = "tld_swap"
 
 
-class PermutationRisk(str, Enum):
+class PermutationRisk(StrEnum):
     """Risk severity classification for a permuted domain."""
 
     CRITICAL = "CRITICAL"
@@ -131,7 +133,9 @@ class RansomwareCampaign(BaseModel):
     primary_ttps: list[str] = Field(default_factory=list)  # MITRE ATT&CK techniques
     weaponized_cves: list[str] = Field(default_factory=list)  # CVE IDs known to be exploited
     ransom_notes_indicators: list[str] = Field(default_factory=list)
-    extortion_tactics: list[str] = Field(default_factory=list)  # Double extortion, DDoS, data leak site
+    extortion_tactics: list[str] = Field(
+        default_factory=list
+    )  # Double extortion, DDoS, data leak site
     summary: str
 
 

@@ -16,10 +16,27 @@ TEMPLATES_DIR = Path(__file__).parent / "templates"
 
 def render_html_report(report: NetSpecterReport) -> str:
     """Renders the HTML report template directly to a string."""
+    from netspecter.core.i18n import (
+        get_language,
+        is_turkish,
+        t,
+        translate_category,
+        translate_finding_title,
+        translate_remediation,
+        translate_severity,
+    )
+
     env = Environment(
         loader=FileSystemLoader(str(TEMPLATES_DIR)),
         autoescape=select_autoescape(["html", "xml"]),
     )
+    env.globals["t"] = t
+    env.globals["translate_category"] = translate_category
+    env.globals["translate_finding_title"] = translate_finding_title
+    env.globals["translate_remediation"] = translate_remediation
+    env.globals["translate_severity"] = translate_severity
+    env.globals["is_turkish"] = is_turkish
+    env.globals["lang"] = get_language()
     template = env.get_template("report.html.j2")
     return template.render(report=report)
 

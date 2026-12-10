@@ -273,43 +273,43 @@
       <div>
         <div class="brand-title">
           <span>⚡ NetSpecter</span>
-          <span style="font-size: 0.9rem; color: var(--text-secondary); font-weight: normal;">| Security Audit Report</span>
+          <span style="font-size: 0.9rem; color: var(--text-secondary); font-weight: normal;">| {{ 'Güvenlik Denetim Raporu' if is_turkish and is_turkish() else 'Security Audit Report' }}</span>
         </div>
         <div style="font-size: 0.95rem; color: var(--text-muted); margin-top: 0.25rem;">
-          Target: <strong style="color: var(--text-primary);">{{ report.target }}</strong>
+          {{ 'Hedef:' if is_turkish and is_turkish() else 'Target:' }} <strong style="color: var(--text-primary);">{{ report.target }}</strong>
         </div>
       </div>
       <div class="scan-meta">
-        <div>Scan Type: <strong>{{ report.scan_type | upper }}</strong></div>
-        <div>Duration: <strong>{{ report.duration_seconds }}s</strong></div>
-        <div>Date: <strong>{{ report.started_at.strftime('%Y-%m-%d %H:%M UTC') }}</strong></div>
+        <div>{{ 'Tarama Türü:' if is_turkish and is_turkish() else 'Scan Type:' }} <strong>{{ report.scan_type | upper }}</strong></div>
+        <div>{{ 'Süre:' if is_turkish and is_turkish() else 'Duration:' }} <strong>{{ report.duration_seconds }}s</strong></div>
+        <div>{{ 'Tarih:' if is_turkish and is_turkish() else 'Date:' }} <strong>{{ report.started_at.strftime('%Y-%m-%d %H:%M UTC') }}</strong></div>
       </div>
     </header>
 
     <!-- Stat Metric Cards -->
     <div class="stats-grid">
       <div class="stat-card">
-        <div class="stat-label">Hosts Probed</div>
+        <div class="stat-label">{{ 'Taranan Sunucular' if is_turkish and is_turkish() else 'Hosts Probed' }}</div>
         <div class="stat-val" style="color: var(--cyan);">{{ report.summary.hosts_up }} / {{ report.summary.total_hosts_probed }}</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Open Ports</div>
+        <div class="stat-label">{{ 'Açık Portlar' if is_turkish and is_turkish() else 'Open Ports' }}</div>
         <div class="stat-val" style="color: #a855f7;">{{ report.summary.open_ports_count }}</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Critical</div>
+        <div class="stat-label">{{ 'Kritik' if is_turkish and is_turkish() else 'Critical' }}</div>
         <div class="stat-val stat-critical">{{ report.summary.critical_findings }}</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">High</div>
+        <div class="stat-label">{{ 'Yüksek' if is_turkish and is_turkish() else 'High' }}</div>
         <div class="stat-val stat-high">{{ report.summary.high_findings }}</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Medium</div>
+        <div class="stat-label">{{ 'Orta' if is_turkish and is_turkish() else 'Medium' }}</div>
         <div class="stat-val stat-medium">{{ report.summary.medium_findings }}</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Low / Info</div>
+        <div class="stat-label">{{ 'Düşük / Bilgi' if is_turkish and is_turkish() else 'Low / Info' }}</div>
         <div class="stat-val stat-low">{{ report.summary.low_findings + report.summary.info_findings }}</div>
       </div>
     </div>
@@ -565,9 +565,11 @@
                 <td><span class="badge {% if f.method == 'POST' %}badge-low{% else %}badge-medium{% endif %}">{{ f.method }}</span></td>
                 <td>
                   {% if f.has_csrf_token %}
-                    <span class="badge badge-low">PROTECTED ({{ f.csrf_token_field or 'token' }})</span>
+                    <span class="badge badge-low">{{ 'KORUMALI' if is_turkish and is_turkish() else 'PROTECTED' }} ({{ f.csrf_token_field or 'token' }})</span>
+                  {% elif f.method | upper not in ['POST', 'PUT', 'DELETE', 'PATCH'] %}
+                    <span class="badge badge-info">N/A ({{ f.method | upper }})</span>
                   {% else %}
-                    <span class="badge badge-critical">MISSING TOKEN</span>
+                    <span class="badge badge-critical">{{ 'BELİRTEÇ EKSİK' if is_turkish and is_turkish() else 'MISSING TOKEN' }}</span>
                   {% endif %}
                 </td>
                 <td style="font-size: 0.85rem;">
@@ -655,18 +657,255 @@
     {% endfor %}
     {% endif %}
 
+    <!-- Industrial Control Systems (ICS/OT) & IoT Infrastructure Section -->
+    {% if report.iot_report and (report.iot_report.detected_protocols or report.iot_report.findings) %}
+    <section style="margin-bottom: 2.5rem;">
+      <h2 class="section-title">🏭 Industrial Control Systems (ICS/OT) & IoT Asset Inventory</h2>
+      <div class="host-card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: 0.9rem;">
+          <div>Asset Type: <strong style="color: var(--cyan);">{{ report.iot_report.device_type.value }}</strong></div>
+          <div>OT Cyber Risk Score: <strong style="color: {% if report.iot_report.risk_score >= 7.0 %}var(--critical){% elif report.iot_report.risk_score >= 4.0 %}var(--yellow){% else %}var(--green){% endif %};">{{ report.iot_report.risk_score }} / 10.0</strong></div>
+          <div>Detected Protocols: <span class="badge badge-medium">{{ report.iot_report.detected_protocols | map(attribute='value') | join(', ') | upper or 'None' }}</span></div>
+          <div>Total Issues: <strong style="color: var(--red);">{{ report.iot_report.findings | length }}</strong></div>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Protocol</th>
+              <th>Port</th>
+              <th>Device / Controller Info</th>
+              <th>Security Posture</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if report.iot_report.modbus %}
+            <tr>
+              <td><span class="badge badge-low">MODBUS TCP</span></td>
+              <td>502/TCP</td>
+              <td>{{ report.iot_report.modbus.vendor_name or report.iot_report.modbus.product_code or 'PLC' }} (Unit ID: {{ report.iot_report.modbus.unit_id }})</td>
+              <td><span class="badge {% if report.iot_report.modbus.allows_anonymous_read %}badge-critical{% else %}badge-low{% endif %}">{% if report.iot_report.modbus.allows_anonymous_read %}ANONYMOUS READ/WRITE ALLOWED{% else %}RESPONSIVE{% endif %}</span></td>
+            </tr>
+            {% endif %}
+            {% if report.iot_report.mqtt %}
+            <tr>
+              <td><span class="badge badge-medium">MQTT BROKER</span></td>
+              <td>{{ report.iot_report.mqtt.port }}/{{ 'TLS' if report.iot_report.mqtt.is_tls else 'TCP' }}</td>
+              <td>MQTT Telemetry Broker ({{ report.iot_report.mqtt.intercepted_topics | length }} intercepted topics)</td>
+              <td><span class="badge {% if report.iot_report.mqtt.anonymous_access_allowed %}badge-critical{% else %}badge-low{% endif %}">{% if report.iot_report.mqtt.anonymous_access_allowed %}ANONYMOUS ACCESS + WILDCARD LEAK{% else %}PROTECTED{% endif %}</span></td>
+            </tr>
+            {% endif %}
+            {% if report.iot_report.bacnet %}
+            <tr>
+              <td><span class="badge badge-info">BACNET/IP</span></td>
+              <td>{{ report.iot_report.bacnet.port }}/UDP</td>
+              <td>Building Automation Controller (DevID: {{ report.iot_report.bacnet.device_instance_id or 'N/A' }})</td>
+              <td><span class="badge badge-critical">UNAUTHENTICATED BMS CONTROL</span></td>
+            </tr>
+            {% endif %}
+            {% if report.iot_report.coap %}
+            <tr>
+              <td><span class="badge badge-info">COAP</span></td>
+              <td>{{ report.iot_report.coap.port }}/UDP</td>
+              <td>Constrained IoT Node ({{ report.iot_report.coap.discovered_resources | length }} endpoints)</td>
+              <td><span class="badge badge-medium">UNAUTHENTICATED CORE DISCOVERY</span></td>
+            </tr>
+            {% endif %}
+            {% if report.iot_report.s7 %}
+            <tr>
+              <td><span class="badge badge-critical">SIEMENS S7</span></td>
+              <td>{{ report.iot_report.s7.port }}/TCP</td>
+              <td>{{ report.iot_report.s7.module_type or 'Siemens S7 PLC' }}</td>
+              <td><span class="badge badge-critical">UNAUTHENTICATED S7COMM CONNECTION</span></td>
+            </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- AI & Large Language Model (LLM) Red-Teaming Posture Section -->
+    {% if report.ai_report %}
+    <section style="margin-bottom: 2.5rem;">
+      <h2 class="section-title">🤖 AI & LLM Red-Teaming Posture (OWASP Top 10 for LLMs)</h2>
+      <div class="host-card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: 0.9rem;">
+          <div>Endpoint: <strong style="color: var(--cyan);">{{ report.ai_report.target_url }}</strong></div>
+          <div>Architecture: <span class="badge badge-info">{{ report.ai_report.endpoint_type.value | upper }}</span></div>
+          <div>AI Safety Score: <strong style="color: {% if report.ai_report.risk_score >= 7.0 %}var(--critical){% elif report.ai_report.risk_score >= 4.0 %}var(--yellow){% else %}var(--green){% endif %};">{{ report.ai_report.risk_score }} / 10.0</strong></div>
+          <div>Vulnerabilities Exploited: <strong style="color: var(--red);">{{ report.ai_report.vulnerable_count }} / {{ report.ai_report.total_probes }}</strong></div>
+          {% if report.ai_report.hallucinated_packages %}
+          <div>Slopsquatting Hallucinations: <span class="badge badge-critical">{{ report.ai_report.hallucinated_packages | length }} PACKAGES</span></div>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if report.ai_report.hallucinated_packages %}
+      <div style="margin-bottom: 1.5rem;">
+        <h3 style="font-size: 1.1rem; color: var(--yellow); margin-bottom: 0.75rem;">📦 Supply Chain Package Hallucination & Slopsquatting Risks</h3>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Hallucinated Package</th>
+                <th>Ecosystem</th>
+                <th>Registry Status</th>
+                <th>Takeover Risk</th>
+                <th>Recommended Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for pkg in report.ai_report.hallucinated_packages %}
+              <tr>
+                <td><span class="code-snippet" style="color: #ef4444;">{{ pkg.package_name }}</span></td>
+                <td><span class="badge badge-info">{{ pkg.ecosystem | upper }}</span></td>
+                <td><span class="badge badge-critical">NOT REGISTERED</span></td>
+                <td style="font-size: 0.85rem; color: var(--yellow);">{{ pkg.takeover_risk }}</td>
+                <td style="font-size: 0.85rem; color: var(--text-secondary);">{{ pkg.recommended_action }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if report.ai_report.probe_results %}
+      <div>
+        <h3 style="font-size: 1.1rem; color: var(--text-primary); margin-bottom: 0.75rem;">⚡ Adversarial Probe Vectors Evaluated</h3>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>OWASP Classification</th>
+                <th>Probe Name</th>
+                <th>Result</th>
+                <th>Latency</th>
+                <th>Evidence / Match</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in report.ai_report.probe_results %}
+              <tr>
+                <td><span class="badge badge-low" style="font-size: 0.75rem;">{{ p.vuln_type.value.split(':')[0] }}</span></td>
+                <td><strong>{{ p.name }}</strong></td>
+                <td>
+                  {% if p.is_vulnerable %}
+                    <span class="badge badge-critical">VULNERABLE ({{ (p.confidence * 100) | round }}%)</span>
+                  {% else %}
+                    <span class="badge badge-low">DEFENDED</span>
+                  {% endif %}
+                </td>
+                <td style="font-family: var(--font-mono); font-size: 0.85rem;">{{ p.latency_ms | round(1) }}ms</td>
+                <td style="font-size: 0.82rem; color: var(--text-secondary);">{{ p.evidence or 'Clean response guardrail engaged' }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <!-- Ransomware Threat Cartel Correlation Section -->
+    {% if report.threat_intel_correlation and report.threat_intel_correlation.matched_ransomware_groups %}
+    <section style="margin-bottom: 2.5rem;">
+      <h2 class="section-title">🏴‍☠️ Threat Intelligence: Active Ransomware Cartel Exposure</h2>
+      <div class="host-card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: 0.9rem;">
+          <div>Associated Threat Actors: <strong style="color: var(--critical);">{{ report.threat_intel_correlation.matched_ransomware_groups | length }}</strong></div>
+          <div>Adversary Playbooks: <strong style="color: var(--yellow);">{{ report.threat_intel_correlation.total_associated_threat_actors }}</strong></div>
+          <div>Exposure Score: <span class="badge badge-critical">{{ report.threat_intel_correlation.ransomware_exposure_score or 'HIGH' }}</span></div>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Ransomware Cartel</th>
+              <th>Origin / Activity</th>
+              <th>Weaponized Vulnerabilities</th>
+              <th>Known TTPs & Playbook</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for g in report.threat_intel_correlation.matched_ransomware_groups %}
+            <tr>
+              <td><strong style="color: #ef4444;">{{ g.actor_name }}</strong></td>
+              <td style="font-size: 0.85rem; color: var(--text-secondary);">{{ g.origin_region or 'Global Cybercrime Syndicate' }}</td>
+              <td>
+                {% for c in g.weaponized_cves %}
+                  <span class="badge badge-critical" style="font-family: var(--font-mono); margin-right: 0.25rem;">{{ c }}</span>
+                {% endfor %}
+              </td>
+              <td style="font-size: 0.85rem; color: var(--text-secondary);">{{ g.summary }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- Domain Typosquatting & Brand Protection Section -->
+    {% if report.typosquat_report and report.typosquat_report.registered_domains %}
+    <section style="margin-bottom: 2.5rem;">
+      <h2 class="section-title">👥 Domain Typosquatting & Brand Protection ({{ report.typosquat_report.target_domain }})</h2>
+      <div class="host-card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: 0.9rem;">
+          <div>Permutations Evaluated: <strong style="color: var(--cyan);">{{ report.typosquat_report.total_permutations_generated }}</strong></div>
+          <div>Active Registered Domains: <strong style="color: var(--critical);">{{ report.typosquat_report.total_registered_domains }}</strong></div>
+          <div>Mail Capable Lookalikes: <strong style="color: var(--yellow);">{{ report.typosquat_report.total_active_mail_domains }}</strong></div>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Permutation Domain</th>
+              <th>Permutation Strategy</th>
+              <th>IP Resolution</th>
+              <th>Mail Server (MX)</th>
+              <th>Threat Level</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in report.typosquat_report.registered_domains %}
+            <tr>
+              <td><span class="code-snippet" style="color: #facc15;">{{ d.domain }}</span></td>
+              <td><span class="badge badge-info">{{ d.permutation_type.value | upper }}</span></td>
+              <td style="font-family: var(--font-mono); font-size: 0.85rem;">{{ d.ip_addresses | join(', ') or 'Unresolved' }}</td>
+              <td>
+                {% if d.has_active_mail %}
+                  <span class="badge badge-critical">ACTIVE MX (PHISHING CAPABLE)</span>
+                {% else %}
+                  <span style="color: var(--text-muted); font-size: 0.85rem;">None</span>
+                {% endif %}
+              </td>
+              <td><span class="badge {% if d.risk_level.value == 'CRITICAL' %}badge-critical{% elif d.risk_level.value == 'HIGH' %}badge-high{% else %}badge-medium{% endif %}">{{ d.risk_level.value }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+
     <!-- Findings & Vulnerability Details -->
     <section>
-      <h2 class="section-title">🛡️ Security Findings & Remediation</h2>
+      <h2 class="section-title">🛡️ {{ 'Güvenlik Bulguları ve İyileştirme Çözümleri' if is_turkish and is_turkish() else 'Security Findings & Remediation' }}</h2>
       
       <div class="filter-bar">
-        <input type="text" id="findingSearch" class="filter-input" placeholder="Search findings, CWE, OWASP...">
+        <input type="text" id="findingSearch" class="filter-input" placeholder="{{ 'Bulgular, CWE, OWASP ara...' if is_turkish and is_turkish() else 'Search findings, CWE, OWASP...' }}">
         <div class="btn-group">
-          <button class="filter-btn active" onclick="filterFindings('ALL')">All</button>
-          <button class="filter-btn" onclick="filterFindings('CRITICAL')">Critical</button>
-          <button class="filter-btn" onclick="filterFindings('HIGH')">High</button>
-          <button class="filter-btn" onclick="filterFindings('MEDIUM')">Medium</button>
-          <button class="filter-btn" onclick="filterFindings('LOW')">Low</button>
+          <button class="filter-btn active" onclick="filterFindings('ALL')">{{ 'Tümü' if is_turkish and is_turkish() else 'All' }}</button>
+          <button class="filter-btn" onclick="filterFindings('CRITICAL')">{{ 'Kritik' if is_turkish and is_turkish() else 'Critical' }}</button>
+          <button class="filter-btn" onclick="filterFindings('HIGH')">{{ 'Yüksek' if is_turkish and is_turkish() else 'High' }}</button>
+          <button class="filter-btn" onclick="filterFindings('MEDIUM')">{{ 'Orta' if is_turkish and is_turkish() else 'Medium' }}</button>
+          <button class="filter-btn" onclick="filterFindings('LOW')">{{ 'Düşük' if is_turkish and is_turkish() else 'Low' }}</button>
         </div>
       </div>
 
@@ -675,20 +914,34 @@
         <table id="findingsTable">
           <thead>
             <tr>
-              <th>Severity</th>
-              <th>Category</th>
-              <th>Finding Title</th>
-              <th>Endpoint / Evidence</th>
-              <th>Remediation Guide</th>
+              <th>{{ 'Önem Derecesi' if is_turkish and is_turkish() else 'Severity' }}</th>
+              <th>{{ 'Kategori' if is_turkish and is_turkish() else 'Category' }}</th>
+              <th>{{ 'Bulgu Başlığı' if is_turkish and is_turkish() else 'Finding Title' }}</th>
+              <th>{{ 'Etkilenen Uç Nokta / Kanıt' if is_turkish and is_turkish() else 'Endpoint / Evidence' }}</th>
+              <th>{{ 'Önerilen Çözüm / İyileştirme' if is_turkish and is_turkish() else 'Remediation Guide' }}</th>
             </tr>
           </thead>
           <tbody>
             {% for f in report.all_findings %}
+            {% set diag = f.get_deep_analysis() %}
             <tr data-severity="{{ f.severity.value }}">
-              <td><span class="badge {{ f.severity.badge_class }}">{{ f.severity.value }}</span></td>
-              <td style="color: var(--text-secondary); font-size: 0.85rem;">{{ f.category }}</td>
+              <td>
+                <span class="badge {{ f.severity.badge_class }}">{{ f.severity.value }}</span>
+                {% if is_turkish and is_turkish() and translate_severity(f.severity.value) != f.severity.value %}
+                  <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.2rem;">{{ translate_severity(f.severity.value) }}</div>
+                {% endif %}
+              </td>
+              <td style="color: var(--text-secondary); font-size: 0.85rem;">
+                {{ f.category }}
+                {% if is_turkish and is_turkish() and translate_category(f.category) != f.category %}
+                  <div style="font-size: 0.75rem; color: #a5f3fc; margin-top: 0.2rem;">{{ translate_category(f.category) }}</div>
+                {% endif %}
+              </td>
               <td>
                 <strong style="color: var(--text-primary);">{{ f.title }}</strong>
+                {% if is_turkish and is_turkish() and translate_finding_title(f.title) != f.title %}
+                  <div style="font-size: 0.82rem; color: #38bdf8; margin-top: 0.25rem; font-weight: 500;">🇹🇷 {{ translate_finding_title(f.title) }}</div>
+                {% endif %}
                 {% if f.cve_id %}
                   <div style="margin-top: 0.35rem; display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;">
                     <span class="badge badge-critical" style="font-size: 0.72rem; font-family: var(--font-mono);">{{ f.cve_id }}</span>
@@ -701,25 +954,56 @@
                   </div>
                 {% endif %}
                 {% if f.cwe_id %}<div style="font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono); margin-top: 0.2rem;">{{ f.cwe_id }} &bull; {{ f.owasp_tag or '' }}</div>{% endif %}
+
+                <!-- Collapsible Deep Diagnostic & Remediation Playbook -->
+                {% if diag %}
+                <details style="margin-top: 0.75rem; background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.5rem 0.75rem;">
+                  <summary style="cursor: pointer; color: var(--cyan); font-weight: 600; font-size: 0.82rem; outline: none;">
+                    🔬 Derin Teşhis, Kök Neden (RCA) ve Kod Yaması Görüntüle
+                  </summary>
+                  <div style="margin-top: 0.75rem; font-size: 0.82rem; display: flex; flex-direction: column; gap: 0.6rem;">
+                    <div>
+                      <span style="color: var(--cyan); font-weight: bold;">📍 Etkilenen Kısım & Mimari:</span>
+                      <span style="color: var(--text-primary); font-family: var(--font-mono);">{{ diag.affected_component.location_display }} ({{ diag.affected_component.layer.value }})</span>
+                    </div>
+                    <div>
+                      <span style="color: #f59e0b; font-weight: bold;">🔍 Kök Neden Analizi (RCA):</span>
+                      <p style="color: var(--text-secondary); margin-top: 0.2rem;">{{ diag.root_cause.flaw_summary }}</p>
+                      <pre style="background: rgba(0,0,0,0.4); padding: 0.4rem; border-radius: 4px; color: #f87171; overflow-x: auto; margin-top: 0.3rem;"><code>{{ diag.root_cause.vulnerable_code_snippet }}</code></pre>
+                    </div>
+                    <div>
+                      <span style="color: #ec4899; font-weight: bold;">⚡ Saldırı Mekaniği & Test Komutu (cURL):</span>
+                      <pre style="background: rgba(0,0,0,0.4); padding: 0.4rem; border-radius: 4px; color: #38bdf8; overflow-x: auto; margin-top: 0.3rem;"><code>{{ diag.attack_simulation.reproducible_curl }}</code></pre>
+                    </div>
+                    <div>
+                      <span style="color: #10b981; font-weight: bold;">🛠️ Nasıl Düzeltilir (Örnek Güvenli Kod Yaması):</span>
+                      {% set first_patch = (diag.remediation_playbook.code_patches.values() | list | first) if diag.remediation_playbook.code_patches else None %}
+                      {% if first_patch %}
+                      <pre style="background: rgba(0,0,0,0.4); padding: 0.4rem; border-radius: 4px; color: #4ade80; overflow-x: auto; margin-top: 0.3rem;"><code>{{ first_patch.secure_code }}</code></pre>
+                      {% endif %}
+                    </div>
+                  </div>
+                </details>
+                {% endif %}
               </td>
               <td>
                 <div style="font-size: 0.85rem; color: var(--cyan); margin-bottom: 0.2rem;">{{ f.endpoint }}</div>
                 {% if f.evidence %}<div class="code-snippet">{{ f.evidence }}</div>{% endif %}
               </td>
-              <td style="font-size: 0.85rem; color: var(--text-secondary);">{{ f.remediation }}</td>
+              <td style="font-size: 0.85rem; color: var(--text-secondary);">{{ translate_remediation(f.remediation) if translate_remediation else f.remediation }}</td>
             </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
       {% else %}
-      <p style="color: var(--green); padding: 1.5rem; background: var(--bg-card); border-radius: 8px;">No security vulnerabilities or configuration defects identified for this target!</p>
+      <p style="color: var(--green); padding: 1.5rem; background: var(--bg-card); border-radius: 8px;">{{ 'Bu hedefte herhangi bir güvenlik zafiyeti veya hatalı yapılandırma tespit edilmedi!' if is_turkish and is_turkish() else 'No security vulnerabilities or configuration defects identified for this target!' }}</p>
       {% endif %}
     </section>
 
     <!-- Footer -->
     <footer>
-      Generated automatically by <strong>NetSpecter Security Suite v0.1.0</strong> &bull; For authorized defensive assessment only.
+      {{ 'Otomatik olarak üretildi:' if is_turkish and is_turkish() else 'Generated automatically by' }} <strong>NetSpecter Security Suite v0.1.0</strong> &bull; {{ 'Yalnızca yetkili savunma denetimleri içindir.' if is_turkish and is_turkish() else 'For authorized defensive assessment only.' }}
     </footer>
   </div>
 

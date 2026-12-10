@@ -25,7 +25,25 @@ def test_cli_full_command_options():
     assert "--sarif" in result.output
     assert "--cloud" in result.output
     assert "--tls" in result.output
+    assert "--iot" in result.output
+    assert "--ai" in result.output
+    assert "--typosquat" in result.output
+    assert "--api-specter" in result.output
+    assert "--cloud-cspm" in result.output
+    assert "--supplychain" in result.output
+    assert "--k8s" in result.output
+    assert "--evasion" in result.output
+    assert "--soar" in result.output
+    assert "--zta" in result.output
     assert "--remediate" in result.output
+    assert "--no-api-specter" in result.output
+    assert "--no-cloud-cspm" in result.output
+    assert "--no-supplychain" in result.output
+    assert "--no-k8s" in result.output
+    assert "--no-evasion" in result.output
+    assert "--no-soar" in result.output
+    assert "--no-zta" in result.output
+    assert "--no-deception" in result.output
 
 
 def test_cli_audit_command_options():
@@ -84,3 +102,131 @@ def test_report_command_executive_auto_correlates_chains(tmp_path: Path):
     # Confirms C-Level Executive Report and Exploit Chaining were synthesized
     assert "Executive Pentest Report" in content or "NetSpecter" in content
     assert "SQL Injection" in content
+
+
+def test_cli_full_pipeline_orchestration(monkeypatch, tmp_path: Path):
+    """Verifies that 'netspecter full' runs all newly integrated engines and synthesizes reports."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from netspecter.core.models import CrawlAuditReport, HostFinding, PortFinding, WebAuditReport
+
+    # Mock socket resolution
+    monkeypatch.setattr("socket.gethostbyname", lambda host: "192.168.1.50")
+
+    # Mock DNS
+    monkeypatch.setattr(
+        "netspecter.cli.commands.full.audit_dns_target",
+        AsyncMock(return_value=(None, [])),
+    )
+
+    # Mock WAF
+    monkeypatch.setattr(
+        "netspecter.cli.commands.full.audit_waf_target",
+        AsyncMock(return_value=(None, [])),
+    )
+
+    # Mock Port scanner
+    mock_host_finding = HostFinding(
+        ip="192.168.1.50",
+        ports=[PortFinding(port=80, service="http"), PortFinding(port=443, service="https")],
+    )
+    monkeypatch.setattr(
+        "netspecter.cli.commands.full.scan_host_ports",
+        AsyncMock(return_value=mock_host_finding),
+    )
+
+    # Mock Crawler
+    mock_crawler = MagicMock()
+    mock_crawler.crawl = AsyncMock(
+        return_value=CrawlAuditReport(
+            target_url="https://corp.internal",
+            base_domain="corp.internal",
+            findings=[],
+            endpoints=[],
+        )
+    )
+    monkeypatch.setattr(
+        "netspecter.cli.commands.full.AsyncCrawlerEngine",
+        lambda *args, **kwargs: mock_crawler,
+    )
+
+    # Mock Web auditor
+    mock_web_rep = WebAuditReport(target_url="https://corp.internal", status_code=200, findings=[])
+    monkeypatch.setattr(
+        "netspecter.cli.commands.full.audit_web_target",
+        AsyncMock(return_value=mock_web_rep),
+    )
+
+    # Mock TemplateEngine run
+    mock_tmpl = MagicMock()
+    mock_tmpl_rep = MagicMock()
+    mock_tmpl_rep.findings = []
+    mock_tmpl_rep.matches = []
+    mock_tmpl.run = AsyncMock(return_value=mock_tmpl_rep)
+    monkeypatch.setattr(
+        "netspecter.cli.commands.full.TemplateEngine",
+        lambda *args, **kwargs: mock_tmpl,
+    )
+
+    # Mock Fuzzer
+    mock_fuzzer = MagicMock()
+    mock_fuzz_rep = MagicMock()
+    mock_fuzz_rep.findings = []
+    mock_fuzz_rep.vulnerabilities_found = []
+    mock_fuzzer.run = AsyncMock(return_value=mock_fuzz_rep)
+    monkeypatch.setattr(
+        "netspecter.cli.commands.full.AsyncFuzzEngine",
+        lambda *args, **kwargs: mock_fuzzer,
+    )
+
+    # Mock Secrets
+    mock_secrets = MagicMock()
+    mock_secret_rep = MagicMock()
+    mock_secret_rep.findings = []
+    mock_secrets.run = AsyncMock(return_value=mock_secret_rep)
+    monkeypatch.setattr(
+        "netspecter.cli.commands.full.AsyncSecretScanner",
+        lambda *args, **kwargs: mock_secrets,
+    )
+
+    # Mock webbrowser.open
+    monkeypatch.setattr("webbrowser.open", lambda url: True)
+
+    out_json = tmp_path / "full_out.json"
+    out_html = tmp_path / "full_out.html"
+    out_exec = tmp_path / "full_exec.html"
+
+    result = runner.invoke(
+        app,
+        [
+            "full",
+            "corp.internal",
+            "--sim-lab",
+            "--lang",
+            "en",
+            "--json",
+            str(out_json),
+            "--html",
+            str(out_html),
+            "-e",
+            str(out_exec),
+            "--no-tls",
+            "--no-ai",
+            "--no-iot",
+            "--no-cloud",
+            "--no-typosquat",
+        ],
+    )
+
+    assert result.exit_code == 0, f"Command failed: {result.output}"
+    assert "Multi-Cloud CSPM & CIEM Attack Graph Assessment" in result.output
+    assert "OWASP API Security Top 10 Stateful Audit" in result.output
+    assert "Auditing Software Supply Chain & CI/CD Security" in result.output
+    assert "Auditing Kubernetes & Cloud-Native Security Posture" in result.output
+    assert "Assessing Host EDR/AV Defense Evasion Posture" in result.output
+    assert "Evaluating NIST SP 800-207 Zero Trust Architecture" in result.output
+    assert "Synthesizing Cyber Deception Defense Grid" in result.output
+    assert "Orchestrating Enterprise SIEM/SOAR Incident Containment" in result.output
+    assert out_json.exists()
+    assert out_html.exists()
+    assert out_exec.exists()

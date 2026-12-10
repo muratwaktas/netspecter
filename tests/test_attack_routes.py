@@ -73,6 +73,25 @@ async def test_attack_graph_and_simulation_api(test_client, tmp_path):
             cwe_id="CWE-200",
         ),
     ]
+    from netspecter.intel.models import RansomwareCampaign, ThreatIntelCorrelation
+
+    rep.threat_intel_correlation = ThreatIntelCorrelation(
+        target="corp-target.internal",
+        total_associated_threat_actors=1,
+        matched_ransomware_groups=[
+            RansomwareCampaign(
+                actor_id="ACTOR-LOCKBIT-3",
+                actor_name="LockBit 3.0",
+                origin_region="Eastern Europe",
+                weaponized_cves=["CVE-2024-6387"],
+                summary="LockBit syndicate",
+            )
+        ],
+        actively_targeted_cves=["CVE-2024-6387"],
+        cisa_kev_active_cves=["CVE-2024-6387"],
+        ransomware_exposure_score=9.5,
+        urgency_recommendation="Urgent emergency patching",
+    )
     rep.calculate_summary()
 
     scan_id = "test-sim-scan-001"
@@ -98,6 +117,11 @@ async def test_attack_graph_and_simulation_api(test_client, tmp_path):
     assert len(graph_data["elements"]) > 0
     assert any(
         el["data"].get("cve_id") == "CVE-2024-6387"
+        for el in graph_data["elements"]
+        if el["group"] == "nodes"
+    )
+    assert any(
+        "LockBit 3.0" in el["data"].get("ransomware_cartels", [])
         for el in graph_data["elements"]
         if el["group"] == "nodes"
     )

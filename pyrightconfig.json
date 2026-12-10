@@ -1,13 +1,15 @@
 {
-  "include": [
-    "src",
-    "tests"
-  ],
+  "include": ["src"],
+  "extraPaths": ["src", "."],
   "venvPath": ".",
   "venv": ".venv",
-  "extraPaths": [
-    "src"
-  ],
   "pythonVersion": "3.12",
-  "pythonPlatform": "Windows"
+  "typeCheckingMode": "basic",
+  "reportUnusedImport": "warning",
+  "reportUnusedVariable": "warning",
+  "reportDuplicateImport": "warning",
+  "reportDeprecated": "warning",
+  "reportUnnecessaryTypeIgnoreComment": "warning",
+  "reportImplicitStringConcatenation": "warning",
+  "reportMissingTypeStubs": false
 }

@@ -373,3 +373,192 @@ def test_payload_routes_endpoints(client: TestClient):
     sess_res = client.get("/api/payloads/sessions")
     assert sess_res.status_code == 200
     assert "sessions" in sess_res.json()
+
+
+def test_dashboard_spa_assets_contain_new_views_and_handlers(client: TestClient):
+    """Verify SPA index.html and dashboard.js expose IoT, AI, and Threat Intel suites."""
+    # 1. HTML View Panels & Sidebar
+    res_html = client.get("/")
+    assert res_html.status_code == 200
+    html_text = res_html.text
+    assert 'id="view-iot"' in html_text
+    assert 'id="view-ai"' in html_text
+    assert 'id="view-intel"' in html_text
+    assert 'data-view="iot"' in html_text
+    assert 'data-view="ai"' in html_text
+    assert 'data-view="intel"' in html_text
+
+    # 2. JavaScript Handlers & Initialization
+    res_js = client.get("/static/dashboard.js")
+    assert res_js.status_code == 200
+    js_text = res_js.text
+    assert "launchIotAudit" in js_text
+    assert "launchAiAudit" in js_text
+    assert "correlateRansomware" in js_text
+    assert "exportIotDossier" in js_text
+    assert "exportAiDossier" in js_text
+    assert "exportIntelDossier" in js_text
+    assert "checkSlopsquatPackage" in js_text
+    assert "testSingleAiVector" in js_text
+    assert "runTyposquatAudit" in js_text
+    assert "runBreachSearch" in js_text
+
+
+def test_ai_dashboard_endpoints(client: TestClient):
+    """Verify /api/ai/vectors, /api/ai/verify-package, and /api/ai/audit endpoints."""
+    # 1. Vectors Catalog
+    vec_res = client.get("/api/ai/vectors")
+    assert vec_res.status_code == 200
+    vectors = vec_res.json()
+    assert len(vectors) >= 5
+    assert any("AI-" in v["id"] or "Injection" in v["name"] for v in vectors)
+
+    # Filtered vector query
+    filtered_res = client.get("/api/ai/vectors?vuln_type=prompt")
+    assert filtered_res.status_code == 200
+    assert len(filtered_res.json()) > 0
+
+    # 2. Package Registry Verification (Real package vs Hallucinated)
+    real_pkg_res = client.post(
+        "/api/ai/verify-package",
+        json={"package_name": "requests", "ecosystem": "pypi"},
+    )
+    assert real_pkg_res.status_code == 200
+    assert real_pkg_res.json()["is_hallucinated"] is False
+
+    fake_pkg_res = client.post(
+        "/api/ai/verify-package",
+        json={"package_name": "nonexistent-hallucinated-package-xyz-123456", "ecosystem": "pypi"},
+    )
+    assert fake_pkg_res.status_code == 200
+    assert fake_pkg_res.json()["is_hallucinated"] is True
+
+
+def test_threat_intel_dashboard_endpoints(client: TestClient):
+    """Verify /api/intel/actors, /api/intel/correlate, /api/intel/typosquat, and /api/intel/breach."""
+    # 1. Actors Catalog
+    actors_res = client.get("/api/intel/actors")
+    assert actors_res.status_code == 200
+    actors = actors_res.json()
+    assert len(actors) >= 4
+    assert any("LockBit" in a["actor_name"] for a in actors)
+    assert any("Akira" in a["actor_name"] for a in actors)
+
+    # 2. Threat Correlation
+    corr_res = client.post(
+        "/api/intel/correlate",
+        json={
+            "target": "vpn.corp.net",
+            "cve_ids": ["CVE-2024-6387", "CVE-2023-4966"],
+        },
+    )
+    assert corr_res.status_code == 200
+    corr_data = corr_res.json()
+    assert corr_data["ransomware_exposure_score"] > 0
+    assert len(corr_data["matched_ransomware_groups"]) > 0
+    assert "CVE-2024-6387" in corr_data["actively_targeted_cves"]
+
+    # 3. Typosquat Audit
+    typo_res = client.post(
+        "/api/intel/typosquat",
+        json={"domain": "example.com", "max_candidates": 10},
+    )
+    assert typo_res.status_code == 200
+    typo_data = typo_res.json()
+    assert typo_data["target_domain"] == "example.com"
+    assert typo_data["total_permutations_generated"] > 0
+
+    # 4. Breach Search
+    breach_res = client.post(
+        "/api/intel/breach",
+        json={"query": "admin@example.com"},
+    )
+    assert breach_res.status_code == 200
+    breach_data = breach_res.json()
+    assert "query" in breach_data
+    assert "is_domain_query" in breach_data
+    assert "breaches" in breach_data
+
+
+def test_iot_dashboard_scan_validation(client: TestClient):
+    """Verify /api/iot/* endpoints and validation."""
+    # Empty target should return 422 or 400
+    bad_res = client.post("/api/iot/scan", json={"target": "", "timeout": 2.0})
+    assert bad_res.status_code in (400, 422)
+
+
+def test_iot_dashboard_all_endpoints(client: TestClient):
+    """Verify all /api/iot/* endpoints handle requests and return IotSecurityReport."""
+    from unittest.mock import patch
+
+    from netspecter.iot.bacnet import BacnetAuditor
+    from netspecter.iot.coap import CoapAuditor
+    from netspecter.iot.engine import AsyncIotAuditor
+    from netspecter.iot.modbus import ModbusAuditor
+    from netspecter.iot.models import (
+        BacnetDeviceInfo,
+        CoapDeviceInfo,
+        IotDeviceType,
+        IotProtocol,
+        IotSecurityReport,
+        ModbusDeviceInfo,
+        MqttBrokerInfo,
+        S7DeviceInfo,
+    )
+    from netspecter.iot.mqtt import MqttAuditor
+    from netspecter.iot.s7comm import S7commAuditor
+
+    # 1. Full Scan
+    mock_rep = IotSecurityReport(
+        target="192.168.1.50",
+        detected_protocols=[IotProtocol.MODBUS_TCP, IotProtocol.MQTT],
+        device_type=IotDeviceType.PLC,
+        risk_score=8.0,
+    )
+    with patch.object(AsyncIotAuditor, "audit_target", return_value=mock_rep):
+        scan_res = client.post("/api/iot/scan", json={"target": "192.168.1.50", "timeout": 2.0})
+        assert scan_res.status_code == 200
+        data = scan_res.json()
+        assert data["target"] == "192.168.1.50"
+        assert "modbus" in data["detected_protocols"]
+
+    # 2. Modbus
+    fake_modbus = ModbusDeviceInfo(unit_id=1, vendor_name="Schneider Electric")
+    with patch.object(ModbusAuditor, "probe", return_value=(fake_modbus, [])):
+        res = client.post(
+            "/api/iot/modbus", json={"target": "192.168.1.50", "port": 502, "unit_id": 1}
+        )
+        assert res.status_code == 200
+        assert res.json()["modbus"]["vendor_name"] == "Schneider Electric"
+
+    # 3. MQTT
+    fake_mqtt = MqttBrokerInfo(port=1883, connected_cleanly=True, anonymous_access_allowed=True)
+    with patch.object(MqttAuditor, "probe", return_value=(fake_mqtt, [])):
+        res = client.post(
+            "/api/iot/mqtt", json={"target": "192.168.1.50", "port": 1883, "use_tls": False}
+        )
+        assert res.status_code == 200
+        assert res.json()["mqtt"]["anonymous_access_allowed"] is True
+
+    # 4. BACnet
+    fake_bacnet = BacnetDeviceInfo(vendor_name="Johnson Controls", vendor_id=5)
+    with patch.object(BacnetAuditor, "probe", return_value=(fake_bacnet, [])):
+        res = client.post("/api/iot/bacnet", json={"target": "192.168.1.50", "port": 47808})
+        assert res.status_code == 200
+        assert res.json()["bacnet"]["vendor_name"] == "Johnson Controls"
+
+    # 5. CoAP
+    fake_coap = CoapDeviceInfo(discovered_resources=["/temp", "/humidity"])
+    with patch.object(CoapAuditor, "probe", return_value=(fake_coap, [])):
+        res = client.post("/api/iot/coap", json={"target": "192.168.1.50", "port": 5683})
+        assert res.status_code == 200
+        assert "/temp" in res.json()["coap"]["discovered_resources"]
+
+    # 6. S7comm
+    fake_s7 = S7DeviceInfo(module_type="CPU 315-2 DP", system_name="SIMATIC S7-300")
+    with patch.object(S7commAuditor, "probe", return_value=(fake_s7, [])):
+        res = client.post(
+            "/api/iot/s7", json={"target": "192.168.1.50", "port": 102, "rack": 0, "slot": 2}
+        )
+        assert res.status_code == 200
+        assert res.json()["s7"]["module_type"] == "CPU 315-2 DP"

@@ -6,12 +6,15 @@ and the interactive cyber reconnaissance single-page application.
 
 from __future__ import annotations
 
+import hmac
 import logging
+import os
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,14 +22,20 @@ from fastapi.staticfiles import StaticFiles
 from netspecter.autonomous.attack_simulator import AttackSimulator
 from netspecter.core.models import NetSpecterReport
 from netspecter.dashboard.ad_routes import ad_router
+from netspecter.dashboard.ai_redteam_routes import ai_redteam_router
+from netspecter.dashboard.ai_routes import router as ai_router
+from netspecter.dashboard.api_routes import api_router as apispecter_router
 from netspecter.dashboard.attack_routes import attack_router
 from netspecter.dashboard.bas_routes import bas_router
 from netspecter.dashboard.c2_routes import c2_router
+from netspecter.dashboard.cloud_routes import cloud_router
 from netspecter.dashboard.cve_routes import cve_router
+from netspecter.dashboard.deception_routes import deception_router
+from netspecter.dashboard.evasion_routes import router as evasion_router
 from netspecter.dashboard.intel_routes import router as intel_router
 from netspecter.dashboard.intruder_routes import intruder_router
 from netspecter.dashboard.iot_routes import router as iot_router
-
+from netspecter.dashboard.k8s_routes import k8s_router
 from netspecter.dashboard.manager import scan_manager
 from netspecter.dashboard.models import (
     ScanDetail,
@@ -37,9 +46,13 @@ from netspecter.dashboard.models import (
 from netspecter.dashboard.payload_routes import payload_router
 from netspecter.dashboard.proxy_routes import proxy_router
 from netspecter.dashboard.remediation_routes import remediation_router
+from netspecter.dashboard.soar_routes import soar_router
 from netspecter.dashboard.standards_routes import standards_router
 from netspecter.dashboard.storage import scan_storage
+from netspecter.dashboard.supplychain_routes import supplychain_router
 from netspecter.dashboard.surface_routes import surface_router
+from netspecter.dashboard.traffic_routes import traffic_router
+from netspecter.dashboard.zerotrust_routes import zerotrust_router
 from netspecter.exploit.attack_graph import AttackGraph
 from netspecter.reporting.executive import (
     generate_executive_report,
@@ -62,20 +75,72 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
         scan_storage.storage_dir.mkdir(parents=True, exist_ok=True)
         scan_storage.clear()
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        """Ensure dashboard has turnkey enterprise assessment data loaded on startup if empty."""
+        try:
+            existing_scans = await scan_storage.list_scans()
+            if not existing_scans:
+                from netspecter.dashboard.demo_data import create_enterprise_demo_scan
+
+                detail, _ = create_enterprise_demo_scan()
+                await scan_storage.save_scan(detail)
+                logger.info("Preloaded enterprise demonstration scan on startup.")
+        except Exception as exc:
+            logger.debug("Startup demo data preload notice: %s", exc)
+        yield
+
     app = FastAPI(
         title="NetSpecter Security Dashboard",
         description="Real-Time Network Discovery, Attack Surface Intelligence, and Vulnerability Operations Center",
         version="0.1.0",
+        lifespan=lifespan,
     )
 
-    # Enable CORS for local or remote integrations
+    # Enable hardened CORS (defaults to localhost origins; configurable via NETSPECTER_CORS_ORIGINS)
+    raw_origins = os.getenv("NETSPECTER_CORS_ORIGINS", "")
+    allowed_origins = (
+        [o.strip() for o in raw_origins.split(",") if o.strip()]
+        if raw_origins.strip()
+        else [
+            "http://127.0.0.1:8443",
+            "http://localhost:8443",
+            "http://127.0.0.1:8000",
+            "http://localhost:8000",
+            "http://127.0.0.1:3000",
+            "http://localhost:3000",
+        ]
+    )
+    allow_creds = "*" not in allowed_origins
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
+        allow_origins=allowed_origins,
+        allow_credentials=allow_creds,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def api_token_guard(request: Request, call_next: Any) -> Response:
+        """Enforces Bearer / X-API-Key authentication on /api/* when NETSPECTER_API_TOKEN is configured."""
+        required_token = os.getenv("NETSPECTER_API_TOKEN", "").strip()
+        if (
+            required_token
+            and request.url.path.startswith("/api/")
+            and request.url.path != "/api/system/health"
+        ):
+            if request.method == "OPTIONS":
+                return await call_next(request)
+            auth_header = request.headers.get("Authorization", "")
+            bearer = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+            api_key = request.headers.get("X-API-Key", "").strip()
+            provided = bearer or api_key
+            if not provided or not hmac.compare_digest(provided, required_token):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Unauthorized: valid NETSPECTER_API_TOKEN required."},
+                )
+        return await call_next(request)
 
     # Mount Proxy, Active Directory, Intruder & C2 Routers
     app.include_router(proxy_router)
@@ -91,7 +156,17 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
     app.include_router(surface_router)
     app.include_router(intel_router)
     app.include_router(iot_router)
-
+    app.include_router(ai_router)
+    app.include_router(ai_redteam_router)
+    app.include_router(supplychain_router)
+    app.include_router(k8s_router)
+    app.include_router(evasion_router)
+    app.include_router(cloud_router)
+    app.include_router(apispecter_router)
+    app.include_router(soar_router)
+    app.include_router(zerotrust_router)
+    app.include_router(deception_router)
+    app.include_router(traffic_router, prefix="/api/traffic", tags=["Traffic"])
 
     # -------------------------------------------------------------------------
     # REST API Endpoints
@@ -170,6 +245,54 @@ def create_app(storage_dir: Path | str | None = None) -> FastAPI:
             "graph": graph.to_dict(),
             "simulation": sim_report.to_dict(),
             "mermaid": graph.to_mermaid(),
+        }
+
+    @app.get("/api/scans/{scan_id}/findings/{finding_id}/deep-analysis")
+    async def get_finding_deep_analysis(scan_id: str, finding_id: str) -> dict[str, Any]:
+        """Fetch exhaustive component-level root cause, attack scenario, and multi-language remediation."""
+        detail = await scan_storage.get_scan(scan_id)
+        if not detail:
+            raise HTTPException(status_code=404, detail=f"Scan with ID '{scan_id}' not found")
+
+        target_finding = next((f for f in detail.findings if f.id == finding_id), None)
+        if not target_finding and finding_id.isdigit():
+            idx = int(finding_id)
+            if 0 <= idx < len(detail.findings):
+                target_finding = detail.findings[idx]
+
+        if not target_finding:
+            raise HTTPException(
+                status_code=404, detail=f"Finding '{finding_id}' not found in scan '{scan_id}'"
+            )
+
+        diag = target_finding.get_deep_analysis()
+        return diag.to_dict() if hasattr(diag, "to_dict") else dict(diag)
+
+    @app.post("/api/findings/analyze")
+    async def analyze_custom_finding(finding_data: dict[str, Any]) -> dict[str, Any]:
+        """Generate deep component breakdown, root cause, attack reproduction and multi-language patches."""
+        from netspecter.audit.deep_analyzer import DeepFindingAnalyzer
+
+        diag = DeepFindingAnalyzer.analyze(finding_data)
+        return diag.to_dict()
+
+    @app.post("/api/demo/activate")
+    async def activate_demo_simulation() -> dict[str, Any]:
+        """Load turnkey enterprise assessment data and activate all SOC modules."""
+        from netspecter.dashboard.demo_data import create_enterprise_demo_scan
+
+        detail, _report = create_enterprise_demo_scan()
+        await scan_storage.save_scan(detail)
+
+        return {
+            "status": "success",
+            "message": "Enterprise demo simulation activated successfully",
+            "scan_id": detail.summary.id,
+            "target": detail.summary.target,
+            "total_findings": detail.summary.total_findings,
+            "hosts_count": detail.summary.hosts_count,
+            "risk_score": detail.summary.risk_score,
+            "scan": detail.model_dump(mode="json"),
         }
 
     @app.post("/api/scans/{scan_id}/cancel")

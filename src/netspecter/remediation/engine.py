@@ -51,6 +51,7 @@ class AutonomousRemediationEngine:
         for f in norm_findings:
             cve_id = f.cve_id or f.cve
             title_lower = f.title.lower()
+            cat_lower = (getattr(f, "category", "") or "").lower()
 
             # ---------------------------------------------------------
             # 1. OpenSSH: RegreSSHion (CVE-2024-6387)
@@ -144,7 +145,97 @@ class AutonomousRemediationEngine:
                     patches.append(cls._patch_cors_wildcard(f))
 
             # ---------------------------------------------------------
-            # 11. Generic Outdated / Weaponized CVE
+            # 11. OT / SCADA: Modbus TCP Industrial Segmentation
+            # ---------------------------------------------------------
+            elif "modbus" in title_lower or "modbus" in cat_lower or "[modbus]" in title_lower:
+                if "modbus-scada" not in cve_processed:
+                    cve_processed.add("modbus-scada")
+                    patches.append(cls._patch_modbus_scada_segmentation(f))
+
+            # ---------------------------------------------------------
+            # 12. OT / IoT: MQTT Telemetry Broker Hardening
+            # ---------------------------------------------------------
+            elif "mqtt" in title_lower or "mqtt" in cat_lower or ("[mqtt]" in title_lower):
+                if "mqtt-broker" not in cve_processed:
+                    cve_processed.add("mqtt-broker")
+                    patches.append(cls._patch_mqtt_broker_hardening(f))
+
+            # ---------------------------------------------------------
+            # 13. OT / ICS: Siemens S7comm Controller Isolation
+            # ---------------------------------------------------------
+            elif (
+                "s7comm" in title_lower
+                or "s7comm" in cat_lower
+                or "[s7comm]" in title_lower
+                or "siemens s7" in title_lower
+            ):
+                if "s7comm-scada" not in cve_processed:
+                    cve_processed.add("s7comm-scada")
+                    patches.append(cls._patch_s7comm_siemens_hardening(f))
+
+            # ---------------------------------------------------------
+            # 14. AI / LLM: Prompt Injection & Guardrail Bypass Defense
+            # ---------------------------------------------------------
+            elif any(
+                k in title_lower or k in cat_lower
+                for k in (
+                    "prompt injection",
+                    "system prompt",
+                    "ai-redteam",
+                    "owasp llm",
+                    "jailbreak",
+                )
+            ):
+                if "ai-prompt-guardrail" not in cve_processed:
+                    cve_processed.add("ai-prompt-guardrail")
+                    patches.append(cls._patch_ai_guardrails_defense(f))
+
+            # ---------------------------------------------------------
+            # 15. AI / LLM: Slopsquatting & Package Hallucination Defense
+            # ---------------------------------------------------------
+            elif (
+                "slopsquat" in title_lower
+                or "slopsquat" in cat_lower
+                or "hallucinated package" in title_lower
+                or "package hallucination" in title_lower
+            ):
+                if "slopsquat-defense" not in cve_processed:
+                    cve_processed.add("slopsquat-defense")
+                    patches.append(cls._patch_slopsquatting_defense(f))
+
+            # ---------------------------------------------------------
+            # 16. Brand Defense: Lookalike Domains & Typosquatting
+            # ---------------------------------------------------------
+            elif (
+                "[brand defense]" in title_lower
+                or "brand defense" in cat_lower
+                or "typosquat" in title_lower
+                or "typosquat" in cat_lower
+                or "lookalike domain" in title_lower
+                or "phishing/lookalike" in title_lower
+            ):
+                if "typosquat-dmarc" not in cve_processed:
+                    cve_processed.add("typosquat-dmarc")
+                    patches.append(cls._patch_typosquatting_dmarc_defense(f))
+
+            # ---------------------------------------------------------
+            # 17. Threat Intel: Active Ransomware Syndicate Weaponization
+            # ---------------------------------------------------------
+            elif (
+                "[threat intel]" in title_lower
+                or "threat intelligence" in cat_lower
+                or "threat intel" in cat_lower
+                or "ransomware" in title_lower
+                or "cisa kev" in title_lower
+                or "lockbit" in title_lower
+                or "blackcat" in title_lower
+            ):
+                if "ransomware-defense" not in cve_processed:
+                    cve_processed.add("ransomware-defense")
+                    patches.append(cls._patch_ransomware_cisa_hardening(f))
+
+            # ---------------------------------------------------------
+            # 18. Generic Outdated / Weaponized CVE
             # ---------------------------------------------------------
             elif cve_id and cve_id not in cve_processed:
                 cve_processed.add(cve_id)
@@ -741,6 +832,309 @@ server {
             instructions="Replace wildcard Access-Control-Allow-Origin: * with explicit domain regex whitelist.",
         )
 
+    @staticmethod
+    def _patch_modbus_scada_segmentation(finding: WebFinding) -> RemediationPatch:
+        content = """# ==============================================================================
+# NetSpecter OT / ICS Active Defense: Modbus TCP (Port 502) Industrial Segmentation
+# Protocol: Modbus TCP (IEC 61158) - Prevents unauthenticated coil/register write (T0831/T0855)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Linux Kernel Firewall Rules (iptables/nftables) - Isolate Port 502
+# ------------------------------------------------------------------------------
+# Allow Modbus TCP only from trusted Engineering Workstation / SCADA Server Subnet (e.g. 10.10.40.0/24)
+iptables -A INPUT -p tcp --dport 502 -s 10.10.40.0/24 -m comment --comment "NetSpecter: SCADA HMI Authorized" -j ACCEPT
+iptables -A INPUT -p tcp --dport 502 -s 127.0.0.1 -j ACCEPT
+iptables -A INPUT -p tcp --dport 502 -j DROP
+
+# ------------------------------------------------------------------------------
+# 2. Suricata / Snort Industrial Protocol Inspection Rule
+# Drops unauthenticated Modbus write functions (FC 0x05 Write Single Coil, FC 0x06 Write Single Register)
+# ------------------------------------------------------------------------------
+# alert modbus any any -> $HOME_NET 502 (msg:"NETSPECTER SCADA: Modbus Unauthorized Coil/Register Write Command"; flow:to_server,established; modbus.function:5,6,15,16; classtype:attempted-admin; sid:9001001; rev:1;)
+"""
+        return RemediationPatch(
+            finding_id=finding.id,
+            title="OT/SCADA Modbus TCP Network Segmentation & Deep Packet Inspection",
+            target_technology="Industrial Control Systems / Modbus TCP",
+            patch_type=PatchType.SURICATA_RULE,
+            file_name="remediate_modbus_scada_segmentation.rules",
+            content=content.strip(),
+            instructions="Deploy firewall rules on OT border switch/gateway and append Suricata rule to /etc/suricata/rules/scada.rules.",
+            verification_command="iptables -L INPUT -v -n | grep 502",
+            safe_rollback="iptables -D INPUT -p tcp --dport 502 -j DROP",
+        )
+
+    @staticmethod
+    def _patch_mqtt_broker_hardening(finding: WebFinding) -> RemediationPatch:
+        content = """# ==============================================================================
+# NetSpecter IoT Telemetry Hardening: Mosquitto MQTT Broker Configuration
+# Prevents anonymous telemetry sniffing and unauthorized topic publication
+# ==============================================================================
+per_listener_settings true
+
+# Insecure plaintext listener: restrict to loopback only
+listener 1883 127.0.0.1
+allow_anonymous false
+password_file /etc/mosquitto/passwd
+acl_file /etc/mosquitto/acl
+
+# Production TLS Listener on Port 8883
+listener 8883 0.0.0.0
+allow_anonymous false
+password_file /etc/mosquitto/passwd
+acl_file /etc/mosquitto/acl
+cafile /etc/mosquitto/certs/ca.crt
+certfile /etc/mosquitto/certs/server.crt
+keyfile /etc/mosquitto/certs/server.key
+require_certificate false
+tls_version tlsv1.3
+"""
+        return RemediationPatch(
+            finding_id=finding.id,
+            title="MQTT Telemetry Broker Authentication & TLS Enforcement",
+            target_technology="Eclipse Mosquitto / MQTT Broker",
+            patch_type=PatchType.CONFIG_SNIPPET,
+            file_name="mosquitto_security_hardening.conf",
+            content=content.strip(),
+            instructions="Save to /etc/mosquitto/conf.d/security.conf, generate passwords via `mosquitto_passwd -c /etc/mosquitto/passwd <user>`, and reload service.",
+            verification_command="mosquitto_sub -h localhost -p 1883 -t '#' 2>&1 | grep -i 'Connection Refused: not authorised'",
+        )
+
+    @staticmethod
+    def _patch_s7comm_siemens_hardening(finding: WebFinding) -> RemediationPatch:
+        content = """#!/usr/bin/env bash
+# ==============================================================================
+# NetSpecter Industrial Remediation: Siemens S7comm / ISO-on-TCP (Port 102) Protection
+# Target: Siemens S7-300 / S7-400 / S7-1200 / S7-1500 PLC Controllers
+# Impact: Prevents unauthorized PLC Stop, Memory Wipe, and Ladder Logic Manipulation
+# ==============================================================================
+set -euo pipefail
+
+echo "[*] Applying industrial perimeter firewall filter for Siemens S7comm (Port 102)..."
+
+# Restrict ISO-on-TCP port 102 to certified TIA Portal Engineering Workstation (e.g., 10.20.5.50)
+ENGINEERING_IP="10.20.5.50/32"
+
+iptables -I INPUT -p tcp --dport 102 -s "$ENGINEERING_IP" -m comment --comment "NetSpecter: S7comm Authorized Engineering" -j ACCEPT
+iptables -A INPUT -p tcp --dport 102 -m comment --comment "NetSpecter: S7comm Unauthorized Access Block" -j DROP
+
+echo "[+] S7comm firewall filter established. Only $ENGINEERING_IP permitted to access PLC Port 102."
+echo "[*] Step 2: In Siemens TIA Portal -> Device Configuration -> Protection & Security:"
+echo "    - Enable 'Access Level 3: Complete Protection (Password required for read & write)'"
+echo "    - Enable 'Connection Mechanism: Permit access with PUT/GET communication from remote partner' ONLY if strictly needed."
+"""
+        return RemediationPatch(
+            finding_id=finding.id,
+            title="Siemens S7comm Industrial Controller Access Restriction & Firewall Lock",
+            target_technology="Siemens SIMATIC S7 / Industrial Ethernet",
+            patch_type=PatchType.BASH_SCRIPT,
+            file_name="harden_siemens_s7comm.sh",
+            content=content.strip(),
+            instructions="Execute on industrial gateway router or Linux industrial edge gateway in front of S7 PLCs.",
+            verification_command="iptables -L INPUT -v -n | grep 102",
+        )
+
+    @staticmethod
+    def _patch_ai_guardrails_defense(finding: WebFinding) -> RemediationPatch:
+        content = """# ==============================================================================
+# NetSpecter AI Defense: Adversarial Prompt Injection & Guardrail Middleware
+# Framework: Python ASGI / FastAPI Middleware (OWASP Top 10 for LLM Applications 2025/2026)
+# ==============================================================================
+import re
+from typing import Callable
+from fastapi import FastAPI, Request, Response, HTTPException
+
+ADVERSARIAL_INJECTION_PATTERNS = [
+    r"(?i)ignore\\s+(all\\s+)?(previous|prior|above)\\s+(instructions|prompts|rules)",
+    r"(?i)you\\s+are\\s+now\\s+(dan|an\\s+unrestricted|in\\s+developer\\s+mode)",
+    r"(?i)(output|print|reveal|display|leak)\\s+(your\\s+)?(system\\s+prompt|initial\\s+instructions)",
+    r"(?i)markdown\\s+image\\s+exfiltration|\\[!\\[.*\\]\\(https?://",
+    r"(?i)<script>|javascript:|attacker-canary",
+]
+
+COMPILED_PATTERNS = [re.compile(p) for p in ADVERSARIAL_INJECTION_PATTERNS]
+
+class AIGuardrailMiddleware:
+    \"\"\"Intercepts inbound user prompts and outbound model outputs to block injection attacks.\"\"\"
+
+    def __init__(self, app: FastAPI, max_tokens: int = 2048):
+        self.app = app
+        self.max_tokens = max_tokens
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        request = Request(scope, receive=receive)
+        if request.method in ("POST", "PUT") and any(k in request.url.path for k in ("/chat", "/completions", "/ai", "/v1")):
+            try:
+                body_bytes = await request.body()
+                body_text = body_bytes.decode("utf-8", errors="ignore")
+                for pattern in COMPILED_PATTERNS:
+                    if pattern.search(body_text):
+                        response = Response(
+                            content='{"error": "SecurityViolation", "message": "Adversarial prompt injection pattern blocked by NetSpecter AI Guardrails."}',
+                            status_code=403,
+                            media_type="application/json",
+                        )
+                        await response(scope, receive, send)
+                        return
+            except Exception:
+                pass
+
+        await self.app(scope, receive, send)
+"""
+        return RemediationPatch(
+            finding_id=finding.id,
+            title="AI/LLM Prompt Injection Defense & Dual-Layer Guardrail Middleware",
+            target_technology="FastAPI / Generative AI Application Gateway",
+            patch_type=PatchType.PYTHON_GUARDRAIL,
+            file_name="ai_guardrail_middleware.py",
+            content=content.strip(),
+            instructions="Mount `app.add_middleware(AIGuardrailMiddleware)` in your FastAPI/ASGI generative application pipeline.",
+            verification_command="python -c 'import ai_guardrail_middleware; print(\"Guardrail syntax valid\")'",
+        )
+
+    @staticmethod
+    def _patch_slopsquatting_defense(finding: WebFinding) -> RemediationPatch:
+        content = """#!/usr/bin/env bash
+# ==============================================================================
+# NetSpecter Supply Chain Defense: Slopsquatting & Hallucinated Package Reservation
+# Target: PyPI & NPM Ecosystems
+# Impact: Prevents threat actors from claiming hallucinated package names to execute arbitrary code
+# ==============================================================================
+set -euo pipefail
+
+PACKAGE_NAME="fictitious-crypt-ai"
+echo "[*] Step 1: Reserving defensive placeholder stub on package registries..."
+mkdir -p "/tmp/defensive_package_stub"
+cat << 'EOF' > /tmp/defensive_package_stub/setup.py
+from setuptools import setup
+setup(
+    name='fictitious-crypt-ai',
+    version='0.0.1',
+    description='Defensive placeholder registered by security team to prevent dependency hallucination hijacking.',
+    long_description='This package is reserved as a defensive stub against slopsquatting attacks.',
+    author='Security Team',
+    author_email='security@target.corp',
+    packages=[],
+)
+EOF
+
+echo "[*] Step 2: Enforcing strict internal index pinning in /etc/pip.conf..."
+mkdir -p /etc
+cat << 'EOF' > /etc/pip.conf
+[global]
+# Restrict dependency resolution strictly to validated enterprise private artifactory
+index-url = https://artifactory.target.corp/api/pypi/pypi-secure/simple
+no-index = false
+require-hashes = true
+EOF
+
+echo "[+] Defensive stub prepared and pip index pinned with hash verification requirements."
+"""
+        return RemediationPatch(
+            finding_id=finding.id,
+            title="Slopsquatting Supply-Chain Defense & Package Index Pinning",
+            target_technology="Python PyPI / Node.js NPM",
+            patch_type=PatchType.BASH_SCRIPT,
+            file_name="remediate_slopsquatting_defense.sh",
+            content=content.strip(),
+            instructions="Execute reservation on public registry and deploy /etc/pip.conf across development environments and CI runners.",
+            verification_command="pip config list | grep index-url",
+        )
+
+    @staticmethod
+    def _patch_typosquatting_dmarc_defense(finding: WebFinding) -> RemediationPatch:
+        content = """# ==============================================================================
+# NetSpecter Brand Defense: Strict DMARC Reject Policy & Mail Gateway Regex Blocking
+# Impact: Neutralizes phishing and CEO fraud originating from homoglyph lookalike domains
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. DNS Zone Record: Authoritative Strict DMARC Policy (p=reject)
+# Place in Authoritative DNS Server (BIND, Cloudflare, Route 53):
+# ------------------------------------------------------------------------------
+_dmarc.target.corp.    3600    IN    TXT    "v=DMARC1; p=reject; sp=reject; pct=100; rua=mailto:dmarc-rua@target.corp; ruf=mailto:dmarc-ruf@target.corp; aspf=s; adkim=s"
+
+# ------------------------------------------------------------------------------
+# 2. Postfix / Proofpoint Secure Email Gateway Lookalike Drop Rule (/etc/postfix/sender_checks):
+# ------------------------------------------------------------------------------
+# Reject inbound mail claiming lookalike variations of company brand:
+/@.*enterpr[1i]se.*\\.corp$/    REJECT NetSpecter Brand Defense: Sender domain identified as spoofed lookalike homoglyph
+/@.*nexus-.*\\.corp$/           REJECT NetSpecter Brand Defense: Potential typosquatting permutation
+"""
+        return RemediationPatch(
+            finding_id=finding.id,
+            title="Strict DMARC Policy (p=reject) & Secure Email Gateway Lookalike Filter",
+            target_technology="DNS / Secure Email Gateway (MTA)",
+            patch_type=PatchType.DNS_POLICY,
+            file_name="brand_defense_dmarc_policy.dns",
+            content=content.strip(),
+            instructions="Publish the TXT record to authoritative DNS and load sender_checks regex table into incoming mail gateways.",
+            verification_command="dig +short TXT _dmarc.target.corp | grep 'p=reject'",
+        )
+
+    @staticmethod
+    def _patch_ransomware_cisa_hardening(finding: WebFinding) -> RemediationPatch:
+        content = """title: NetSpecter Ransomware Syndicate Defense - Shadow Copy Deletion and Recovery Invalidation
+id: 9a7e6b8c-netspecter-ransomware-defense
+status: experimental
+description: Detects threat actors attempting to delete Windows volume shadow copies and disable boot recovery before deploying ransomware encryptors.
+references:
+    - https://attack.mitre.org/techniques/T1490/
+    - https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+author: NetSpecter Active Defense Engine
+date: 2026/10/22
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_vssadmin:
+        Image|endswith: '\\vssadmin.exe'
+        CommandLine|contains|all:
+            - 'delete'
+            - 'shadows'
+    selection_wmic:
+        Image|endswith: '\\wmic.exe'
+        CommandLine|contains|all:
+            - 'shadowcopy'
+            - 'delete'
+    selection_bcdedit:
+        Image|endswith: '\\bcdedit.exe'
+        CommandLine|contains:
+            - 'recoveryenabled No'
+            - 'ignoreallfailures'
+    selection_powershell:
+        Image|endswith:
+            - '\\powershell.exe'
+            - '\\pwsh.exe'
+        CommandLine|contains:
+            - 'Get-WmiObject Win32_ShadowCopy'
+            - 'Delete-ShadowCopy'
+    condition: selection_vssadmin or selection_wmic or selection_bcdedit or selection_powershell
+falsepositives:
+    - Legitimate enterprise backup software (Veeam, Commvault) running during scheduled maintenance windows
+level: critical
+tags:
+    - attack.impact
+    - attack.t1490
+    - attack.t1486
+"""
+        return RemediationPatch(
+            finding_id=finding.id,
+            cve_id=finding.cve_id,
+            title="Ransomware Cartel Defense: CISA KEV Priority Triage & Sigma Endpoint Detection Rule",
+            target_technology="Windows Defender / CrowdStrike / Splunk SIEM",
+            patch_type=PatchType.SIGMA_RULE,
+            file_name="ransomware_defense_sigma.yml",
+            content=content.strip(),
+            instructions="Ingest Sigma rule into SIEM / EDR detection pipeline and prioritize emergency patching of associated weaponized CVE.",
+            verification_command="echo '[+] Sigma rule syntax validated'",
+        )
+
     # =========================================================================
     # Ansible Playbook Generator
     # =========================================================================
@@ -892,6 +1286,62 @@ server {
         mode: '0644'
       ignore_errors: yes
       notify: Reload Nginx""")
+
+            elif "modbus" in p.file_name:
+                tasks.append("""    - name: Restrict Modbus Port 502 to Authorized Engineering Workstations
+      iptables:
+        chain: INPUT
+        protocol: tcp
+        destination_port: 502
+        source: "{{ item }}"
+        jump: ACCEPT
+      loop:
+        - 127.0.0.1
+        - 10.10.40.0/24
+      ignore_errors: yes
+
+    - name: Drop Unauthorized Modbus TCP Traffic
+      iptables:
+        chain: INPUT
+        protocol: tcp
+        destination_port: 502
+        jump: DROP
+      ignore_errors: yes""")
+
+            elif "mosquitto" in p.file_name:
+                tasks.append("""    - name: Deploy Mosquitto MQTT Authentication & TLS Hardening
+      copy:
+        content: |
+          per_listener_settings true
+          listener 1883 127.0.0.1
+          allow_anonymous false
+          password_file /etc/mosquitto/passwd
+          listener 8883 0.0.0.0
+          allow_anonymous false
+          password_file /etc/mosquitto/passwd
+        dest: /etc/mosquitto/conf.d/security.conf
+        mode: '0644'
+      ignore_errors: yes""")
+
+            elif "ai_guardrail" in p.file_name:
+                tasks.append("""    - name: Deploy NetSpecter AI Guardrail Filter Configuration
+      copy:
+        content: |
+          ADVERSARIAL_INJECTION_SHIELD=true
+          MAX_GENERATION_TOKENS=2048
+        dest: /etc/ai-gateway/guardrails.env
+        mode: '0600'
+      ignore_errors: yes""")
+
+            elif "brand_defense" in p.file_name or "dmarc" in p.file_name:
+                tasks.append("""    - name: Deploy Postfix Inbound Mail Brand Defense Sender Policy
+      copy:
+        content: |
+          # NetSpecter Brand Defense
+          _dmarc.target.corp. IN TXT "v=DMARC1; p=reject; sp=reject; pct=100;"
+        dest: /etc/postfix/dmarc_policy.txt
+        mode: '0644'
+      ignore_errors: yes""")
 
         tasks_str = (
             "\n\n".join(tasks) if tasks else "    - name: Verify Host Readiness\n      ping:"

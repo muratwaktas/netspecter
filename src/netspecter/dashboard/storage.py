@@ -73,7 +73,12 @@ class ScanStorage:
     async def get_scan(self, scan_id: str) -> ScanDetail | None:
         """Retrieve full details of a specific scan."""
         async with self._lock:
-            return self._scans.get(scan_id)
+            detail = self._scans.get(scan_id)
+            if detail and detail.findings:
+                for f in detail.findings:
+                    if hasattr(f, "get_deep_analysis") and f.deep_analysis is None:
+                        f.get_deep_analysis()
+            return detail
 
     async def list_scans(self) -> list[ScanSummaryItem]:
         """List summaries of all tracked scans sorted by creation timestamp descending."""
@@ -141,6 +146,9 @@ class ScanStorage:
 
             # Aggregate findings
             all_findings = list(report.all_findings)
+            for f in all_findings:
+                if hasattr(f, "get_deep_analysis") and f.deep_analysis is None:
+                    f.get_deep_analysis()
             scan.findings = all_findings
             scan.hosts = list(report.hosts)
             scan.report_data = report.model_dump(mode="json")

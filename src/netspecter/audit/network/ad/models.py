@@ -23,6 +23,9 @@ class ADNodeType(StrEnum):
     OU = "OU"
     GPO = "GPO"
     CONTAINER = "Container"
+    CERT_TEMPLATE = "CertTemplate"
+    CERT_AUTHORITY = "CertificateAuthority"
+    HYBRID_IDENTITY = "HybridIdentity"
 
 
 class ADEdgeType(StrEnum):
@@ -57,6 +60,23 @@ class ADEdgeType(StrEnum):
     UNCONSTRAINED_DELEGATION = "UnconstrainedDelegation"
     CAN_RDP = "CanRDP"
     CAN_PS_REMOTE = "CanPSRemote"
+
+    # Active Directory Certificate Services (AD CS) Abuse Primitives
+    ENROLL_ESC1 = "Enroll_ESC1"
+    ENROLL_ESC2 = "Enroll_ESC2"
+    ENROLL_ESC3 = "Enroll_ESC3"
+    WRITE_TEMPLATE_ESC4 = "WriteTemplate_ESC4"
+    CA_SAN_ABUSE_ESC6 = "CASanAbuse_ESC6"
+    NTLM_RELAY_ADCS_ESC8 = "NTLMRelayADCS_ESC8"
+    GOLDEN_CERT = "GoldenCert"
+
+    # Hybrid Identity / Entra ID Primitives
+    SYNC_ACCOUNT_DCSYNC = "SyncAccount_DCSync"
+    SEAMLESS_SSO_ABUSE = "SeamlessSSO_Abuse"
+
+    # Kerberos Attack Primitives
+    KERBEROAST = "Kerberoast"
+    ASREP_ROAST = "ASREPRoast"
 
 
 class UACFlags(int, Enum):
@@ -162,9 +182,9 @@ class ADObject(BaseModel):
 
     object_sid: str
     sam_account_name: str
-    distinguished_name: str
-    node_type: ADNodeType
-    domain: str
+    distinguished_name: str = ""
+    node_type: ADNodeType = ADNodeType.CONTAINER
+    domain: str = ""
     description: str | None = None
     admin_count: int = 0
     is_high_value: bool = False
@@ -240,6 +260,42 @@ class ADDomain(ADObject):
     domain_controllers: list[str] = Field(default_factory=list)
 
 
+class ADCertTemplate(ADObject):
+    """Active Directory Certificate Services (AD CS) Certificate Template."""
+
+    node_type: ADNodeType = ADNodeType.CERT_TEMPLATE
+    schema_version: int = 2
+    client_authentication: bool = False
+    enrollee_supplies_subject: bool = False
+    ekus: list[str] = Field(default_factory=list)
+    enrollment_sids: list[str] = Field(default_factory=list)
+    authorized_signatures_required: int = 0
+    vulnerabilities: list[str] = Field(default_factory=list)
+
+
+class ADCertAuthority(ADObject):
+    """Active Directory Certificate Services (AD CS) Enterprise Certificate Authority."""
+
+    node_type: ADNodeType = ADNodeType.CERT_AUTHORITY
+    ca_name: str
+    dns_host_name: str | None = None
+    published_templates: list[str] = Field(default_factory=list)
+    web_enrollment_url: str | None = None
+    web_enrollment_http: bool = False
+    has_san_flag_enabled: bool = False
+
+
+class ADHybridIdentity(ADObject):
+    """Entra ID / Azure AD Connect Hybrid Identity & Sync Account."""
+
+    node_type: ADNodeType = ADNodeType.HYBRID_IDENTITY
+    sync_type: str = "Azure AD Connect"
+    is_sso_account: bool = False
+    has_dcsync_rights: bool = False
+    password_last_set: datetime | None = None
+    key_age_days: int = 0
+
+
 class ADEdge(BaseModel):
     """Directed graph relationship edge representing membership or attack primitive."""
 
@@ -309,6 +365,9 @@ class ADAnalysisReport(BaseModel):
     asrep_roastable_accounts: list[str] = Field(default_factory=list)
     unconstrained_delegations: list[str] = Field(default_factory=list)
     weak_dacl_count: int = 0
+    adcs_findings: list[Any] = Field(default_factory=list)
+    kerberos_findings: list[Any] = Field(default_factory=list)
+    hybrid_findings: list[Any] = Field(default_factory=list)
     attack_paths: list[AttackPath] = Field(default_factory=list)
     choke_points: list[ChokePoint] = Field(default_factory=list)
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

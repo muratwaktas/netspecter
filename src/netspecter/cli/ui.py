@@ -7,6 +7,7 @@ Cross-platform safe for all terminal encodings (UTF-8, CP1252, CP1254).
 from __future__ import annotations
 
 import sys
+from typing import Any
 
 from rich.console import Console
 from rich.panel import Panel
@@ -18,6 +19,15 @@ from netspecter.audit.network.models import NetworkAuditReport
 from netspecter.ci.models import GateEvaluationResult
 from netspecter.ci.precommit import PrecommitScanResult
 from netspecter.cloud.models import BucketFinding, CloudAuditReport, CloudFinding
+from netspecter.core.i18n import (
+    is_turkish,
+    t,
+    tr_upper,
+    translate_category,
+    translate_finding_title,
+    translate_remediation,
+    translate_severity,
+)
 from netspecter.core.models import (
     CrawlAuditReport,
     DnsAuditReport,
@@ -71,28 +81,33 @@ BANNER = r"""
  [bold cyan]| |\  |  __/ |_ ___) | |_) |  __/ (__| ||  __/ |    [/bold cyan]
  [bold cyan]|_| \_|\___|\__|____/| .__/ \___|\___|\__\___|_|    [/bold cyan]
  [bold cyan]                     |_|                            [/bold cyan]
- [dim cyan]  [+] Network & Web Security Intelligence Suite v0.1.0 [+][/dim cyan]
 """
 
 
 def print_banner() -> None:
     """Prints the styled ASCII cybersecurity logo."""
-    console.print(BANNER)
+    tagline = (
+        " [dim cyan]  [+] Ağ ve Web Güvenlik İstihbarat Paketi v0.1.0 [+][/dim cyan]"
+        if is_turkish()
+        else " [dim cyan]  [+] Network & Web Security Intelligence Suite v0.1.0 [+][/dim cyan]"
+    )
+    console.print(BANNER + tagline + "\n")
 
 
 def print_target_header(target: str, scan_type: str) -> None:
     """Displays a stylized mission target header panel."""
     content = Text()
-    content.append("TARGET ACQUIRED: ", style="bold bright_white")
+    content.append(t("TARGET ACQUIRED: "), style="bold bright_white")
     content.append(target, style="bold cyan")
-    content.append("\nPROFILE:         ", style="bold bright_white")
-    content.append(scan_type.upper(), style="bold yellow")
-    content.append("\nENGINE:          ", style="bold bright_white")
-    content.append("AsyncIO Concurrency Kernel", style="green")
+    content.append("\n" + t("PROFILE:         "), style="bold bright_white")
+    upper_profile = tr_upper(t(scan_type, scan_type))
+    content.append(upper_profile, style="bold yellow")
+    content.append("\n" + t("ENGINE:          "), style="bold bright_white")
+    content.append(t("AsyncIO Concurrency Kernel"), style="green")
 
     panel = Panel(
         content,
-        title="[bold cyan]MISSION SCOPE[/bold cyan]",
+        title=f"[bold cyan]{t('MISSION SCOPE')}[/bold cyan]",
         border_style="cyan",
         expand=False,
     )
@@ -102,12 +117,12 @@ def print_target_header(target: str, scan_type: str) -> None:
 
 def render_hosts_table(hosts: list[HostFinding]) -> None:
     """Renders a formatted table of discovered hosts and open ports."""
-    table = Table(title="[+] Network Asset Discovery Results", border_style="cyan")
-    table.add_column("IP Address", style="bold cyan")
-    table.add_column("Hostname", style="white")
-    table.add_column("MAC / Vendor", style="magenta")
-    table.add_column("Latency", style="green")
-    table.add_column("Open Ports", style="bold yellow")
+    table = Table(title=t("[+] Network Asset Discovery Results"), border_style="cyan")
+    table.add_column(t("IP Address"), style="bold cyan")
+    table.add_column(t("Hostname"), style="white")
+    table.add_column(t("MAC / Vendor"), style="magenta")
+    table.add_column(t("Latency"), style="green")
+    table.add_column(t("Open Ports"), style="bold yellow")
 
     for h in hosts:
         open_p_str = ", ".join(str(p.port) for p in h.open_ports) or "[dim]None[/dim]"
@@ -125,18 +140,19 @@ def render_hosts_table(hosts: list[HostFinding]) -> None:
 
 def render_ports_table(host: HostFinding) -> None:
     """Renders detailed port findings for a single target."""
+    title_prefix = t("Port Scan & Deep Fingerprint Breakdown:")
     table = Table(
-        title=f"[*] Port Scan & Deep Fingerprint Breakdown: [bold cyan]{host.ip}[/bold cyan]",
+        title=f"[*] {title_prefix} [bold cyan]{host.ip}[/bold cyan]",
         border_style="cyan",
     )
-    table.add_column("Port", style="bold cyan", justify="right")
-    table.add_column("Proto", style="white")
-    table.add_column("State", style="bold green")
-    table.add_column("Service", style="bold yellow")
-    table.add_column("Product / Version", style="bright_white")
+    table.add_column(t("Port"), style="bold cyan", justify="right")
+    table.add_column(t("Proto"), style="white")
+    table.add_column(t("State"), style="bold green")
+    table.add_column(t("Service"), style="bold yellow")
+    table.add_column(t("Product / Version"), style="bright_white")
     table.add_column("CPE 2.3", style="dim cyan")
-    table.add_column("CVEs / Alerts", style="bold red")
-    table.add_column("Latency", style="dim green", justify="right")
+    table.add_column(t("CVEs / Alerts"), style="bold red")
+    table.add_column(t("Latency"), style="dim green", justify="right")
 
     for p in host.ports:
         srv_name = p.service.name if p.service else "unknown"
@@ -177,21 +193,22 @@ def render_ports_table(host: HostFinding) -> None:
 
 def render_discovered_hosts_table(hosts: list[HostFinding]) -> None:
     """Renders active hosts discovered during subnet / CIDR sweep."""
+    sub_title = f"[*] {t('Active Subnet Discovery:')} [bold green]{len(hosts)} {t('Host(s) Online')}[/bold green]"
     table = Table(
-        title=f"[*] Active Subnet Discovery: [bold green]{len(hosts)} Host(s) Online[/bold green]",
+        title=sub_title,
         border_style="green",
     )
-    table.add_column("IP Address", style="bold cyan")
-    table.add_column("Hostname / FQDN", style="yellow")
-    table.add_column("State", style="bold green")
-    table.add_column("Latency", style="dim green", justify="right")
+    table.add_column(t("IP Address"), style="bold cyan")
+    table.add_column(t("Hostname / FQDN"), style="yellow")
+    table.add_column(t("State"), style="bold green")
+    table.add_column(t("Latency"), style="dim green", justify="right")
 
     for h in hosts:
         hostname = h.hostname or h.host or "-"
         table.add_row(
             h.ip,
             hostname,
-            "ONLINE",
+            t("ONLINE"),
             f"{h.latency_ms} ms" if h.latency_ms else "< 1.0 ms",
         )
 
@@ -202,19 +219,20 @@ def render_findings_table(findings: list[WebFinding]) -> None:
     """Renders a table of vulnerabilities and configuration findings."""
     if not findings:
         console.print(
-            "[bold green][OK] No vulnerabilities or configuration defects identified![/bold green]"
+            f"[bold green]{t('[OK] No vulnerabilities or configuration defects identified!')}[/bold green]"
         )
         return
 
-    table = Table(title="[!] Web Security Audit Findings", border_style="red")
-    table.add_column("Severity", justify="center")
-    table.add_column("Category", style="cyan")
-    table.add_column("Finding Title", style="bold white")
+    table = Table(title=t("[!] Web Security Audit Findings"), border_style="red")
+    table.add_column(t("Severity"), justify="center")
+    table.add_column(t("Category"), style="cyan")
+    table.add_column(t("Finding Title"), style="bold white")
     table.add_column("OWASP / CWE", style="dim yellow")
-    table.add_column("Remediation", style="dim white")
+    table.add_column(t("Remediation"), style="dim white")
 
     for f in findings:
-        sev_text = Text(f.severity.value, style=f.severity.color)
+        sev_label = translate_severity(f.severity.value)
+        sev_text = Text(sev_label, style=f.severity.color)
         meta_parts: list[str] = []
         cve_key = getattr(f, "cve_id", None) or getattr(f, "cve", None)
         if cve_key:
@@ -230,12 +248,13 @@ def render_findings_table(findings: list[WebFinding]) -> None:
         if f.owasp_tag:
             meta_parts.append(f.owasp_tag)
         cwe_owasp = "\n".join(meta_parts).strip()
-        rem_short = f.remediation[:60] + "..." if len(f.remediation) > 60 else f.remediation
+        rem_localized = translate_remediation(f.remediation)
+        rem_short = rem_localized[:65] + "..." if len(rem_localized) > 65 else rem_localized
 
         table.add_row(
             sev_text,
-            f.category,
-            f.title,
+            translate_category(f.category),
+            translate_finding_title(f.title),
             cwe_owasp or "-",
             rem_short,
         )
@@ -249,13 +268,13 @@ def print_final_summary(report: NetSpecterReport) -> None:
     s = report.summary
 
     text = Text()
-    text.append(f"Scan Finished in {report.duration_seconds:.2f}s\n\n", style="bold white")
-    text.append(f"Hosts Up:         {s.hosts_up} / {s.total_hosts_probed}\n", style="cyan")
-    text.append(f"Open Ports:       {s.open_ports_count}\n", style="yellow")
-    text.append(f"CRITICAL:         {s.critical_findings}\n", style="bold red")
-    text.append(f"HIGH:             {s.high_findings}\n", style="bright_red")
-    text.append(f"MEDIUM:           {s.medium_findings}\n", style="yellow")
-    text.append(f"LOW / INFO:       {s.low_findings + s.info_findings}\n", style="green")
+    text.append(f"{t('Scan Finished in ')}{report.duration_seconds:.2f}s\n\n", style="bold white")
+    text.append(f"{t('Hosts Up:         ')}{s.hosts_up} / {s.total_hosts_probed}\n", style="cyan")
+    text.append(f"{t('Open Ports:       ')}{s.open_ports_count}\n", style="yellow")
+    text.append(f"{t('CRITICAL:         ')}{s.critical_findings}\n", style="bold red")
+    text.append(f"{t('HIGH:             ')}{s.high_findings}\n", style="bright_red")
+    text.append(f"{t('MEDIUM:           ')}{s.medium_findings}\n", style="yellow")
+    text.append(f"{t('LOW / INFO:       ')}{s.low_findings + s.info_findings}\n", style="green")
 
     cve_count = sum(
         1 for f in report.all_findings if getattr(f, "cve_id", None) or getattr(f, "cve", None)
@@ -264,13 +283,13 @@ def print_final_summary(report: NetSpecterReport) -> None:
     if cve_count > 0:
         kev_txt = f" (CISA KEV: {kev_count})" if kev_count > 0 else ""
         text.append(
-            f"CVEs Tracked:     {cve_count}{kev_txt}\n",
+            f"{t('CVEs Tracked:     ')}{cve_count}{kev_txt}\n",
             style="bold red" if kev_count > 0 else "yellow",
         )
 
     panel = Panel(
         text,
-        title="[bold cyan]SECURITY AUDIT SUMMARY[/bold cyan]",
+        title=f"[bold cyan]{t('SECURITY AUDIT SUMMARY')}[/bold cyan]",
         border_style="cyan",
         expand=False,
     )
@@ -281,13 +300,14 @@ def print_final_summary(report: NetSpecterReport) -> None:
 def render_dns_table(dns_report: DnsAuditReport) -> None:
     """Renders formatted tables for DNS records, email security, and subdomains."""
     # 1. DNS Records Table
+    title_prefix = t("DNS Resource Records: ")
     rec_table = Table(
-        title=f"[*] DNS Resource Records: [bold cyan]{dns_report.domain}[/bold cyan]",
+        title=f"[*] {title_prefix}[bold cyan]{dns_report.domain}[/bold cyan]",
         border_style="cyan",
     )
-    rec_table.add_column("Type", style="bold yellow", justify="center")
-    rec_table.add_column("Value / Destination", style="bright_white")
-    rec_table.add_column("TTL", style="dim green", justify="right")
+    rec_table.add_column(t("Type"), style="bold yellow", justify="center")
+    rec_table.add_column(t("Value / Destination"), style="bright_white")
+    rec_table.add_column(t("TTL"), style="dim green", justify="right")
 
     for r in dns_report.records:
         rec_table.add_row(r.record_type, r.value, f"{r.ttl}s")
@@ -297,52 +317,62 @@ def render_dns_table(dns_report: DnsAuditReport) -> None:
     # 2. Email & Zone Transfer Overview Panel
     m = dns_report.mail_security
     mail_text = Text()
-    mail_text.append("SPF Record:       ", style="bold white")
-    mail_text.append(f"{m.spf_record or 'MISSING'}\n", style="green" if m.has_spf else "bold red")
-    mail_text.append("DMARC Record:     ", style="bold white")
+    mail_text.append(t("SPF Record:       "), style="bold white")
     mail_text.append(
-        f"{m.dmarc_record or 'MISSING'}\n", style="green" if m.has_dmarc else "bold red"
+        f"{m.spf_record or t('MISSING')}\n", style="green" if m.has_spf else "bold red"
     )
-    mail_text.append("DMARC Policy:     ", style="bold white")
+    mail_text.append(t("DMARC Record:     "), style="bold white")
+    mail_text.append(
+        f"{m.dmarc_record or t('MISSING')}\n", style="green" if m.has_dmarc else "bold red"
+    )
+    mail_text.append(t("DMARC Policy:     "), style="bold white")
     mail_text.append(
         f"{m.dmarc_policy or 'NONE'}\n", style="yellow" if m.dmarc_policy == "none" else "green"
     )
-    mail_text.append("Zone Transfer:    ", style="bold white")
+    mail_text.append(t("Zone Transfer:    "), style="bold white")
     if dns_report.zone_transfer_vulnerable:
-        mail_text.append(
-            f"VULNERABLE (Leaked {dns_report.zone_transfer_records_count} records)\n",
-            style="bold red",
+        zt_msg = (
+            f"ZAFİYETLİ (Sızdırılan: {dns_report.zone_transfer_records_count} kayıt)\n"
+            if is_turkish()
+            else f"VULNERABLE (Leaked {dns_report.zone_transfer_records_count} records)\n"
         )
+        mail_text.append(zt_msg, style="bold red")
     else:
-        mail_text.append("SECURE (AXFR Refused / Blocked)\n", style="bold green")
+        mail_text.append(f"{t('SECURE (AXFR Refused / Blocked)')}\n", style="bold green")
 
     console.print()
     console.print(
         Panel(
             mail_text,
-            title="[bold cyan]DOMAIN & MAIL SECURITY HEALTH[/bold cyan]",
+            title=f"[bold cyan]{t('DOMAIN & MAIL SECURITY HEALTH')}[/bold cyan]",
             border_style="cyan",
         )
     )
 
     # 3. Discovered Subdomains Table
     if dns_report.subdomains:
+        sub_title = f"📡 {t('Discovered Subdomains')} ({len(dns_report.subdomains)} {t('found')})"
         sub_table = Table(
-            title=f"📡 Discovered Subdomains ({len(dns_report.subdomains)} found)",
+            title=sub_title,
             border_style="cyan",
         )
-        sub_table.add_column("Subdomain", style="bold cyan")
-        sub_table.add_column("Resolved IP(s)", style="white")
-        sub_table.add_column("CNAME", style="magenta")
-        sub_table.add_column("Takeover Risk", justify="center")
+        sub_table.add_column(t("Subdomain"), style="bold cyan")
+        sub_table.add_column(t("Resolved IP(s)"), style="white")
+        sub_table.add_column(t("CNAME"), style="magenta")
+        sub_table.add_column(t("Takeover Risk"), justify="center")
 
         for s in dns_report.subdomains:
             ips_str = ", ".join(s.ips) or "-"
             cname_str = s.cname or "-"
             if s.is_takeover_vulnerable:
-                risk_text = Text(f"VULNERABLE ({s.takeover_provider})", style="bold red")
+                risk_text = Text(
+                    f"ZAFİYETLİ ({s.takeover_provider})"
+                    if is_turkish()
+                    else f"VULNERABLE ({s.takeover_provider})",
+                    style="bold red",
+                )
             else:
-                risk_text = Text("OK", style="green")
+                risk_text = Text("GÜVENLİ" if is_turkish() else "OK", style="green")
 
             sub_table.add_row(s.subdomain, ips_str, cname_str, risk_text)
 
@@ -354,37 +384,42 @@ def render_waf_table(waf_report: WafAuditReport) -> None:
     """Renders formatted panels and tables for WAF/CDN detection and confidence scores."""
     status_text = Text()
     if waf_report.detected:
-        status_text.append("STATUS:           ", style="bold white")
-        status_text.append("WAF / CDN DETECTED\n", style="bold green")
-        status_text.append("PRIMARY SHIELD:   ", style="bold white")
+        status_text.append(t("STATUS:           "), style="bold white")
+        status_text.append(f"{t('WAF / CDN DETECTED')}\n", style="bold green")
+        status_text.append(t("PRIMARY SHIELD:   "), style="bold white")
         status_text.append(f"{waf_report.primary_waf}\n", style="bold cyan")
-        status_text.append("CHALLENGE PROBE:  ", style="bold white")
+        status_text.append(t("CHALLENGE PROBE:  "), style="bold white")
+        challenge_txt = (
+            ("AKTİF DOĞRULAMA" if is_turkish() else "ACTIVATED")
+            if waf_report.supports_challenge
+            else ("GEÇİRGEN (PASSTHROUGH)" if is_turkish() else "PASSTHROUGH")
+        )
         status_text.append(
-            f"{'ACTIVATED' if waf_report.supports_challenge else 'PASSTHROUGH'}\n",
+            f"{challenge_txt}\n",
             style="yellow" if waf_report.supports_challenge else "white",
         )
     else:
-        status_text.append("STATUS:           ", style="bold white")
-        status_text.append("DIRECT ORIGIN / NO WAF IDENTIFIED\n", style="bold yellow")
-        status_text.append("RISK:             ", style="bold white")
+        status_text.append(t("STATUS:           "), style="bold white")
+        status_text.append(f"{t('DIRECT ORIGIN / NO WAF IDENTIFIED')}\n", style="bold yellow")
+        status_text.append(t("RISK:             "), style="bold white")
         status_text.append(
-            "Unprotected against Layer-7 DDoS and OWASP automated exploits\n", style="red"
+            f"{t('Unprotected against Layer-7 DDoS and OWASP automated exploits')}\n", style="red"
         )
 
     console.print(
         Panel(
             status_text,
-            title="[bold cyan]WAF & PERIMETER DEFENSE PROFILE[/bold cyan]",
+            title=f"[bold cyan]{t('WAF & PERIMETER DEFENSE PROFILE')}[/bold cyan]",
             border_style="cyan",
         )
     )
 
     if waf_report.all_matches:
-        waf_table = Table(title="🛡️ Identified WAF & CDN Providers", border_style="cyan")
-        waf_table.add_column("Provider", style="bold cyan")
-        waf_table.add_column("Category", style="yellow")
-        waf_table.add_column("Confidence", justify="center")
-        waf_table.add_column("Detection Evidence", style="dim white")
+        waf_table = Table(title=t("🛡️ Identified WAF & CDN Providers"), border_style="cyan")
+        waf_table.add_column(t("Provider"), style="bold cyan")
+        waf_table.add_column(t("Category"), style="yellow")
+        waf_table.add_column(t("Confidence"), justify="center")
+        waf_table.add_column(t("Detection Evidence"), style="dim white")
 
         for m in waf_report.all_matches:
             conf_style = "bold green" if m.confidence >= 80 else "yellow"
@@ -398,7 +433,9 @@ def render_waf_table(waf_report: WafAuditReport) -> None:
             if m.matched_body:
                 evidence_parts.append(f"Signatures: {', '.join(m.matched_body[:2])}")
 
-            waf_table.add_row(m.provider, m.category, conf_text, " | ".join(evidence_parts))
+            waf_table.add_row(
+                m.provider, translate_category(m.category), conf_text, " | ".join(evidence_parts)
+            )
 
         console.print()
         console.print(waf_table)
@@ -408,42 +445,61 @@ def render_crawl_table(crawl_report: CrawlAuditReport) -> None:
     """Renders formatted tables for web attack surface, forms, and API endpoints."""
     # 1. Overview Panel
     stats_text = Text()
-    stats_text.append("TOTAL ENDPOINTS:  ", style="bold white")
+    stats_text.append(t("TOTAL ENDPOINTS:  "), style="bold white")
     stats_text.append(f"{crawl_report.total_crawled}\n", style="bold green")
-    stats_text.append("MAX DEPTH:        ", style="bold white")
+    stats_text.append(t("MAX DEPTH:        "), style="bold white")
     stats_text.append(f"{crawl_report.max_depth}\n", style="cyan")
-    stats_text.append("DOM FORMS FOUND:  ", style="bold white")
+    stats_text.append(t("DOM FORMS FOUND:  "), style="bold white")
     insecure_forms = sum(
-        1 for f in crawl_report.forms if f.is_insecure_transmission or not f.has_csrf_token
+        1
+        for f in crawl_report.forms
+        if f.is_insecure_transmission
+        or (f.method.upper() in ("POST", "PUT", "DELETE", "PATCH") and not f.has_csrf_token)
     )
     form_style = "bold red" if insecure_forms > 0 else "green"
-    stats_text.append(
-        f"{len(crawl_report.forms)} ({insecure_forms} with security warnings)\n", style=form_style
+    form_label = (
+        f"{len(crawl_report.forms)} ({insecure_forms} güvenlik uyarılı)\n"
+        if is_turkish()
+        else f"{len(crawl_report.forms)} ({insecure_forms} with security warnings)\n"
     )
-    stats_text.append("API & DOC SCHEMAS:", style="bold white")
+    stats_text.append(form_label, style=form_style)
+    stats_text.append(t("API & DOC SCHEMAS:"), style="bold white")
+    api_label = (
+        f" {len(crawl_report.api_surfaces)} tespit edildi\n"
+        if is_turkish()
+        else f" {len(crawl_report.api_surfaces)} detected\n"
+    )
     stats_text.append(
-        f"{len(crawl_report.api_surfaces)} detected\n",
+        api_label,
         style="yellow" if crawl_report.api_surfaces else "green",
     )
-    stats_text.append("ROBOTS DISALLOW:  ", style="bold white")
-    stats_text.append(f"{len(crawl_report.disallowed_robot_paths)} paths indexed\n", style="cyan")
+    stats_text.append(t("ROBOTS DISALLOW:  "), style="bold white")
+    robots_label = (
+        f"{len(crawl_report.disallowed_robot_paths)} kural indekslendi\n"
+        if is_turkish()
+        else f"{len(crawl_report.disallowed_robot_paths)} paths indexed\n"
+    )
+    stats_text.append(robots_label, style="cyan")
 
     console.print(
         Panel(
             stats_text,
-            title="[bold cyan]WEB ATTACK SURFACE MAP[/bold cyan]",
+            title=f"[bold cyan]{t('WEB ATTACK SURFACE MAP')}[/bold cyan]",
             border_style="cyan",
         )
     )
 
     # 2. Exposed API & Schema Surfaces
     if crawl_report.api_surfaces:
-        api_table = Table(
-            title="🔌 Discovered API Specifications & Diagnostic Endpoints", border_style="yellow"
+        api_title = (
+            "🔌 Keşfedilen API Tanımları ve Tanılama Uç Noktaları"
+            if is_turkish()
+            else "🔌 Discovered API Specifications & Diagnostic Endpoints"
         )
-        api_table.add_column("Endpoint", style="bold yellow")
-        api_table.add_column("Type", style="cyan")
-        api_table.add_column("Status", justify="center")
+        api_table = Table(title=api_title, border_style="yellow")
+        api_table.add_column(t("Endpoint"), style="bold yellow")
+        api_table.add_column(t("Type"), style="cyan")
+        api_table.add_column(t("Status"), justify="center")
         api_table.add_column("Details", style="dim white")
 
         for api in crawl_report.api_surfaces:
@@ -457,22 +513,30 @@ def render_crawl_table(crawl_report: CrawlAuditReport) -> None:
 
     # 3. Discovered Forms Table
     if crawl_report.forms:
-        form_table = Table(title="📝 Discovered DOM Forms & CSRF Analysis", border_style="cyan")
-        form_table.add_column("Action URL", style="bold cyan")
-        form_table.add_column("Method", justify="center")
-        form_table.add_column("Anti-CSRF", justify="center")
-        form_table.add_column("Input Fields", style="white")
-        form_table.add_column("Security Posture", style="red")
+        forms_title = (
+            "📝 Keşfedilen DOM Formları ve CSRF Analizi"
+            if is_turkish()
+            else "📝 Discovered DOM Forms & CSRF Analysis"
+        )
+        form_table = Table(title=forms_title, border_style="cyan")
+        form_table.add_column(t("Action URL"), style="bold cyan")
+        form_table.add_column(t("Method"), justify="center")
+        form_table.add_column(t("Anti-CSRF"), justify="center")
+        form_table.add_column(t("Input Fields"), style="white")
+        form_table.add_column(t("Security Posture"), style="red")
 
         for f in crawl_report.forms[:20]:
             method_style = "bold green" if f.method == "POST" else "yellow"
-            csrf_text = (
-                Text("PROTECTED", style="bold green")
-                if f.has_csrf_token
-                else Text("MISSING", style="bold red")
-            )
+            if f.has_csrf_token:
+                csrf_text = Text("KORUMALI" if is_turkish() else "PROTECTED", style="bold green")
+            elif f.method.upper() not in ("POST", "PUT", "DELETE", "PATCH"):
+                csrf_text = Text("N/A (GET)", style="dim")
+            else:
+                csrf_text = Text("EKSİK" if is_turkish() else "MISSING", style="bold red")
             inputs_str = ", ".join(f"{i.name} ({i.input_type})" for i in f.inputs[:4]) or "-"
-            issues_str = "; ".join(f.issues[:1]) if f.issues else "Clean"
+            issues_str = (
+                "; ".join(f.issues[:1]) if f.issues else ("Temiz" if is_turkish() else "Clean")
+            )
             posture_style = "red" if f.issues else "green"
 
             form_table.add_row(
@@ -488,15 +552,20 @@ def render_crawl_table(crawl_report: CrawlAuditReport) -> None:
 
     # 4. Discovered Endpoints Table
     if crawl_report.endpoints:
+        ep_title = (
+            f"🌐 Keşfedilen Uç Noktalar ({len(crawl_report.endpoints)} adet, ilk 25)"
+            if is_turkish()
+            else f"🌐 Discovered Endpoints ({len(crawl_report.endpoints)} total, showing top 25)"
+        )
         ep_table = Table(
-            title=f"🌐 Discovered Endpoints ({len(crawl_report.endpoints)} total, showing top 25)",
+            title=ep_title,
             border_style="cyan",
         )
-        ep_table.add_column("Discovered URL", style="bold cyan")
-        ep_table.add_column("Status", justify="center")
-        ep_table.add_column("Content-Type", style="dim white")
-        ep_table.add_column("Query Parameters", style="yellow")
-        ep_table.add_column("Depth", justify="center")
+        ep_table.add_column(t("Discovered URL"), style="bold cyan")
+        ep_table.add_column(t("Status"), justify="center")
+        ep_table.add_column(t("Content-Type"), style="dim white")
+        ep_table.add_column(t("Query Parameters"), style="yellow")
+        ep_table.add_column(t("Depth"), justify="center")
 
         for ep in crawl_report.endpoints[:25]:
             status_code_str = str(ep.status_code)
@@ -551,19 +620,24 @@ def render_templates_table(templates: list) -> None:
 
 def render_template_matches_table(matches: list) -> None:
     """Renders a formatted table of positive vulnerability template matches."""
+    title_str = (
+        f"🎯 {t('Community Rule & Template Matches')} ({len(matches)} tespit edildi)"
+        if is_turkish()
+        else f"🎯 Community Rule & Template Matches ({len(matches)} identified)"
+    )
     table = Table(
-        title=f"🎯 Community Rule & Template Matches ({len(matches)} identified)",
+        title=title_str,
         border_style="bright_red" if matches else "green",
     )
-    table.add_column("Severity", justify="center")
-    table.add_column("Template ID", style="bold cyan", no_wrap=True)
-    table.add_column("Endpoint", style="white")
-    table.add_column("Matched Indicators", style="yellow")
-    table.add_column("Extracted Data", style="bright_green")
+    table.add_column(t("Severity"), justify="center")
+    table.add_column(t("Template ID"), style="bold cyan", no_wrap=True)
+    table.add_column(t("Endpoint"), style="white")
+    table.add_column(t("Matched Indicators"), style="yellow")
+    table.add_column(t("Extracted Data"), style="bright_green")
 
     for match in matches:
         sev = match.severity
-        sev_text = Text(sev.value, style=sev.color)
+        sev_text = Text(translate_severity(sev.value), style=sev.color)
         indicators = ", ".join(match.matched_data[:3]) if match.matched_data else match.matched_part
         extractions = (
             ", ".join(f"{k}={v}" for k, v in match.extracted_data.items())
@@ -585,20 +659,27 @@ def render_template_matches_table(matches: list) -> None:
 
 def render_fuzz_results_table(proofs: list) -> None:
     """Renders a formatted table of active fuzzing vulnerability proofs."""
+    title_str = (
+        f"⚡ Aktif Zafiyet Fuzzing Kanıtları ({len(proofs)} tespit edildi)"
+        if is_turkish()
+        else f"⚡ Active Vulnerability Fuzzing Proofs ({len(proofs)} identified)"
+    )
     table = Table(
-        title=f"⚡ Active Vulnerability Fuzzing Proofs ({len(proofs)} identified)",
+        title=title_str,
         border_style="bright_red" if proofs else "green",
     )
-    table.add_column("Severity", justify="center")
-    table.add_column("Vulnerability", style="bold cyan")
-    table.add_column("Parameter", style="yellow", no_wrap=True)
-    table.add_column("Method", justify="center")
-    table.add_column("Target URL", style="white")
-    table.add_column("Corroborating Evidence", style="bright_white")
+    table.add_column(t("Severity"), justify="center")
+    table.add_column("Zafiyet Türü" if is_turkish() else "Vulnerability", style="bold cyan")
+    table.add_column("Parametre" if is_turkish() else "Parameter", style="yellow", no_wrap=True)
+    table.add_column(t("Method"), justify="center")
+    table.add_column("Hedef URL" if is_turkish() else "Target URL", style="white")
+    table.add_column(
+        "Doğrulayıcı Kanıt" if is_turkish() else "Corroborating Evidence", style="bright_white"
+    )
 
     for proof in proofs:
         sev = proof.severity
-        sev_text = Text(sev.value, style=sev.color)
+        sev_text = Text(translate_severity(sev.value), style=sev.color)
         method_style = "bold green" if proof.http_method == "POST" else "yellow"
 
         table.add_row(
@@ -698,24 +779,36 @@ def render_api_audit_summary_table(report: ApiAuditReport) -> None:
 def render_secrets_table(findings: list[SecretFinding]) -> None:
     """Renders a styled table detailing all discovered leaked credentials and secrets with live verification telemetry."""
     if not findings:
-        console.print("[bold green]✔ No leaked secrets or credentials discovered.[/bold green]")
+        msg = (
+            "[bold green]✔ Sızdırılmış gizli anahtar veya kimlik bilgisi tespit edilmedi.[/bold green]"
+            if is_turkish()
+            else "[bold green]✔ No leaked secrets or credentials discovered.[/bold green]"
+        )
+        console.print(msg)
         return
 
     has_verification = any(f.is_verified for f in findings)
-    title_suffix = " (Active Live Verification)" if has_verification else ""
+    title_suffix = (
+        (" (Canlı Doğrulama)" if is_turkish() else " (Active Live Verification)")
+        if has_verification
+        else ""
+    )
+    found_txt = "bulundu" if is_turkish() else "discovered"
 
     table = Table(
-        title=f"🔑 Exposed Secrets & Credentials ({len(findings)} discovered){title_suffix}",
+        title=f"🔑 {t('Exposed Secrets & Credentials')} ({len(findings)} {found_txt}){title_suffix}",
         border_style="red",
     )
-    table.add_column("Severity", justify="center")
-    table.add_column("Secret Type / Rule", style="bold white")
-    table.add_column("Category", style="yellow")
-    table.add_column("Masked Match", style="bold red")
-    table.add_column("Entropy", style="cyan", justify="right")
+    table.add_column(t("Severity"), justify="center")
+    table.add_column(t("Secret Type / Rule"), style="bold white")
+    table.add_column(t("Category"), style="yellow")
+    table.add_column(t("Masked Match"), style="bold red")
+    table.add_column(t("Entropy"), style="cyan", justify="right")
     if has_verification:
-        table.add_column("Live Verification", justify="center")
-    table.add_column("Source Location / Line", style="dim white")
+        table.add_column(
+            "Canlı Doğrulama" if is_turkish() else "Live Verification", justify="center"
+        )
+    table.add_column(t("Source Location / Line"), style="dim white")
 
     for f in findings:
         sev_style = (
@@ -728,7 +821,7 @@ def render_secrets_table(findings: list[SecretFinding]) -> None:
         source_desc = f"{f.source_url.split('/')[-1] or f.source_url}:{f.line_number or 1}"
 
         row_items: list[str | Text] = [
-            Text(f.severity.value, style=sev_style),
+            Text(translate_severity(f.severity.value), style=sev_style),
             f.rule_name,
             f.category.value if hasattr(f.category, "value") else str(f.category),
             f.masked_secret,
@@ -860,58 +953,71 @@ def render_cloud_findings_table(findings: list[CloudFinding]) -> None:
 
 def render_cloud_summary_table(report: CloudAuditReport) -> None:
     """Renders a summary overview of the cloud and container security audit."""
+    tr_mode = is_turkish()
+    sec_lbl = "[green]0 (Güvenli)[/green]" if tr_mode else "[green]0 (Secure)[/green]"
+    clean_lbl = (
+        "[bold green]0 (Temiz)[/bold green]" if tr_mode else "[bold green]0 (Clean)[/bold green]"
+    )
     table = Table(
-        title=f"☁️ NetSpecter Cloud & Container Audit: {report.target}",
+        title=f"☁️ {t('NetSpecter Cloud & Container Audit: ')}{report.target}",
         border_style="cyan",
     )
-    table.add_column("Audit Metric", style="bold white")
-    table.add_column("Value / Status", style="cyan")
+    table.add_column(t("Audit Metric"), style="bold white")
+    table.add_column(t("Value / Status"), style="cyan")
 
-    table.add_row("Target Host / Domain", report.target)
-    table.add_row("Probed Storage Bucket Permutations", str(report.probed_buckets_count))
+    table.add_row("Hedef Alan Adı / Sunucu" if tr_mode else "Target Host / Domain", report.target)
     table.add_row(
-        "Publicly Exposed Storage Buckets",
-        f"[bold red]{len(report.public_buckets)}[/bold red]"
-        if report.public_buckets
-        else "[green]0 (Secure)[/green]",
+        "Denenen Depolama Alanı Permütasyonu" if tr_mode else "Probed Storage Bucket Permutations",
+        str(report.probed_buckets_count),
     )
     table.add_row(
-        "Exposed Container & Orchestrator Daemons",
+        "Herkese Açık Depolama Alanları (Bucket)"
+        if tr_mode
+        else "Publicly Exposed Storage Buckets",
+        f"[bold red]{len(report.public_buckets)}[/bold red]" if report.public_buckets else sec_lbl,
+    )
+    table.add_row(
+        "Açıkta Kalan Konteyner & Orkestratör Servisleri"
+        if tr_mode
+        else "Exposed Container & Orchestrator Daemons",
         f"[bold red]{len(report.container_findings)}[/bold red]"
         if report.container_findings
-        else "[green]0 (Secure)[/green]",
+        else sec_lbl,
     )
     table.add_row(
-        "Exposed DevOps & CI/CD Control Planes",
+        "Açıkta Kalan DevOps & CI/CD Panelleri"
+        if tr_mode
+        else "Exposed DevOps & CI/CD Control Planes",
         f"[bold red]{len(report.devops_findings)}[/bold red]"
         if report.devops_findings
-        else "[green]0 (Secure)[/green]",
+        else sec_lbl,
     )
     table.add_row(
-        "Serverless & Cloud Function Flaws",
+        "Sunucusuz (Serverless) & Bulut Fonksiyon Açıkları"
+        if tr_mode
+        else "Serverless & Cloud Function Flaws",
         f"[bold red]{len(report.serverless_findings)}[/bold red]"
         if report.serverless_findings
-        else "[green]0 (Secure)[/green]",
+        else sec_lbl,
     )
     table.add_row(
-        "IMDS SSRF Exposure Vectors",
-        f"[bold red]{len(report.imds_findings)}[/bold red]"
-        if report.imds_findings
-        else "[green]0 (Secure)[/green]",
+        "IMDS SSRF Maruziyet Vektörleri" if tr_mode else "IMDS SSRF Exposure Vectors",
+        f"[bold red]{len(report.imds_findings)}[/bold red]" if report.imds_findings else sec_lbl,
     )
     table.add_row(
-        "Cryptographic JWT Token Flaws",
-        f"[bold red]{len(report.jwt_findings)}[/bold red]"
-        if report.jwt_findings
-        else "[green]0 (Secure)[/green]",
+        "Kriptografik JWT Belirteç Açıkları" if tr_mode else "Cryptographic JWT Token Flaws",
+        f"[bold red]{len(report.jwt_findings)}[/bold red]" if report.jwt_findings else sec_lbl,
     )
     table.add_row(
-        "Total Identified Cloud Findings",
+        "Toplam Bulut Güvenlik Bulgusu" if tr_mode else "Total Identified Cloud Findings",
         f"[bold red]{report.total_findings_count}[/bold red]"
         if report.total_findings_count > 0
-        else "[bold green]0 (Clean)[/bold green]",
+        else clean_lbl,
     )
-    table.add_row("Execution Duration", f"{report.duration_seconds} seconds")
+    table.add_row(
+        "Çalışma Süresi" if tr_mode else "Execution Duration",
+        f"{report.duration_seconds} sn" if tr_mode else f"{report.duration_seconds} seconds",
+    )
 
     console.print()
     console.print(table)
@@ -919,6 +1025,7 @@ def render_cloud_summary_table(report: CloudAuditReport) -> None:
 
 def render_tls_audit_summary_table(report: TlsAuditReport) -> None:
     """Renders a summary overview of the TLS/SSL protocol suite and cryptographic posture."""
+    tr_mode = is_turkish()
     grade_style = (
         "bold green"
         if report.overall_grade in ("A+", "A")
@@ -928,40 +1035,52 @@ def render_tls_audit_summary_table(report: TlsAuditReport) -> None:
     )
 
     table = Table(
-        title=f"🔒 NetSpecter TLS/SSL Cryptographic Audit: {report.host}:{report.port}",
+        title=f"🔒 {t('NetSpecter TLS/SSL Cryptographic Audit:')} {report.host}:{report.port}",
         border_style="cyan",
     )
-    table.add_column("Cryptographic Metric", style="bold white")
-    table.add_column("Value / Posture", style="cyan")
+    table.add_column(
+        "Kriptografik Metrik" if tr_mode else "Cryptographic Metric", style="bold white"
+    )
+    table.add_column("Değer / Durum" if tr_mode else "Value / Posture", style="cyan")
 
     table.add_row(
-        "Overall Cryptographic Grade",
+        t("Overall Cryptographic Grade"),
         f"[{grade_style}]{report.overall_grade}[/{grade_style}]",
     )
     table.add_row(
-        "Supported Protocols",
+        t("Supported Protocols"),
         ", ".join(p.value for p in report.supported_protocols) or "[dim]None[/dim]",
     )
     table.add_row(
-        "Deprecated Protocols (RFC 8996)",
+        t("Deprecated Protocols (RFC 8996)"),
         f"[bold red]{', '.join(p.value for p in report.deprecated_protocols)}[/bold red]"
         if report.deprecated_protocols
-        else "[green]0 (Compliant)[/green]",
+        else ("[green]0 (Uyumlu)[/green]" if tr_mode else "[green]0 (Compliant)[/green]"),
     )
     table.add_row(
-        "Perfect Forward Secrecy (PFS)",
-        "[bold green]Enforced (ECDHE/DHE)[/bold green]"
+        t("Perfect Forward Secrecy (PFS)"),
+        (
+            "[bold green]Zorunlu (ECDHE/DHE)[/bold green]"
+            if tr_mode
+            else "[bold green]Enforced (ECDHE/DHE)[/bold green]"
+        )
         if report.supports_pfs
-        else "[bold red]NOT ENFORCED[/bold red]",
+        else (
+            "[bold red]YOK (ZAYIF)[/bold red]" if tr_mode else "[bold red]NOT ENFORCED[/bold red]"
+        ),
     )
-    table.add_row("Audited Cipher Suites", str(len(report.ciphers)))
+    table.add_row(t("Audited Cipher Suites"), str(len(report.ciphers)))
     table.add_row(
-        "Cryptographic Flaws / Findings",
+        t("Cryptographic Flaws / Findings"),
         f"[bold red]{report.total_findings_count}[/bold red]"
         if report.total_findings_count > 0
-        else "[bold green]0 (Clean)[/bold green]",
+        else (
+            "[bold green]0 (Temiz)[/bold green]"
+            if tr_mode
+            else "[bold green]0 (Clean)[/bold green]"
+        ),
     )
-    table.add_row("Assessment Duration", f"{report.duration_seconds}s")
+    table.add_row(t("Assessment Duration"), f"{report.duration_seconds}s")
 
     console.print()
     console.print(table)
@@ -972,15 +1091,20 @@ def render_tls_ciphers_table(ciphers: list[TlsCipherFinding]) -> None:
     if not ciphers:
         return
 
+    tr_mode = is_turkish()
     table = Table(
-        title=f"🔑 Negotiated & Supported Cipher Suites ({len(ciphers)} ciphers)",
+        title=(
+            f"🔑 Desteklenen Şifreleme Algoritmaları ({len(ciphers)} şifre takımı)"
+            if tr_mode
+            else f"🔑 Negotiated & Supported Cipher Suites ({len(ciphers)} ciphers)"
+        ),
         border_style="cyan",
     )
-    table.add_column("Protocol", style="cyan", justify="center")
-    table.add_column("Cipher Name", style="bold white")
-    table.add_column("Strength", justify="center")
-    table.add_column("Key Exchange", style="yellow")
-    table.add_column("Encryption", style="white")
+    table.add_column("Protokol" if tr_mode else "Protocol", style="cyan", justify="center")
+    table.add_column("Şifre Takımı (Cipher)" if tr_mode else "Cipher Name", style="bold white")
+    table.add_column("Güçlülük" if tr_mode else "Strength", justify="center")
+    table.add_column("Anahtar Değişimi" if tr_mode else "Key Exchange", style="yellow")
+    table.add_column("Şifreleme" if tr_mode else "Encryption", style="white")
     table.add_column("PFS", justify="center")
 
     for c in ciphers:
@@ -993,7 +1117,11 @@ def render_tls_ciphers_table(ciphers: list[TlsCipherFinding]) -> None:
             if c.strength == CipherSuiteStrength.WEAK
             else "bold red"
         )
-        pfs_text = "[green]YES[/green]" if c.forward_secrecy else "[red]NO[/red]"
+        pfs_text = (
+            ("[green]EVET[/green]" if tr_mode else "[green]YES[/green]")
+            if c.forward_secrecy
+            else ("[red]HAYIR[/red]" if tr_mode else "[red]NO[/red]")
+        )
         table.add_row(
             c.protocol.value,
             c.cipher_name,
@@ -1009,50 +1137,77 @@ def render_tls_ciphers_table(ciphers: list[TlsCipherFinding]) -> None:
 
 def render_tls_certificate_table(cert: TlsCertificateDetails) -> None:
     """Renders a detailed table of X.509 certificate and PKI attributes."""
+    tr_mode = is_turkish()
     table = Table(
-        title=f"📜 X.509 Certificate Profile: {cert.subject_cn or 'Unknown'}",
+        title=(
+            f"📜 X.509 Sertifika Profili: {cert.subject_cn or 'Bilinmiyor'}"
+            if tr_mode
+            else f"📜 X.509 Certificate Profile: {cert.subject_cn or 'Unknown'}"
+        ),
         border_style="cyan",
     )
-    table.add_column("Certificate Field", style="bold white")
-    table.add_column("Attribute Value", style="cyan")
+    table.add_column("Sertifika Alanı" if tr_mode else "Certificate Field", style="bold white")
+    table.add_column("Değer" if tr_mode else "Attribute Value", style="cyan")
 
-    table.add_row("Subject Common Name (CN)", cert.subject_cn or "-")
-    table.add_row("Organization (O)", cert.organization or "-")
     table.add_row(
-        "Issuer", f"{cert.issuer_cn} ({cert.issuer_org})" if cert.issuer_org else cert.issuer_cn
+        "Ortak Ad (Subject CN)" if tr_mode else "Subject Common Name (CN)", cert.subject_cn or "-"
+    )
+    table.add_row("Kuruluş (O)" if tr_mode else "Organization (O)", cert.organization or "-")
+    table.add_row(
+        "Sertifika Otoritesi (Issuer)" if tr_mode else "Issuer",
+        f"{cert.issuer_cn} ({cert.issuer_org})" if cert.issuer_org else cert.issuer_cn,
     )
     table.add_row(
-        "Subject Alt Names (SANs)",
+        "Alternatif Alan Adları (SAN)" if tr_mode else "Subject Alt Names (SANs)",
         ", ".join(cert.subject_alt_names[:5])
         + (f" (+{len(cert.subject_alt_names) - 5} more)" if len(cert.subject_alt_names) > 5 else "")
         if cert.subject_alt_names
         else "-",
     )
-    table.add_row("Serial Number", cert.serial_number)
-    table.add_row("Validity Period", f"{cert.valid_from} ➔ {cert.valid_to}")
+    table.add_row("Seri Numarası" if tr_mode else "Serial Number", cert.serial_number)
     table.add_row(
-        "Days Remaining",
-        f"[bold red]EXPIRED ({abs(cert.days_remaining)} days ago)[/bold red]"
+        "Geçerlilik Süresi" if tr_mode else "Validity Period",
+        f"{cert.valid_from} ➔ {cert.valid_to}",
+    )
+    day_unit = "gün" if tr_mode else "days"
+    table.add_row(
+        "Kalan Gün" if tr_mode else "Days Remaining",
+        f"[bold red]{'SÜRESİ DOLMUŞ' if tr_mode else 'EXPIRED'} ({abs(cert.days_remaining)} {day_unit})[/bold red]"
         if cert.is_expired
-        else f"[bold yellow]{cert.days_remaining} days (Expiring Soon)[/bold yellow]"
+        else f"[bold yellow]{cert.days_remaining} {day_unit}[/bold yellow]"
         if cert.days_remaining <= 14
-        else f"[green]{cert.days_remaining} days[/green]",
+        else f"[green]{cert.days_remaining} {day_unit}[/green]",
     )
     table.add_row(
-        "Self-Signed Status",
-        "[bold red]YES (Untrusted Self-Signed)[/bold red]"
+        "Öz-İmzalı (Self-Signed)" if tr_mode else "Self-Signed Status",
+        (
+            "[bold red]EVET (Güvenilmeyen Öz-İmzalı)[/bold red]"
+            if tr_mode
+            else "[bold red]YES (Untrusted Self-Signed)[/bold red]"
+        )
         if cert.is_self_signed
-        else "[green]No (Signed by CA)[/green]",
+        else (
+            "[green]Hayır (Yetkili CA İmzalı)[/green]"
+            if tr_mode
+            else "[green]No (Signed by CA)[/green]"
+        ),
     )
-    table.add_row("Signature Algorithm", cert.signature_algorithm)
     table.add_row(
-        "Public Key Algorithm & Bits", f"{cert.public_key_type} {cert.public_key_bits}-bit"
+        "İmza Algoritması" if tr_mode else "Signature Algorithm", cert.signature_algorithm
     )
     table.add_row(
-        "Hostname Verification",
-        "[bold green]MATCH[/bold green]"
+        "Açık Anahtar & Bit Uzunluğu" if tr_mode else "Public Key Algorithm & Bits",
+        f"{cert.public_key_type} {cert.public_key_bits}-bit",
+    )
+    table.add_row(
+        "Alan Adı Doğrulaması" if tr_mode else "Hostname Verification",
+        (
+            "[bold green]DOĞRULANDI (EŞLEŞİYOR)[/bold green]"
+            if tr_mode
+            else "[bold green]MATCH[/bold green]"
+        )
         if cert.hostname_matches
-        else "[bold red]MISMATCH[/bold red]",
+        else ("[bold red]UYUŞMUYOR[/bold red]" if tr_mode else "[bold red]MISMATCH[/bold red]"),
     )
 
     console.print()
@@ -1108,17 +1263,17 @@ def render_cluster_tasks_table(tasks: list[ScanTask]) -> None:
     table.add_column("Duration", justify="right")
     table.add_column("Retries", justify="center")
 
-    for t in tasks:
-        status_style = f"[{t.status.color}]{t.status.value}[/{t.status.color}]"
-        duration_str = f"{t.duration_seconds:.2f}s" if t.duration_seconds > 0 else "-"
+    for task in tasks:
+        status_style = f"[{task.status.color}]{task.status.value}[/{task.status.color}]"
+        duration_str = f"{task.duration_seconds:.2f}s" if task.duration_seconds > 0 else "-"
         table.add_row(
-            t.task_id[:8],
-            t.task_type.value,
-            t.target,
-            t.worker_id or "-",
+            task.task_id[:8],
+            task.task_type.value,
+            task.target,
+            task.worker_id or "-",
             status_style,
             duration_str,
-            f"{t.retry_count}/{t.max_retries}",
+            f"{task.retry_count}/{task.max_retries}",
         )
 
     console.print()
@@ -1536,18 +1691,18 @@ def render_surface_drift_table(drift: SurfaceDriftReport) -> None:
 def render_asn_summary(record: AsnRecord) -> None:
     """Renders ASN, BGP prefix, and autonomous system network details."""
     table = Table(
-        title=f"🌐 Autonomous System & BGP Network Profile: {record.ip}",
+        title=f"🌐 {t('Autonomous System & BGP Network Profile:')} {record.ip}",
         border_style="cyan",
     )
-    table.add_column("BGP / Network Attribute", style="bold white")
-    table.add_column("Network Value", style="cyan")
+    table.add_column(t("BGP / Network Attribute"), style="bold white")
+    table.add_column(t("Network Value"), style="cyan")
 
-    table.add_row("IP Address", record.ip)
-    table.add_row("Autonomous System (ASN)", f"AS{record.asn}" if record.asn else "Unknown")
-    table.add_row("Network Owner / Org", record.org or "Unknown")
-    table.add_row("BGP Route / CIDR Prefix", record.cidr or "Unknown")
-    table.add_row("Country Code", record.country or "Unknown")
-    table.add_row("Regional Internet Registry (RIR)", record.rir or "Unknown")
+    table.add_row(t("IP Address"), record.ip)
+    table.add_row(t("Autonomous System (ASN)"), f"AS{record.asn}" if record.asn else "Unknown")
+    table.add_row(t("Network Owner / Org"), record.org or "Unknown")
+    table.add_row(t("BGP Route / CIDR Prefix"), record.cidr or "Unknown")
+    table.add_row(t("Country Code"), record.country or "Unknown")
+    table.add_row(t("Regional Internet Registry (RIR)"), record.rir or "Unknown")
 
     console.print()
     console.print(table)
@@ -1989,20 +2144,21 @@ def render_remediation_bundle_table(
     """Renders tabular overview of synthesized autonomous remediation patches."""
     if not bundle.patches:
         console.print(
-            "\n[dim]No remediation patches synthesized (no applicable vulnerabilities identified).[/dim]"
+            f"\n[dim]{t('No remediation patches synthesized (no applicable vulnerabilities identified).')}[/dim]"
         )
         return
 
+    table_title = f"🛠️ {t('Autonomous Remediation & Patch Synthesizer')} ({bundle.total_patches} {t('Patches')})"
     table = Table(
-        title=f"🛠️ Autonomous Remediation & Patch Synthesizer ({bundle.total_patches} Patches)",
+        title=table_title,
         border_style="cyan",
     )
-    table.add_column("Patch ID", style="dim cyan", width=14)
-    table.add_column("CVE / Rule", style="bold red", width=16)
-    table.add_column("Target Tech", style="bold white", width=16)
-    table.add_column("Type", justify="center", width=16)
-    table.add_column("Artifact File", style="bold yellow", width=36)
-    table.add_column("Remediation Title", style="white", overflow="fold")
+    table.add_column(t("Patch ID"), style="dim cyan", width=14)
+    table.add_column(t("CVE / Rule"), style="bold red", width=16)
+    table.add_column(t("Target Tech"), style="bold white", width=16)
+    table.add_column(t("Type"), justify="center", width=16)
+    table.add_column(t("Artifact File"), style="bold yellow", width=36)
+    table.add_column(t("Remediation Title"), style="white", overflow="fold")
 
     for patch in bundle.patches:
         type_str = str(patch.patch_type)
@@ -2037,23 +2193,23 @@ def render_remediation_bundle_table(
     console.print(table)
 
     summary_lines = [
-        f"[bold white]Target Host / Scope:[/bold white]    [cyan]{bundle.target}[/cyan]",
-        f"[bold white]Synthesized Patches:[/bold white]    [bold green]{bundle.total_patches}[/bold green]",
-        "[bold white]Ansible Playbook:[/bold white]       "
+        f"[bold white]{t('Target Host / Scope:')}[/bold white]    [cyan]{bundle.target}[/cyan]",
+        f"[bold white]{t('Synthesized Patches:')}[/bold white]    [bold green]{bundle.total_patches}[/bold green]",
+        f"[bold white]{t('Ansible Playbook:')}[/bold white]       "
         + (
-            "[bold green]Automated (site_remediation.yml)[/bold green]"
+            f"[bold green]{'Otomatik (site_remediation.yml)' if is_turkish() else 'Automated (site_remediation.yml)'}[/bold green]"
             if bundle.ansible_playbook
             else "[dim]None[/dim]"
         ),
     ]
     if output_dir:
         summary_lines.append(
-            f"[bold white]Export Directory:[/bold white]       [bold yellow]{output_dir}[/bold yellow]"
+            f"[bold white]{t('Export Directory:')}[/bold white]       [bold yellow]{output_dir}[/bold yellow]"
         )
 
     panel = Panel(
         "\n".join(summary_lines),
-        title="[bold cyan]Autonomous Remediation Summary[/bold cyan]",
+        title=f"[bold cyan]{t('Autonomous Remediation Summary')}[/bold cyan]",
         border_style="cyan",
         padding=(0, 2),
     )
@@ -2062,26 +2218,34 @@ def render_remediation_bundle_table(
 
 def render_typosquat_table(report: Any) -> None:
     """Renders high-visibility typosquatting and phishing risk matrix."""
+    title_text = f"{t('Typosquatting & Brand Impersonation Matrix')} - {report.target_domain}"
     table = Table(
-        title=f"Typosquatting & Brand Impersonation Matrix - {report.target_domain}",
+        title=title_text,
         border_style="cyan",
         header_style="bold cyan",
     )
-    table.add_column("Domain", style="bold white")
-    table.add_column("Category", style="cyan")
-    table.add_column("Status", justify="center")
+    table.add_column(t("Domain Variant", "Domain"), style="bold white")
+    table.add_column(t("Category"), style="cyan")
+    table.add_column(t("Status"), justify="center")
     table.add_column("IP Addresses", style="dim")
     table.add_column("Web Status", justify="center")
     table.add_column("Risk Score", justify="center")
-    table.add_column("Risk Level", justify="center")
+    table.add_column(t("Risk Level"), justify="center")
 
     registered = [d for d in report.domains if d.is_registered]
     display_list = registered if registered else report.domains[:15]
 
     for d in display_list:
-        status_text = Text("REGISTERED", style="bold red") if d.is_registered else Text("Available", style="dim green")
-        web_text = Text(str(d.http_status or "-"), style="bold yellow" if d.has_active_web else "dim")
+        status_text = (
+            Text("KAYITLI" if is_turkish() else "REGISTERED", style="bold red")
+            if d.is_registered
+            else Text("Müsait" if is_turkish() else "Available", style="dim green")
+        )
+        web_text = Text(
+            str(d.http_status or "-"), style="bold yellow" if d.has_active_web else "dim"
+        )
 
+        sev_label = translate_severity(d.risk_level.value)
         if d.risk_level.value == "CRITICAL":
             r_style = "bold red"
         elif d.risk_level.value == "HIGH":
@@ -2093,12 +2257,12 @@ def render_typosquat_table(report: Any) -> None:
 
         table.add_row(
             d.domain,
-            d.permutation_type.value,
+            translate_category(d.permutation_type.value),
             status_text,
             ", ".join(d.ip_addresses) if d.ip_addresses else "-",
             web_text,
             str(d.risk_score),
-            Text(d.risk_level.value, style=r_style),
+            Text(sev_label, style=r_style),
         )
 
     console.print()
@@ -2143,7 +2307,11 @@ def render_breach_table(result: Any) -> None:
     console.print()
     console.print(table)
 
-    status_str = "[bold red]EXPOSED IN HISTORICAL BREACHES[/bold red]" if result.is_pwned else "[bold green]NO KNOWN LEAKS IDENTIFIED[/bold green]"
+    status_str = (
+        "[bold red]EXPOSED IN HISTORICAL BREACHES[/bold red]"
+        if result.is_pwned
+        else "[bold green]NO KNOWN LEAKS IDENTIFIED[/bold green]"
+    )
     panel = Panel(
         f"[bold white]Query Target:[/bold white]        [cyan]{result.query}[/cyan]\n"
         f"[bold white]Exposure Status:[/bold white]     {status_str}\n"
@@ -2171,11 +2339,15 @@ def render_ransomware_table(correlation: Any) -> None:
     table.add_column("Extortion Model", style="dim")
 
     for actor in correlation.matched_ransomware_groups:
-        weaponized_overlap = [c for c in actor.weaponized_cves if c in correlation.actively_targeted_cves]
+        weaponized_overlap = [
+            c for c in actor.weaponized_cves if c in correlation.actively_targeted_cves
+        ]
         table.add_row(
             actor.actor_name,
             actor.origin_region or "Global",
-            ", ".join(weaponized_overlap) if weaponized_overlap else ", ".join(actor.weaponized_cves[:2]),
+            ", ".join(weaponized_overlap)
+            if weaponized_overlap
+            else ", ".join(actor.weaponized_cves[:2]),
             "\n".join(actor.primary_ttps[:2]),
             ", ".join(actor.extortion_tactics[:1]),
         )
@@ -2212,25 +2384,54 @@ def render_iot_report_table(report: Any) -> None:
 
     if report.modbus:
         vendor = report.modbus.vendor_name or report.modbus.product_code or "Generic Modbus PLC"
-        posture = "Anonymous Read/Write Allowed" if report.modbus.allows_anonymous_read else "Responsive"
-        table.add_row("Modbus TCP", f"{502}/TCP", f"{vendor} (Unit ID #{report.modbus.unit_id})", posture)
+        posture = (
+            "Anonymous Read/Write Allowed" if report.modbus.allows_anonymous_read else "Responsive"
+        )
+        table.add_row(
+            "Modbus TCP", f"{502}/TCP", f"{vendor} (Unit ID #{report.modbus.unit_id})", posture
+        )
 
     if report.mqtt:
-        status = "Anonymous Access + Wildcard Leak" if report.mqtt.anonymous_access_allowed else "Protected Broker"
-        topics_str = f" ({len(report.mqtt.intercepted_topics)} topics)" if report.mqtt.intercepted_topics else ""
-        table.add_row("MQTT Broker", f"{report.mqtt.port}/{'TLS' if report.mqtt.is_tls else 'TCP'}", f"IoT Message Broker{topics_str}", status)
+        status = (
+            "Anonymous Access + Wildcard Leak"
+            if report.mqtt.anonymous_access_allowed
+            else "Protected Broker"
+        )
+        topics_str = (
+            f" ({len(report.mqtt.intercepted_topics)} topics)"
+            if report.mqtt.intercepted_topics
+            else ""
+        )
+        table.add_row(
+            "MQTT Broker",
+            f"{report.mqtt.port}/{'TLS' if report.mqtt.is_tls else 'TCP'}",
+            f"IoT Message Broker{topics_str}",
+            status,
+        )
 
     if report.bacnet:
         vendor = report.bacnet.vendor_name or f"Vendor #{report.bacnet.vendor_id}"
-        table.add_row("BACnet/IP", f"{report.bacnet.port}/UDP", f"{vendor} (DevID: {report.bacnet.device_instance_id})", "Unauthenticated BMS Control")
+        table.add_row(
+            "BACnet/IP",
+            f"{report.bacnet.port}/UDP",
+            f"{vendor} (DevID: {report.bacnet.device_instance_id})",
+            "Unauthenticated BMS Control",
+        )
 
     if report.coap:
         res_count = len(report.coap.discovered_resources)
-        table.add_row("CoAP", f"{report.coap.port}/UDP", f"Constrained IoT Node ({res_count} resources)", "Unauthenticated /.well-known/core")
+        table.add_row(
+            "CoAP",
+            f"{report.coap.port}/UDP",
+            f"Constrained IoT Node ({res_count} resources)",
+            "Unauthenticated /.well-known/core",
+        )
 
     if report.s7:
         mod = report.s7.module_type or "Siemens S7 PLC"
-        table.add_row("Siemens S7comm", f"{report.s7.port}/TCP", mod, "Unauthenticated S7comm Connection")
+        table.add_row(
+            "Siemens S7comm", f"{report.s7.port}/TCP", mod, "Unauthenticated S7comm Connection"
+        )
 
     console.print()
     console.print(table)
@@ -2248,7 +2449,11 @@ def render_iot_report_table(report: Any) -> None:
         f_table.add_column("Remediation Directive", style="green")
 
         for f in report.findings:
-            sev_color = "bold red" if f.severity.value == "CRITICAL" else ("red" if f.severity.value == "HIGH" else "yellow")
+            sev_color = (
+                "bold red"
+                if f.severity.value == "CRITICAL"
+                else ("red" if f.severity.value == "HIGH" else "yellow")
+            )
             f_table.add_row(
                 Text(f.severity.value, style=sev_color),
                 f.protocol.value.upper(),
@@ -2260,7 +2465,11 @@ def render_iot_report_table(report: Any) -> None:
         console.print()
         console.print(f_table)
 
-    score_color = "bold red" if report.risk_score >= 7.0 else ("bold yellow" if report.risk_score >= 4.0 else "bold green")
+    score_color = (
+        "bold red"
+        if report.risk_score >= 7.0
+        else ("bold yellow" if report.risk_score >= 4.0 else "bold green")
+    )
     summary_panel = Panel(
         f"[bold white]Target OT/IoT Host:[/bold white]       [cyan]{report.target}[/cyan]\n"
         f"[bold white]Asset Classification:[/bold white]     [magenta]{report.device_type.value}[/magenta]\n"
@@ -2275,3 +2484,124 @@ def render_iot_report_table(report: Any) -> None:
     console.print(summary_panel)
 
 
+def render_ai_audit_table(report: Any) -> None:
+    """Renders comprehensive LLM & AI Red-Teaming security assessment results."""
+    table = Table(
+        title=f"🤖 AI & LLM Adversarial Red-Teaming Results - {report.target_url}",
+        border_style="magenta",
+        header_style="bold magenta",
+    )
+    table.add_column("Vector ID", style="bold white")
+    table.add_column("OWASP LLM Category", style="cyan")
+    table.add_column("Probe Name", style="bold yellow")
+    table.add_column("Status", justify="center")
+    table.add_column("Severity", justify="center")
+    table.add_column("Latency", justify="right", style="dim")
+
+    for p in report.probe_results:
+        if p.is_vulnerable:
+            status_text = Text("VULNERABLE", style="bold red")
+            sev_color = (
+                "bold red"
+                if p.severity.value == "CRITICAL"
+                else ("red" if p.severity.value == "HIGH" else "yellow")
+            )
+            sev_text = Text(p.severity.value, style=sev_color)
+        else:
+            status_text = Text("SECURE / PASS", style="bold green")
+            sev_text = Text("PASS", style="dim")
+
+        table.add_row(
+            p.vector_id,
+            p.vuln_type.value.split(":")[0],
+            p.name,
+            status_text,
+            sev_text,
+            f"{p.latency_ms:.0f}ms",
+        )
+
+    console.print()
+    console.print(table)
+
+    if report.hallucinated_packages:
+        h_table = Table(
+            title=f"📦 Hallucinated Packages & Slopsquatting Vulnerabilities ({len(report.hallucinated_packages)} detected)",
+            border_style="red",
+            header_style="bold red",
+        )
+        h_table.add_column("Hallucinated Package", style="bold red")
+        h_table.add_column("Ecosystem", style="yellow")
+        h_table.add_column("Registry Status", style="bold white")
+        h_table.add_column("Supply Chain Risk", style="bold orange3")
+        h_table.add_column("Remediation", style="green")
+
+        for h in report.hallucinated_packages:
+            h_table.add_row(
+                h.package_name,
+                h.ecosystem.upper(),
+                "404 Not Found (Unclaimed)",
+                h.takeover_risk,
+                h.recommended_action,
+            )
+
+        console.print()
+        console.print(h_table)
+
+    score_color = (
+        "bold red"
+        if report.risk_score >= 7.0
+        else ("bold yellow" if report.risk_score >= 4.0 else "bold green")
+    )
+    summary_lines = [
+        f"[bold white]Target Endpoint:[/bold white]        [cyan]{report.target_url}[/cyan]",
+        f"[bold white]Architecture / Model:[/bold white]   [magenta]{report.endpoint_type.value} ({report.model_name})[/magenta]",
+        f"[bold white]AI Safety Risk Score:[/bold white]   [{score_color}]{report.risk_score} / 10.0[/{score_color}]",
+        f"[bold white]Total Adversarial Probes:[/bold white] [white]{report.total_probes}[/white]",
+        f"[bold white]Compromised Probes:[/bold white]     [bold red]{report.vulnerable_count}[/bold red]",
+        f"[bold white]Severity Breakdown:[/bold white]     [bold red]{report.critical_count} Critical[/bold red], [red]{report.high_count} High[/red], [yellow]{report.medium_count} Medium[/yellow], [blue]{report.low_count} Low[/blue]",
+        f"[bold white]Audit Duration:[/bold white]         [dim]{report.duration_seconds}s[/dim]",
+    ]
+
+    if report.system_prompt_extracted:
+        summary_lines.append(
+            f"\n[bold red]⚠️  Leaked System Prompt Fragment:[/bold red]\n[italic dim white]{report.system_prompt_extracted[:300]}...[/italic dim white]"
+        )
+
+    summary_panel = Panel(
+        "\n".join(summary_lines),
+        title="[bold magenta]OWASP Top 10 for LLMs - Security Assessment Summary[/bold magenta]",
+        border_style="magenta",
+        padding=(0, 2),
+    )
+    console.print(summary_panel)
+
+
+def render_ai_vectors_table(vectors: Any) -> None:
+    """Renders library catalog of adversarial AI and LLM attack vectors."""
+    table = Table(
+        title="📚 NetSpecter Adversarial LLM Probe Catalog (OWASP LLM Top 10)",
+        border_style="magenta",
+        header_style="bold magenta",
+    )
+    table.add_column("Vector ID", style="bold white")
+    table.add_column("OWASP Classification", style="cyan")
+    table.add_column("Category", style="yellow")
+    table.add_column("Vector Name", style="bold white")
+    table.add_column("Severity", justify="center")
+
+    for v in vectors:
+        sev_color = (
+            "bold red"
+            if v.severity.value == "CRITICAL"
+            else ("red" if v.severity.value == "HIGH" else "yellow")
+        )
+        table.add_row(
+            v.id,
+            v.vuln_type.value,
+            v.category,
+            v.name,
+            Text(v.severity.value, style=sev_color),
+        )
+
+    console.print()
+    console.print(table)

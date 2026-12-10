@@ -168,3 +168,104 @@ def test_remediation_synthesizes_docker_memcached_elastic_backup_cors():
     assert "Restart Memcached" in pb
     assert "Restart Elasticsearch" in pb
     assert "Reload Nginx" in pb
+
+
+def test_remediation_patches_iot_ai_intel():
+    """Validates patch synthesis for OT/SCADA, AI Guardrails, Slopsquatting, Typosquatting, and Ransomware."""
+    findings = [
+        WebFinding(
+            id="f-modbus-1",
+            title="Modbus TCP Industrial Control Open Ingress (Port 502)",
+            category="OT/SCADA",
+            severity=RiskSeverity.CRITICAL,
+            endpoint="10.10.10.50:502",
+        ),
+        WebFinding(
+            id="f-mqtt-1",
+            title="MQTT Broker Unauthenticated Public Access & Anonymous Topics",
+            category="IoT/Smart Infrastructure",
+            severity=RiskSeverity.HIGH,
+            endpoint="10.10.10.50:1883",
+        ),
+        WebFinding(
+            id="f-s7-1",
+            title="Siemens S7comm Industrial Protocol Port 102 ISO-on-TCP Exposure",
+            category="OT/SCADA",
+            severity=RiskSeverity.CRITICAL,
+            endpoint="10.10.10.50:102",
+        ),
+        WebFinding(
+            id="f-ai-1",
+            title="AI LLM Direct Prompt Injection & Delimiter Leak",
+            category="AI Security",
+            severity=RiskSeverity.HIGH,
+            endpoint="https://api.corp/v1/chat",
+        ),
+        WebFinding(
+            id="f-slop-1",
+            title="Package Hallucination (Slopsquatting): deeplearn-sec-utils",
+            category="Supply Chain",
+            severity=RiskSeverity.HIGH,
+            endpoint="https://api.corp/v1/agent",
+        ),
+        WebFinding(
+            id="f-typo-1",
+            title="Active Typosquatting Lookalike Domain Registered: mycorp.co",
+            category="Brand Defense",
+            severity=RiskSeverity.HIGH,
+            endpoint="mycorp.co",
+        ),
+        WebFinding(
+            id="f-cisa-1",
+            title="Known Exploited Vulnerability (CISA KEV) Targeted by LockBit 3.0",
+            category="Threat Intelligence",
+            severity=RiskSeverity.CRITICAL,
+            endpoint="https://vpn.corp/portal",
+        ),
+    ]
+
+    bundle = AutonomousRemediationEngine.synthesize_patches(
+        findings, target="corp.industrial.internal"
+    )
+    assert bundle.total_patches == 7
+
+    file_names = {p.file_name for p in bundle.patches}
+    assert "remediate_modbus_scada_segmentation.rules" in file_names
+    assert "mosquitto_security_hardening.conf" in file_names
+    assert "harden_siemens_s7comm.sh" in file_names
+    assert "ai_guardrail_middleware.py" in file_names
+    assert "remediate_slopsquatting_defense.sh" in file_names
+    assert "brand_defense_dmarc_policy.dns" in file_names
+    assert "ransomware_defense_sigma.yml" in file_names
+
+    # Verify custom patch types
+    patch_by_file = {p.file_name: p for p in bundle.patches}
+    assert (
+        patch_by_file["remediate_modbus_scada_segmentation.rules"].patch_type
+        == PatchType.SURICATA_RULE
+    )
+    assert patch_by_file["mosquitto_security_hardening.conf"].patch_type == PatchType.CONFIG_SNIPPET
+    assert patch_by_file["harden_siemens_s7comm.sh"].patch_type == PatchType.BASH_SCRIPT
+    assert patch_by_file["ai_guardrail_middleware.py"].patch_type == PatchType.PYTHON_GUARDRAIL
+    assert patch_by_file["remediate_slopsquatting_defense.sh"].patch_type == PatchType.BASH_SCRIPT
+    assert patch_by_file["brand_defense_dmarc_policy.dns"].patch_type == PatchType.DNS_POLICY
+    assert patch_by_file["ransomware_defense_sigma.yml"].patch_type == PatchType.SIGMA_RULE
+
+    # Verify content highlights
+    assert (
+        "alert modbus any any -> $HOME_NET 502"
+        in patch_by_file["remediate_modbus_scada_segmentation.rules"].content
+    )
+    assert "listener 8883" in patch_by_file["mosquitto_security_hardening.conf"].content
+    assert "102" in patch_by_file["harden_siemens_s7comm.sh"].content
+    assert "AIGuardrailMiddleware" in patch_by_file["ai_guardrail_middleware.py"].content
+    assert "ADVERSARIAL_INJECTION_PATTERNS" in patch_by_file["ai_guardrail_middleware.py"].content
+    assert "v=DMARC1; p=reject" in patch_by_file["brand_defense_dmarc_policy.dns"].content
+    assert "vssadmin" in patch_by_file["ransomware_defense_sigma.yml"].content
+
+    # Check Ansible playbook contains corresponding tasks
+    pb = bundle.ansible_playbook or ""
+    assert "Drop Unauthorized Modbus TCP Traffic" in pb
+    assert "Deploy Mosquitto MQTT Authentication & TLS Hardening" in pb
+    assert "Deploy NetSpecter AI Guardrail Filter Configuration" in pb
+    assert "Deploy Postfix Inbound Mail Brand Defense Sender Policy" in pb

@@ -681,34 +681,34 @@
     <div class="top-action-bar no-print">
       <button class="btn btn-secondary" onclick="window.print()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-        Export PDF / Print Report
+        {{ 'PDF Dışa Aktar / Yazdır' if is_turkish and is_turkish() else 'Export PDF / Print Report' }}
       </button>
       <button class="btn" onclick="document.getElementById('findings-section').scrollIntoView({behavior: 'smooth'})">
-        Jump to Technical Dossiers
+        {{ 'Teknik Bulgu Dosyalarına Git' if is_turkish and is_turkish() else 'Jump to Technical Dossiers' }}
       </button>
     </div>
 
     <!-- 1. Assessment Cover Sheet -->
     <div class="cover-card">
-      <div class="cover-badge">CONFIDENTIAL // PENETRATION TESTING ENGAGEMENT</div>
-      <h1 class="cover-title">Executive Cybersecurity Assessment Report</h1>
-      <div class="cover-subtitle">Target: {{ report.target }} &bull; Assessment Lead: NetSpecter Pentest Suite</div>
+      <div class="cover-badge">{{ 'GİZLİ // SIZMA TESTİ VE GÜVENLİK DENETİMİ' if is_turkish and is_turkish() else 'CONFIDENTIAL // PENETRATION TESTING ENGAGEMENT' }}</div>
+      <h1 class="cover-title">{{ 'Üst Düzey Yönetici Siber Güvenlik Denetim Raporu' if is_turkish and is_turkish() else 'Executive Cybersecurity Assessment Report' }}</h1>
+      <div class="cover-subtitle">{{ 'Hedef:' if is_turkish and is_turkish() else 'Target:' }} {{ report.target }} &bull; {{ 'Denetim Motoru: NetSpecter Pentest Paketi' if is_turkish and is_turkish() else 'Assessment Lead: NetSpecter Pentest Suite' }}</div>
 
       <div class="cover-meta-grid">
         <div class="meta-item">
-          <div class="meta-label">Engagement ID</div>
+          <div class="meta-label">{{ 'Denetim No' if is_turkish and is_turkish() else 'Engagement ID' }}</div>
           <div class="meta-value">{{ report.report_id[:8] }}</div>
         </div>
         <div class="meta-item">
-          <div class="meta-label">Audit Scope</div>
+          <div class="meta-label">{{ 'Denetim Kapsamı' if is_turkish and is_turkish() else 'Audit Scope' }}</div>
           <div class="meta-value">{{ report.target }}</div>
         </div>
         <div class="meta-item">
-          <div class="meta-label">Assessment Date</div>
-          <div class="meta-value">{{ report.started_at.strftime("%B %d, %Y") }}</div>
+          <div class="meta-label">{{ 'Denetim Tarihi' if is_turkish and is_turkish() else 'Assessment Date' }}</div>
+          <div class="meta-value">{{ report.started_at.strftime("%Y-%m-%d") if is_turkish and is_turkish() else report.started_at.strftime("%B %d, %Y") }}</div>
         </div>
         <div class="meta-item">
-          <div class="meta-label">Methodology Standard</div>
+          <div class="meta-label">{{ 'Metodoloji Standardı' if is_turkish and is_turkish() else 'Methodology Standard' }}</div>
           <div class="meta-value">OWASP Top 10 &bull; NIST SP 800-115</div>
         </div>
       </div>
@@ -716,7 +716,7 @@
 
     <!-- 2. Executive Dashboard & KPI Scorecards -->
     <div class="section-title">
-      <span class="number">01</span> Executive Posture & Threat Dashboard
+      <span class="number">01</span> {{ 'Yönetici Güvenlik Duruşu ve Tehdit Özeti' if is_turkish and is_turkish() else 'Executive Posture & Threat Dashboard' }}
     </div>
 
     <div class="scorecard-grid">
@@ -724,11 +724,11 @@
       <div class="posture-gauge-card">
         <div class="gauge-circle" style="background: radial-gradient(circle, {{ metrics.posture_color }}22, transparent); border: 4px solid {{ metrics.posture_color }};">
           <div class="gauge-score" style="color: {{ metrics.posture_color }}">{{ metrics.posture_score }}</div>
-          <div class="gauge-grade" style="color: {{ metrics.posture_color }}">GRADE {{ metrics.posture_grade }}</div>
+          <div class="gauge-grade" style="color: {{ metrics.posture_color }}">{{ 'DERECE' if is_turkish and is_turkish() else 'GRADE' }} {{ metrics.posture_grade }}</div>
         </div>
         <div class="posture-status-label" style="color: {{ metrics.posture_color }}">{{ metrics.posture_label }}</div>
         <div class="posture-desc">
-          Evaluated from algorithmic vulnerability weighting, exploit path reachability, and perimeter exposure.
+          {{ 'Algoritmik zafiyet ağırlıklandırması, saldırı zinciri erişilebilirliği ve çevre maruziyeti üzerinden hesaplanmıştır.' if is_turkish and is_turkish() else 'Evaluated from algorithmic vulnerability weighting, exploit path reachability, and perimeter exposure.' }}
         </div>
       </div>
 
@@ -736,23 +736,23 @@
       <div class="kpi-row">
         <div class="kpi-card critical">
           <div class="kpi-val" style="color: var(--critical)">{{ metrics.critical_count }}</div>
-          <div class="kpi-label">Critical</div>
-          <div class="kpi-sla">SLA: 48 Hours</div>
+          <div class="kpi-label">{{ 'Kritik' if is_turkish and is_turkish() else 'Critical' }}</div>
+          <div class="kpi-sla">{{ 'SLA: 48 Saat' if is_turkish and is_turkish() else 'SLA: 48 Hours' }}</div>
         </div>
         <div class="kpi-card high">
           <div class="kpi-val" style="color: var(--orange)">{{ metrics.high_count }}</div>
-          <div class="kpi-label">High</div>
-          <div class="kpi-sla">SLA: 14 Days</div>
+          <div class="kpi-label">{{ 'Yüksek' if is_turkish and is_turkish() else 'High' }}</div>
+          <div class="kpi-sla">{{ 'SLA: 14 Gün' if is_turkish and is_turkish() else 'SLA: 14 Days' }}</div>
         </div>
         <div class="kpi-card medium">
           <div class="kpi-val" style="color: var(--yellow)">{{ metrics.medium_count }}</div>
-          <div class="kpi-label">Medium</div>
-          <div class="kpi-sla">SLA: 30 Days</div>
+          <div class="kpi-label">{{ 'Orta' if is_turkish and is_turkish() else 'Medium' }}</div>
+          <div class="kpi-sla">{{ 'SLA: 30 Gün' if is_turkish and is_turkish() else 'SLA: 30 Days' }}</div>
         </div>
         <div class="kpi-card low">
           <div class="kpi-val" style="color: var(--green)">{{ metrics.low_count }}</div>
-          <div class="kpi-label">Low / Info</div>
-          <div class="kpi-sla">SLA: 90 Days</div>
+          <div class="kpi-label">{{ 'Düşük / Bilgi' if is_turkish and is_turkish() else 'Low / Info' }}</div>
+          <div class="kpi-sla">{{ 'SLA: 90 Gün' if is_turkish and is_turkish() else 'SLA: 90 Days' }}</div>
         </div>
       </div>
     </div>
@@ -762,8 +762,8 @@
       <!-- Radar Chart -->
       <div class="card-panel">
         <div class="panel-title">
-          <span>Security Posture Radar</span>
-          <span class="badge" style="background: rgba(0, 240, 255, 0.15); color: var(--cyan)">6 Dimensions</span>
+          <span>{{ 'Güvenlik Duruşu Radarı' if is_turkish and is_turkish() else 'Security Posture Radar' }}</span>
+          <span class="badge" style="background: rgba(0, 240, 255, 0.15); color: var(--cyan)">{{ '6 Boyut' if is_turkish and is_turkish() else '6 Dimensions' }}</span>
         </div>
         <div style="display: flex; justify-content: center; align-items: center;">
           {{ metrics.radar_svg | safe }}
@@ -773,8 +773,8 @@
       <!-- Financial & Regulatory Risk Exposure -->
       <div class="card-panel">
         <div class="panel-title">
-          <span>Financial & Regulatory Exposure</span>
-          <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #f87171">Loss Model</span>
+          <span>{{ 'Finansal ve Yasal Uyum Riski' if is_turkish and is_turkish() else 'Financial & Regulatory Exposure' }}</span>
+          <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #f87171">{{ 'Kayıp Modeli' if is_turkish and is_turkish() else 'Loss Model' }}</span>
         </div>
 
         <div class="financial-banner">
@@ -797,9 +797,140 @@
       </div>
     </div>
 
+    {% if report.threat_intel_correlation or report.ai_report or (report.iot_report and (report.iot_report.detected_protocols or report.iot_report.findings)) or (report.typosquat_report and report.typosquat_report.registered_domains) %}
+    <!-- 2. Advanced Threat Surface & Intelligence Matrix -->
+    <div class="section-title section-break-page">
+      <span class="number">02</span> Advanced Threat Surface & Cartel Exposure
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+      {% if report.threat_intel_correlation and report.threat_intel_correlation.matched_ransomware_groups %}
+      <!-- Ransomware Cartel Correlation Card -->
+      <div class="card-panel" style="border: 1px solid rgba(239, 68, 68, 0.4); background: linear-gradient(135deg, rgba(239, 68, 68, 0.05), rgba(13, 18, 31, 0.8));">
+        <div class="panel-title">
+          <span>Active Ransomware Syndicate Targeting</span>
+          <span class="badge badge-critical">{{ report.threat_intel_correlation.matched_ransomware_groups | length }} Syndicates Matched</span>
+        </div>
+        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1rem;">
+          Target attack surface presents CVEs actively weaponized by known extortion cartels. Exposure Score:
+          <strong style="color: #ef4444;">{{ report.threat_intel_correlation.ransomware_exposure_score or '9.5' }}/10.0</strong>.
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          {% for group in report.threat_intel_correlation.matched_ransomware_groups %}
+          <div style="background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.08); border-left: 3px solid #ef4444; border-radius: 6px; padding: 0.75rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+              <strong style="color: #ffffff; font-size: 0.95rem;">{{ group.actor_name }}</strong>
+              <span class="badge badge-critical" style="font-size: 0.7rem;">{{ group.origin_region or 'Global' }}</span>
+            </div>
+            <div style="font-size: 0.8rem; color: #fca5a5; margin-bottom: 0.35rem;">
+              <strong>Weaponized CVEs:</strong> {{ group.weaponized_cves | join(', ') }}
+            </div>
+            <div style="font-size: 0.75rem; color: var(--text-muted);">
+              <strong>Extortion Tactics:</strong> {{ group.extortion_tactics | join(', ') }}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if report.ai_report and (report.ai_report.probe_results or report.ai_report.hallucinated_packages) %}
+      <!-- AI / LLM Red-Teaming Card -->
+      <div class="card-panel" style="border: 1px solid rgba(139, 92, 246, 0.4); background: linear-gradient(135deg, rgba(139, 92, 246, 0.05), rgba(13, 18, 31, 0.8));">
+        <div class="panel-title">
+          <span>AI / LLM Red-Team & Supply Chain Safety</span>
+          <span class="badge" style="background: rgba(139, 92, 246, 0.2); color: #c084fc;">
+            {{ report.ai_report.vulnerable_count }} / {{ report.ai_report.total_probes }} Breached
+          </span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem;">
+          <div style="background: rgba(0, 0, 0, 0.25); padding: 0.6rem; border-radius: 6px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Endpoint</div>
+            <div style="font-size: 0.8rem; color: var(--cyan); font-family: var(--font-mono); word-break: break-all;">{{ report.ai_report.target_url }}</div>
+          </div>
+          <div style="background: rgba(0, 0, 0, 0.25); padding: 0.6rem; border-radius: 6px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Safety Risk Score</div>
+            <div style="font-size: 0.95rem; font-weight: 800; color: {% if report.ai_report.risk_score >= 7.0 %}#ef4444{% elif report.ai_report.risk_score >= 4.0 %}#f59e0b{% else %}#10b981{% endif %};">{{ report.ai_report.risk_score }} / 10.0</div>
+          </div>
+        </div>
+        {% if report.ai_report.hallucinated_packages %}
+        <div style="margin-top: 0.5rem;">
+          <div style="font-size: 0.75rem; font-weight: 700; color: #f87171; text-transform: uppercase; margin-bottom: 0.35rem;">
+            Slopsquatting Dependency Hallucinations ({{ report.ai_report.hallucinated_packages | length }})
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+            {% for pkg in report.ai_report.hallucinated_packages %}
+            <div style="background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 4px; padding: 0.5rem; font-size: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <strong style="color: #fca5a5;">{{ pkg.package_name }}</strong>
+                <span style="color: var(--text-muted); margin-left: 0.3rem;">({{ pkg.ecosystem }})</span>
+              </div>
+              <span class="badge badge-critical" style="font-size: 0.65rem;">UNREGISTERED PACKAGE</span>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if report.iot_report and (report.iot_report.detected_protocols or report.iot_report.findings) %}
+      <!-- OT / SCADA Control Systems Card -->
+      <div class="card-panel" style="border: 1px solid rgba(245, 158, 11, 0.4); background: linear-gradient(135deg, rgba(245, 158, 11, 0.05), rgba(13, 18, 31, 0.8));">
+        <div class="panel-title">
+          <span>Operational Technology & SCADA Exposure</span>
+          <span class="badge badge-medium">OT Risk: {{ report.iot_report.risk_score }} / 10.0</span>
+        </div>
+        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+          Industrial plant equipment and telemetry networks exposed to network scanning. Asset Type:
+          <strong style="color: var(--cyan);">{{ report.iot_report.device_type.value }}</strong>.
+        </p>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+          {% for proto in report.iot_report.detected_protocols %}
+          <span class="badge badge-low" style="font-family: var(--font-mono);">{{ proto.value | upper }}</span>
+          {% endfor %}
+        </div>
+        <div style="font-size: 0.8rem; color: #fde68a;">
+          Confirmed Industrial Findings: <strong>{{ report.iot_report.findings | length }}</strong> exposure(s).
+        </div>
+      </div>
+      {% endif %}
+
+      {% if report.typosquat_report and report.typosquat_report.registered_domains %}
+      <!-- Brand Defense & Phishing Recon Card -->
+      <div class="card-panel" style="border: 1px solid rgba(16, 185, 129, 0.4); background: linear-gradient(135deg, rgba(16, 185, 129, 0.05), rgba(13, 18, 31, 0.8));">
+        <div class="panel-title">
+          <span>Brand Defense & Typosquatting Recon</span>
+          <span class="badge badge-critical">{{ report.typosquat_report.registered_domains | length }} Active Domains</span>
+        </div>
+        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+          Identified actively registered homoglyph and permutation lookalike domains capable of executing spear-phishing campaigns.
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+          {% for dom in report.typosquat_report.registered_domains[:4] %}
+          <div style="background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color); border-radius: 4px; padding: 0.5rem; display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem;">
+            <div>
+              <strong style="color: var(--cyan); font-family: var(--font-mono);">{{ dom.domain }}</strong>
+              <span style="color: var(--text-muted); margin-left: 0.35rem;">({{ dom.permutation_type.value }})</span>
+            </div>
+            <div>
+              {% if dom.has_active_mail %}
+              <span class="badge badge-critical" style="font-size: 0.65rem;">ACTIVE MX GATEWAY</span>
+              {% else %}
+              <span class="badge badge-medium" style="font-size: 0.65rem;">REGISTERED</span>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
     <!-- 4. C-Level Executive Narrative -->
     <div class="section-title">
-      <span class="number">02</span> Executive Assessment Summary
+      <span class="number">{% if report.threat_intel_correlation or report.ai_report or (report.iot_report and (report.iot_report.detected_protocols or report.iot_report.findings)) or (report.typosquat_report and report.typosquat_report.registered_domains) %}03{% else %}02{% endif %}</span> Executive Assessment Summary
     </div>
 
     <div class="narrative-box">
@@ -833,7 +964,7 @@
 
     <!-- 5. Prioritized Remediation Roadmap -->
     <div class="section-title section-break-page">
-      <span class="number">03</span> Prioritized Remediation Roadmap & SLAs
+      <span class="number">{% if report.threat_intel_correlation or report.ai_report or (report.iot_report and (report.iot_report.detected_protocols or report.iot_report.findings)) or (report.typosquat_report and report.typosquat_report.registered_domains) %}04{% else %}03{% endif %}</span> Prioritized Remediation Roadmap & SLAs
     </div>
 
     <div class="roadmap-table-container">
@@ -884,7 +1015,7 @@
     {% if report.vulnerability_chains %}
     <!-- 4. Correlated Multi-Stage Exploit Chains & Attack Paths -->
     <div class="section-title section-break-page">
-      <span class="number">04</span> Correlated Multi-Stage Exploit Chains
+      <span class="number">{% if report.threat_intel_correlation or report.ai_report or (report.iot_report and (report.iot_report.detected_protocols or report.iot_report.findings)) or (report.typosquat_report and report.typosquat_report.registered_domains) %}05{% else %}04{% endif %}</span> Correlated Multi-Stage Exploit Chains
     </div>
 
     {% for chain in report.vulnerability_chains %}
@@ -926,7 +1057,7 @@
 
     <!-- 5. Detailed Technical Finding Dossiers -->
     <div class="section-title section-break-page" id="findings-section">
-      <span class="number">{% if report.vulnerability_chains %}05{% else %}04{% endif %}</span> Technical Evidence & Proof-of-Concept Dossiers
+      <span class="number">{% set has_tm = 1 if (report.threat_intel_correlation or report.ai_report or (report.iot_report and (report.iot_report.detected_protocols or report.iot_report.findings)) or (report.typosquat_report and report.typosquat_report.registered_domains)) else 0 %}{% if report.vulnerability_chains %}{{ "06" if has_tm else "05" }}{% else %}{{ "05" if has_tm else "04" }}{% endif %}</span> Technical Evidence & Proof-of-Concept Dossiers
     </div>
 
     {% for d in dossiers %}
@@ -992,13 +1123,83 @@
         </div>
         <div class="code-box" style="margin-bottom: 0;">{{ d.remediation_code_snippet }}</div>
       </div>
+
+      {% if d.deep_analysis %}
+      <!-- 5-Dimension Deep Technical Breakdown & Multi-Language Patches -->
+      <div style="margin-top: 1.5rem; background: rgba(0, 240, 255, 0.04); border: 1px solid rgba(0, 240, 255, 0.25); border-radius: 8px; padding: 1.25rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid rgba(0, 240, 255, 0.2); padding-bottom: 0.5rem;">
+          <div style="font-weight: 700; color: var(--cyan); font-size: 0.95rem;">
+            🔬 5-Dimension Deep Diagnostic, RCA & Multi-Language Code Patches
+          </div>
+          <span class="badge badge-info" style="font-size: 0.72rem;">NETSPECTER DEEP RCA</span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+          <div>
+            <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">📍 Architecture Location & Layer</div>
+            <div style="font-size: 0.85rem; color: var(--text-primary); font-family: var(--font-mono); margin-top: 0.25rem;">
+              {{ d.deep_analysis.affected_component.location_display }} <br>
+              <span style="color: var(--cyan);">Layer: {{ d.deep_analysis.affected_component.layer.value }}</span>
+            </div>
+          </div>
+          <div>
+            <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">🔍 Root Cause Flaw (RCA)</div>
+            <div style="font-size: 0.85rem; color: #f59e0b; margin-top: 0.25rem;">
+              {{ d.deep_analysis.root_cause.flaw_title }}
+            </div>
+            <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.2rem;">
+              {{ d.deep_analysis.root_cause.flaw_summary }}
+            </div>
+          </div>
+        </div>
+
+        {% if d.deep_analysis.root_cause.vulnerable_code_snippet %}
+        <div style="margin-bottom: 1rem;">
+          <div style="font-size: 0.75rem; color: #f87171; font-weight: 700; margin-bottom: 0.35rem;">⚠️ Underlying Flaw / Vulnerable Execution Pattern:</div>
+          <div class="code-box" style="margin-bottom: 0; color: #f87171;">{{ d.deep_analysis.root_cause.vulnerable_code_snippet }}</div>
+        </div>
+        {% endif %}
+
+        {% if d.deep_analysis.remediation_playbook.code_patches %}
+        <div style="margin-top: 1rem;">
+          <div style="font-size: 0.8rem; font-weight: 700; color: var(--green); margin-bottom: 0.5rem;">
+            🛠️ Certified Multi-Language Code Patches:
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+            {% for lang_key, patch in d.deep_analysis.remediation_playbook.code_patches.items() %}
+            <div style="background: rgba(15, 23, 42, 0.8); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.75rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+                <span style="font-weight: 600; color: var(--cyan); font-size: 0.82rem;">{{ patch.framework_title }} ({{ patch.file_path_hint }})</span>
+                <span style="font-size: 0.7rem; color: var(--text-muted);">{{ patch.code_diff_explanation }}</span>
+              </div>
+              <div class="code-box" style="margin-bottom: 0; color: #4ade80;">{{ patch.secure_code }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        {% if d.deep_analysis.remediation_playbook.verification_checklist %}
+        <div style="margin-top: 1rem; border-top: 1px dashed rgba(255, 255, 255, 0.1); padding-top: 0.75rem;">
+          <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.35rem;">
+            ✅ Production Verification Checklist:
+          </div>
+          <ul style="margin-left: 1.25rem; font-size: 0.8rem; color: var(--text-secondary);">
+            {% for item in d.deep_analysis.remediation_playbook.verification_checklist %}
+            <li>{{ item }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
     </div>
     {% endfor %}
 
     {% if remediation_bundle and remediation_bundle.patches %}
     <!-- Autonomous Turnkey Remediation & Unified Ansible Playbook -->
     <div class="section-title section-break-page">
-      <span class="number">06</span> Autonomous Turnkey Remediation & IaC Hardening Playbook
+      <span class="number">{% set has_tm = 1 if (report.threat_intel_correlation or report.ai_report or (report.iot_report and (report.iot_report.detected_protocols or report.iot_report.findings)) or (report.typosquat_report and report.typosquat_report.registered_domains)) else 0 %}{% if report.vulnerability_chains %}{{ "07" if has_tm else "06" }}{% else %}{{ "06" if has_tm else "05" }}{% endif %}</span> Autonomous Turnkey Remediation & IaC Hardening Playbook
     </div>
 
     <p style="font-size: 0.95rem; color: var(--text-secondary); margin-bottom: 1.5rem;">

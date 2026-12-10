@@ -8,7 +8,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import struct
-from typing import Tuple
 
 from netspecter.core.models import RiskSeverity
 from netspecter.iot.models import (
@@ -116,7 +115,7 @@ class ModbusAuditor:
 
     async def probe(
         self, host: str, port: int = DEFAULT_PORT, unit_id: int = 1
-    ) -> Tuple[ModbusDeviceInfo | None, list[IotFinding]]:
+    ) -> tuple[ModbusDeviceInfo | None, list[IotFinding]]:
         """Connect to Modbus TCP and audit identity and open register access."""
         device_info: ModbusDeviceInfo | None = None
         findings: list[IotFinding] = []

@@ -129,6 +129,20 @@ class AttackSimulator:
                     notes = "SSRF request to link-local IP 169.254.169.254 succeeds. STS token harvested."
                     det_risk = "Low (Internal HTTP traffic)"
                     total_time += 5
+                elif (
+                    OffensivePrimitive.OT_SCADA_MANIPULATION in dst.primitives_produced
+                    or "it-ot" in dst.id
+                ):
+                    notes = "Pivoting across dual-homed IT/OT gateway; routing industrial ICS packets directly into SCADA subnet."
+                    det_risk = "Low (Unmonitored OT DMZ)"
+                    total_time += 15
+                elif (
+                    OffensivePrimitive.AI_SUPPLY_CHAIN_POISONING in dst.primitives_produced
+                    or "package" in dst.id
+                ):
+                    notes = "Rogue package claimed on registry; developer automated build environment fetches and executes backdoored wheel."
+                    det_risk = "Moderate (Registry download)"
+                    total_time += 25
                 elif "poisoning" in dst.name.lower():
                     notes = (
                         "Injecting malicious payload into web access logs and executing via LFI."
@@ -136,8 +150,18 @@ class AttackSimulator:
                     det_risk = "High (Log file alteration)"
                     total_time += 20
             elif dst.node_type == AttackNodeType.OBJECTIVE:
-                notes = f"Crown jewel compromised: {dst.name}."
-                total_time += 10
+                if "scada" in dst.id or "plant" in dst.id:
+                    notes = "Catastrophic impact: Direct PLC coil/register override achieved; physical production shutdown."
+                    total_time += 10
+                elif "ai" in dst.id or "model" in dst.id:
+                    notes = "Model safety rails completely dismantled; exfiltrated internal system prompt and proprietary weights."
+                    total_time += 8
+                elif "ransomware" in dst.id or "extortion" in dst.id:
+                    notes = "Fleet-wide encryption triggered; master shadow copies deleted and triple-extortion ransom demands deployed."
+                    total_time += 5
+                else:
+                    notes = f"Crown jewel compromised: {dst.name}."
+                    total_time += 10
 
             composite_conf *= hop_conf
 

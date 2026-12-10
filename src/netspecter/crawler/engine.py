@@ -165,6 +165,7 @@ class AsyncCrawlerEngine:
 
         discovered_endpoints: list[DiscoveredEndpoint] = []
         discovered_forms: list[DiscoveredForm] = []
+        seen_form_signatures: set[tuple[str, str, tuple[tuple[str, str], ...]]] = set()
         findings: list[WebFinding] = []
 
         # Enqueue start URL
@@ -274,8 +275,16 @@ class AsyncCrawlerEngine:
 
                             page_title = parser.title
 
-                            # Aggregate discovered forms
+                            # Aggregate discovered forms (deduplicated across pages)
                             for form in parser.forms:
+                                form_sig = (
+                                    form.action_url,
+                                    form.method.upper(),
+                                    tuple((i.name or "", i.input_type or "") for i in form.inputs),
+                                )
+                                if form_sig in seen_form_signatures:
+                                    continue
+                                seen_form_signatures.add(form_sig)
                                 discovered_forms.append(form)
 
                                 # Form Vulnerability Findings

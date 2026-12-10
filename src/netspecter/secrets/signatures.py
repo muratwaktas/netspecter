@@ -286,10 +286,22 @@ SECRET_RULES: list[SecretRule] = [
         name="Payment Card Number (Luhn Validated)",
         category=SecretCategory.PII,
         severity=RiskSeverity.HIGH,
-        pattern=re.compile(r"\b(?:\d{4}[ -]?){3}\d{4}\b|\b\d{15,16}\b"),
-        description="Valid payment card number (Visa, Mastercard, Amex, Discover) identified via Luhn Mod-10 checksum validation.",
+        pattern=re.compile(
+            r"(?<![0-9A-Za-z_./-])(?:\d{4}[ -]){3}\d{4}(?![0-9A-Za-z_./-])"
+            r"|(?<![0-9A-Za-z_./-])(?:4\d{15}|5[1-5]\d{14}|2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720)\d{12}|3[47]\d{13}|6(?:011|5\d{2})\d{12})(?![0-9A-Za-z_./-])"
+        ),
+        description="Valid payment card number (Visa, Mastercard, Amex, Discover) identified via IIN/BIN prefix and Luhn Mod-10 checksum validation.",
         remediation="Strictly purge credit card numbers from client logs and web source code to maintain PCI-DSS compliance.",
-        custom_validator=luhn_checksum,
+        min_entropy=2.85,
+        custom_validator=lambda s: (
+            luhn_checksum(s)
+            and bool(
+                re.match(
+                    r"^(?:4\d{12}(?:\d{3})?|5[1-5]\d{14}|2(?:22[1-9]|2[3-9]\d|[3-6]\d{2}|7[01]\d|720)\d{12}|3[47]\d{13}|6(?:011|5\d{2})\d{12})$",
+                    re.sub(r"\D", "", s),
+                )
+            )
+        ),
         cwe_id="CWE-359",
     ),
 ]

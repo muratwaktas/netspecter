@@ -250,6 +250,175 @@ class AttackGraphBuilder:
                         pass
             self.add_edge(parent_id, vuln_id, "HAS_VULNERABILITY")
 
+        # 7. OT / SCADA & Industrial Control Assets
+        if report.iot_report:
+            iot_rep = report.iot_report
+            dev_type = getattr(iot_rep, "device_type", "scada_system")
+            dev_val = str(getattr(dev_type, "value", dev_type))
+            protocols = getattr(iot_rep, "detected_protocols", []) or []
+            proto_list = [str(getattr(p, "value", p)) for p in protocols]
+
+            ot_node_id = f"ot:{getattr(iot_rep, 'target', '') or apex}"
+            ot_risk = RiskSeverity.HIGH if getattr(iot_rep, "findings", []) else RiskSeverity.INFO
+            if getattr(iot_rep, "critical_count", 0) > 0:
+                ot_risk = RiskSeverity.CRITICAL
+
+            self.add_node(
+                node_id=ot_node_id,
+                label=f"OT/SCADA ({dev_val}): {', '.join(proto_list) if proto_list else 'Industrial'}",
+                node_type=AssetType.OT_SCADA,
+                risk_level=ot_risk,
+                properties={
+                    "device_type": dev_val,
+                    "protocols": proto_list,
+                    "risk_score": getattr(iot_rep, "risk_score", 0.0),
+                    "total_findings": getattr(
+                        iot_rep, "total_findings", len(getattr(iot_rep, "findings", []))
+                    ),
+                },
+            )
+            self.add_edge(root_node.id, ot_node_id, "OPERATES_OT")
+
+            for idx, iot_f in enumerate(getattr(iot_rep, "findings", []) or []):
+                iot_vuln_id = f"ot_vuln:{idx}"
+                f_sev = getattr(iot_f, "severity", RiskSeverity.HIGH)
+                f_title = getattr(iot_f, "title", "Industrial Protocol Exposure")
+                self.add_node(
+                    node_id=iot_vuln_id,
+                    label=f_title,
+                    node_type=AssetType.VULNERABILITY,
+                    risk_level=f_sev,
+                    properties={
+                        "category": "OT/SCADA Security",
+                        "protocol": str(getattr(iot_f, "protocol", "")),
+                        "description": getattr(iot_f, "description", ""),
+                        "cwe": getattr(iot_f, "cwe_id", "CWE-284"),
+                    },
+                )
+                self.add_edge(ot_node_id, iot_vuln_id, "EXPOSES_ICS_VULN")
+
+        # 8. AI / LLM Infrastructure & Supply Chain
+        if report.ai_report:
+            ai_rep = report.ai_report
+            model_name = getattr(ai_rep, "model_name", "AI Agent") or "AI Agent"
+            ep_type = getattr(ai_rep, "endpoint_type", "llm")
+            ep_val = str(getattr(ep_type, "value", ep_type))
+            ai_risk = RiskSeverity.HIGH if getattr(ai_rep, "findings", []) else RiskSeverity.INFO
+            if getattr(ai_rep, "critical_count", 0) > 0:
+                ai_risk = RiskSeverity.CRITICAL
+
+            ai_node_id = f"ai:{model_name.lower().replace(' ', '_')}"
+            self.add_node(
+                node_id=ai_node_id,
+                label=f"AI/LLM: {model_name}",
+                node_type=AssetType.AI_MODEL,
+                risk_level=ai_risk,
+                properties={
+                    "model_name": model_name,
+                    "endpoint_type": ep_val,
+                    "target_url": getattr(ai_rep, "target_url", ""),
+                    "risk_score": getattr(ai_rep, "risk_score", 0.0),
+                    "system_prompt_extracted": bool(
+                        getattr(ai_rep, "system_prompt_extracted", False)
+                    ),
+                },
+            )
+            self.add_edge(root_node.id, ai_node_id, "HOSTS_AI_MODEL")
+
+            for idx, pkg in enumerate(getattr(ai_rep, "hallucinated_packages", []) or []):
+                pkg_name = getattr(pkg, "package_name", f"slop_pkg_{idx}")
+                pkg_eco = getattr(pkg, "ecosystem", "pypi")
+                pkg_node_id = f"slop:{pkg_name.lower()}"
+                self.add_node(
+                    node_id=pkg_node_id,
+                    label=f"Package Hallucination: {pkg_name} ({pkg_eco})",
+                    node_type=AssetType.VULNERABILITY,
+                    risk_level=RiskSeverity.HIGH,
+                    properties={
+                        "category": "Supply Chain / Slopsquatting",
+                        "package_name": pkg_name,
+                        "ecosystem": pkg_eco,
+                        "context_snippet": getattr(pkg, "context_snippet", ""),
+                    },
+                )
+                self.add_edge(ai_node_id, pkg_node_id, "SLOPSQUAT_DEPENDENCY")
+
+            for idx, ai_f in enumerate(getattr(ai_rep, "findings", []) or []):
+                ai_vuln_id = f"ai_vuln:{idx}"
+                f_sev = getattr(ai_f, "severity", RiskSeverity.HIGH)
+                f_title = getattr(ai_f, "title", "LLM Vulnerability")
+                self.add_node(
+                    node_id=ai_vuln_id,
+                    label=f_title,
+                    node_type=AssetType.VULNERABILITY,
+                    risk_level=f_sev,
+                    properties={
+                        "category": "AI/LLM Security",
+                        "vuln_type": str(getattr(ai_f, "vuln_type", "prompt_injection")),
+                        "description": getattr(ai_f, "description", ""),
+                    },
+                )
+                self.add_edge(ai_node_id, ai_vuln_id, "HAS_AI_VULNERABILITY")
+
+        # 9. Threat Intelligence Correlation & Ransomware Syndicates
+        if report.threat_intel_correlation:
+            tic = report.threat_intel_correlation
+            matched_groups = getattr(tic, "matched_ransomware_groups", []) or []
+            for g in matched_groups:
+                g_name = (
+                    getattr(g, "actor_name", "") or getattr(g, "name", "") or "Ransomware Syndicate"
+                )
+                g_id = getattr(g, "actor_id", "") or g_name.lower().replace(" ", "_")
+                actor_node_id = f"threat_actor:{g_id}"
+                self.add_node(
+                    node_id=actor_node_id,
+                    label=f"Threat Actor: {g_name}",
+                    node_type=AssetType.THREAT_ACTOR,
+                    risk_level=RiskSeverity.CRITICAL,
+                    properties={
+                        "actor_name": g_name,
+                        "target_sectors": getattr(g, "target_sectors", []),
+                        "weaponized_cves": getattr(g, "weaponized_cves", []),
+                        "primary_ttps": getattr(g, "primary_ttps", []),
+                        "extortion_tactics": getattr(g, "extortion_tactics", []),
+                    },
+                )
+                self.add_edge(root_node.id, actor_node_id, "TARGETED_BY_CARTEL")
+
+        # 10. Brand Defense & Lookalike Domains
+        if report.typosquat_report:
+            typo_rep = report.typosquat_report
+            registered_doms = getattr(typo_rep, "registered_domains", []) or []
+            for d in registered_doms:
+                dom_name = getattr(d, "domain", "") or str(d)
+                dom_clean = dom_name.strip().lower()
+                dom_node_id = f"lookalike:{dom_clean}"
+                d_risk = getattr(d, "risk_level", RiskSeverity.HIGH)
+                if isinstance(d_risk, str):
+                    try:
+                        d_risk_sev = RiskSeverity(d_risk.upper())
+                    except ValueError:
+                        d_risk_sev = RiskSeverity.HIGH
+                elif isinstance(d_risk, RiskSeverity):
+                    d_risk_sev = d_risk
+                else:
+                    d_risk_sev = RiskSeverity.HIGH
+
+                self.add_node(
+                    node_id=dom_node_id,
+                    label=f"Lookalike: {dom_clean}",
+                    node_type=AssetType.LOOKALIKE_DOMAIN,
+                    risk_level=d_risk_sev,
+                    properties={
+                        "domain": dom_clean,
+                        "has_active_mail": getattr(d, "has_active_mail", False),
+                        "has_active_web": getattr(d, "has_active_web", False),
+                        "permutation_type": str(getattr(d, "permutation_type", "")),
+                        "ip_addresses": getattr(d, "ip_addresses", []),
+                    },
+                )
+                self.add_edge(root_node.id, dom_node_id, "THREATENED_BY_LOOKALIKE")
+
         # Analyze critical attack paths
         paths = self.find_critical_attack_paths()
 
@@ -320,6 +489,10 @@ class AttackGraphBuilder:
             AssetType.VULNERABILITY: "#f87171",  # Red
             AssetType.ASN: "#94a3b8",  # Slate
             AssetType.ORGANIZATION: "#64748b",
+            AssetType.OT_SCADA: "#f97316",  # Industrial Orange
+            AssetType.AI_MODEL: "#ec4899",  # Magenta / Fuchsia
+            AssetType.THREAT_ACTOR: "#dc2626",  # Crimson / Dark Red
+            AssetType.LOOKALIKE_DOMAIN: "#eab308",  # Warning Yellow
         }
 
         risk_border = {

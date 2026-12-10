@@ -175,3 +175,174 @@ def test_mock_enterprise_domain_audit_and_choke_points(tmp_path: Path):
     assert "computers" in datasets
     assert "domains" in datasets
     assert datasets["users"]["meta"]["count"] == report.total_users
+
+
+def test_adcs_esc1_esc8_auditing():
+    from netspecter.audit.network.ad.adcs import ADCSAuditor, ADCSVulnerabilityType
+    from netspecter.audit.network.ad.models import ADCertAuthority, ADCertTemplate
+
+    templates = [
+        ADCertTemplate(
+            object_sid="S-1-5-21-tpl-1",
+            sam_account_name="VulnerableWebServer",
+            client_authentication=True,
+            enrollee_supplies_subject=True,
+            ekus=["1.3.6.1.5.5.7.3.2"],
+            authorized_signatures_required=0,
+        ),
+        ADCertTemplate(
+            object_sid="S-1-5-21-tpl-2",
+            sam_account_name="GeneralPurposeAny",
+            client_authentication=True,
+            enrollee_supplies_subject=False,
+            ekus=["2.5.29.37.0"],
+            authorized_signatures_required=0,
+        ),
+    ]
+
+    cas = [
+        ADCertAuthority(
+            object_sid="S-1-5-21-ca-1",
+            sam_account_name="EnterpriseCA",
+            ca_name="CORP-ROOT-CA",
+            dns_host_name="ca.corp.local",
+            web_enrollment_url="http://ca.corp.local/certsrv/certfnsh.asp",
+            web_enrollment_http=True,
+            has_san_flag_enabled=True,
+        )
+    ]
+
+    findings = ADCSAuditor.audit_environment(templates, cas, "CORP.LOCAL")
+    assert len(findings) >= 3
+
+    esc1 = next(f for f in findings if f.vuln_type == ADCSVulnerabilityType.ESC1)
+    assert "VulnerableWebServer" in esc1.target
+    assert "certipy req" in esc1.certipy_command
+    assert esc1.severity.value == "CRITICAL"
+
+    esc6 = next(f for f in findings if f.vuln_type == ADCSVulnerabilityType.ESC6)
+    assert "EDITF_ATTRIBUTESUBJECTALTNAME2" in esc6.title
+
+    esc8 = next(f for f in findings if f.vuln_type == ADCSVulnerabilityType.ESC8)
+    assert "Web Enrollment" in esc8.title
+    assert "certipy relay" in esc8.certipy_command
+
+    wf = esc1.to_web_finding("CORP.LOCAL")
+    assert wf.severity.value == "CRITICAL"
+    assert "AD CS" in wf.title
+
+
+def test_kerberos_roasting_auditor():
+    from netspecter.audit.network.ad.kerberos import KerberosAuditor
+    from netspecter.audit.network.ad.models import ADComputer, ADUser
+
+    users = [
+        ADUser(
+            object_sid="S-1-5-21-u-1",
+            sam_account_name="svc_sql",
+            service_principal_names=["MSSQLSvc/sql.corp:1433"],
+            is_kerberoastable=True,
+            admin_count=1,
+        ),
+        ADUser(
+            object_sid="S-1-5-21-u-2",
+            sam_account_name="asrep_user",
+            dont_req_preauth=True,
+            is_asrep_roastable=True,
+        ),
+        ADUser(
+            object_sid="S-1-5-21-u-3",
+            sam_account_name="unconstrained_user",
+            unconstrained_delegation=True,
+        ),
+    ]
+
+    computers = [
+        ADComputer(
+            object_sid="S-1-5-21-c-1",
+            sam_account_name="WEBSRV01$",
+            unconstrained_delegation=True,
+            is_domain_controller=False,
+        )
+    ]
+
+    res = KerberosAuditor.audit_domain(users, computers, "CORP.LOCAL")
+    assert len(res["kerberoast"]) == 1
+    assert "hashcat -m 13100" in res["kerberoast"][0].hashcat_command
+    assert res["kerberoast"][0].is_admin is True
+
+    assert len(res["asrep"]) == 1
+    assert "hashcat -m 18200" in res["asrep"][0].hashcat_command
+
+    assert len(res["delegation"]) == 2
+    assert any("WEBSRV01" in d.account_name for d in res["delegation"])
+
+
+def test_hybrid_identity_auditor():
+    from netspecter.audit.network.ad.hybrid import HybridIdentityAuditor, HybridRiskType
+    from netspecter.audit.network.ad.models import ADComputer, ADHybridIdentity, ADUser
+
+    users = [
+        ADUser(
+            object_sid="S-1-5-21-u-10",
+            sam_account_name="MSOL_999888777",
+            admin_count=1,
+        )
+    ]
+    computers = [
+        ADComputer(
+            object_sid="S-1-5-21-c-10",
+            sam_account_name="AZUREADSSOACC$",
+        )
+    ]
+    hybrids = [
+        ADHybridIdentity(
+            object_sid="S-1-5-21-h-1",
+            sam_account_name="AZUREADSSOACC$",
+            is_sso_account=True,
+            key_age_days=120,
+        )
+    ]
+
+    findings = HybridIdentityAuditor.audit_hybrid_infrastructure(
+        users, computers, hybrids, "CORP.LOCAL"
+    )
+    assert len(findings) >= 2
+    assert any(f.risk_type == HybridRiskType.AZURE_AD_CONNECT_DCSYNC for f in findings)
+    assert any(f.risk_type == HybridRiskType.SEAMLESS_SSO_KEY_AGING for f in findings)
+
+
+def test_dashboard_ad_api_endpoints():
+    from fastapi.testclient import TestClient
+
+    from netspecter.dashboard.app import create_app
+
+    app = create_app()
+    client = TestClient(app)
+
+    # 1. Overview
+    resp_overview = client.get("/api/ad/overview")
+    assert resp_overview.status_code == 200
+    data = resp_overview.json()
+    assert "domain_name" in data
+    assert "adcs_findings" in data
+    assert len(data["adcs_findings"]) > 0
+
+    # 2. AD CS Endpoint
+    resp_adcs = client.get("/api/ad/adcs")
+    assert resp_adcs.status_code == 200
+    adcs_data = resp_adcs.json()
+    assert adcs_data["adcs_findings_count"] > 0
+    assert any("ESC1" in f["title"] or "ESC8" in f["title"] for f in adcs_data["adcs_findings"])
+
+    # 3. Kerberos Endpoint
+    resp_kerb = client.get("/api/ad/kerberos")
+    assert resp_kerb.status_code == 200
+    kerb_data = resp_kerb.json()
+    assert len(kerb_data["kerberoastable_accounts"]) > 0
+
+    # 4. Hybrid Endpoint
+    resp_hyb = client.get("/api/ad/hybrid")
+    assert resp_hyb.status_code == 200
+    hyb_data = resp_hyb.json()
+    assert hyb_data["hybrid_findings_count"] > 0

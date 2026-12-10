@@ -20,6 +20,10 @@ class PatchType(StrEnum):
     CONFIG_SNIPPET = "config_snippet"
     DOCKER_OVERLAY = "docker_overlay"
     TERRAFORM = "terraform"
+    SURICATA_RULE = "suricata_rule"
+    SIGMA_RULE = "sigma_rule"
+    PYTHON_GUARDRAIL = "python_guardrail"
+    DNS_POLICY = "dns_policy"
 
 
 class RemediationPatch(BaseModel):

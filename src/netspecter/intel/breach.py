@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 from typing import Any
+
 import httpx
 
 from netspecter.intel.models import (
@@ -14,7 +15,6 @@ from netspecter.intel.models import (
     EmailBreachResult,
     KAnonymityPasswordResult,
 )
-
 
 # Curated Enterprise Breach Catalog for Offline & Air-Gapped Intelligence
 CURATED_BREACH_DATABASE: list[dict[str, Any]] = [
@@ -65,7 +65,12 @@ CURATED_BREACH_DATABASE: list[dict[str, Any]] = [
         "breach_date": "2022-12-01",
         "pwn_count": 30000000,
         "description": "Cloud storage backup stolen containing customer vault metadata, website URLs, and encrypted password vaults.",
-        "data_classes": ["Email addresses", "Encrypted Vaults", "IP addresses", "Billing addresses"],
+        "data_classes": [
+            "Email addresses",
+            "Encrypted Vaults",
+            "IP addresses",
+            "Billing addresses",
+        ],
         "is_verified": True,
     },
 ]
@@ -108,7 +113,7 @@ class BreachIntelligenceEngine:
             common_hashes = {
                 "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8": 3861493,  # password
                 "7C4A8D09CA3762AF61E59520943DC26494F8941B": 2315481,  # 123456
-                "E5E9FA1BA31ECD1AE84F75CAAA474F3A663F05F4": 52184,    # secret
+                "E5E9FA1BA31ECD1AE84F75CAAA474F3A663F05F4": 52184,  # secret
             }
             if sha1_full in common_hashes:
                 count = common_hashes[sha1_full]
@@ -160,7 +165,9 @@ class BreachIntelligenceEngine:
                     exposed_classes_set.add(dc)
 
         # Dynamic heuristic match if no direct catalog hit
-        if not matched_records and ("corp" in clean_q or "internal" in clean_q or "demo" in clean_q):
+        if not matched_records and (
+            "corp" in clean_q or "internal" in clean_q or "demo" in clean_q
+        ):
             synthetic_rec = BreachRecord(
                 source_name="Global Credential Paste Collection",
                 title=f"Credential exposure record referencing {clean_q}",
@@ -181,7 +188,7 @@ class BreachIntelligenceEngine:
             is_pwned=len(matched_records) > 0,
             breach_count=len(matched_records),
             breaches=matched_records,
-            exposed_data_classes=sorted(list(exposed_classes_set)),
+            exposed_data_classes=sorted(exposed_classes_set),
             remediation_advice=(
                 "Immediately revoke all session tokens for affected users, enforce hardware FIDO2/MFA, "
                 "and scan internal source code for committed credentials."
