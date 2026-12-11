@@ -41,4 +41,7 @@ jobs:
         run: uv run mypy src/netspecter
 
       - name: Run Pytest Test Suite
+        env:
+          NO_COLOR: "1"
+          TERM: "dumb"
         run: uv run pytest -v --tb=short

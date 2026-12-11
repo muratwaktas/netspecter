@@ -48,6 +48,8 @@ runner = CliRunner()
 def test_detect_ci_context_local(monkeypatch):
     """Verifies that without CI environment variables, LOCAL context is detected."""
     for key in [
+        "CI",
+        "CONTINUOUS_INTEGRATION",
         "GITHUB_ACTIONS",
         "GITLAB_CI",
         "TF_BUILD",
@@ -55,6 +57,7 @@ def test_detect_ci_context_local(monkeypatch):
         "CIRCLECI",
         "TRAVIS",
         "BITBUCKET_COMMIT",
+        "BITBUCKET_BUILD_NUMBER",
     ]:
         monkeypatch.delenv(key, raising=False)
 
